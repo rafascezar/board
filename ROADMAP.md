@@ -22,6 +22,18 @@
 
 **Verification note (2026-11-23):** The official `create-tldraw` 5.6.2 CLI was attempted first but could not download its `basic` starter in this environment. The same official `tldraw/vite-template` source was cloned directly instead. The stock editor opened locally, a rectangle was created and selected, and the production build completed. The private GitHub remote remains intentionally pending until repository creation is explicitly authorized.
 
+### Engine portability prototype — 2026-11-23
+
+The user chose an Excalidraw prototype after reviewing tldraw's production license. This supersedes tldraw as the active engine while keeping the original baseline decision in project history.
+
+- [x] Replace the tldraw runtime dependency with MIT-licensed Excalidraw.
+- [x] Use solid, neutral defaults to reduce the hand-drawn appearance.
+- [x] Introduce a versioned Board document envelope with neutral object records.
+- [x] Preserve an engine payload for exact Excalidraw scene restoration.
+- [x] Verify a created object survives a browser reload.
+- [x] Confirm the production build succeeds.
+- [ ] Validate image persistence and browser storage limits before claiming Board 0.1 storage acceptance.
+
 ## Board 0.1 — Dependable personal canvas
 
 **Goal:** Make something usable for real moodboarding before touching the visual design.
