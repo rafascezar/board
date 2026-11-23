@@ -112,7 +112,7 @@ function App() {
 			window.setTimeout(() => api.scrollToContent(imported.elements, { fitToViewport: true }), 50)
 			setMiroStatus('done')
 			setMiroMessage(
-				`Imported ${imported.elements.length} editable items${imported.imagePlaceholders ? ` (${imported.imagePlaceholders} images became placeholders)` : ''}.`,
+				`Imported ${imported.elements.length} editable items${imported.imagePlaceholders ? ` (${imported.imagePlaceholders} images became placeholders)` : ''}${imported.coordinateFallbacks ? `; ${imported.coordinateFallbacks} items had unresolved parent coordinates` : ''}.`,
 			)
 		} catch (error) {
 			setMiroStatus('error')

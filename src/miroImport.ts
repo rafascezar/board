@@ -5,6 +5,8 @@ import type { ExcalidrawElement, FileId } from '@excalidraw/excalidraw/element/t
 export type MiroItem = {
 	id?: string
 	type?: string
+	parent?: { id?: string }
+	parentId?: string
 	data?: {
 		content?: string
 		shape?: string
@@ -34,6 +36,8 @@ export type MiroItem = {
 	}
 }
 
+type Point = { x: number; y: number }
+
 type Skeleton = Parameters<typeof convertToExcalidrawElements>[0] extends (infer T)[] | null ? T : never
 
 const safeId = (id: string) => `miro-${id.replace(/[^a-zA-Z0-9_-]/g, '-')}`
@@ -46,15 +50,72 @@ const htmlToText = (value = '') => {
 	return (container.textContent ?? '').replace(/\n{3,}/g, '\n\n').trim()
 }
 
-const geometry = (item: MiroItem) => {
+export function resolveMiroCenters(items: MiroItem[]) {
+	const byId = new Map(items.filter((item) => item.id).map((item) => [item.id as string, item]))
+	const centers = new Map<string, Point>()
+	const unresolved = new Set<string>()
+	const visiting = new Set<string>()
+
+	const resolve = (item: MiroItem): Point => {
+		if (!item.id) return { x: item.position?.x ?? 0, y: item.position?.y ?? 0 }
+		const cached = centers.get(item.id)
+		if (cached) return cached
+		if (visiting.has(item.id)) {
+			unresolved.add(item.id)
+			return { x: item.position?.x ?? 0, y: item.position?.y ?? 0 }
+		}
+
+		visiting.add(item.id)
+		let center = { x: item.position?.x ?? 0, y: item.position?.y ?? 0 }
+		const parentId = item.parent?.id || item.parentId
+		if (item.position?.relativeTo === 'parent_top_left' && parentId) {
+			const parent = byId.get(parentId)
+			if (parent) {
+				const parentCenter = resolve(parent)
+				center = {
+					x: parentCenter.x - (parent.geometry?.width ?? 0) / 2 + center.x,
+					y: parentCenter.y - (parent.geometry?.height ?? 0) / 2 + center.y,
+				}
+			} else unresolved.add(item.id)
+		} else if (item.position?.relativeTo === 'parent_center' && parentId) {
+			const parent = byId.get(parentId)
+			if (parent) {
+				const parentCenter = resolve(parent)
+				center = { x: parentCenter.x + center.x, y: parentCenter.y + center.y }
+			} else unresolved.add(item.id)
+		}
+
+		visiting.delete(item.id)
+		centers.set(item.id, center)
+		return center
+	}
+
+	items.forEach(resolve)
+	return { centers, unresolved }
+}
+
+// Regression guard for Miro's documented parent_top_left coordinate contract.
+// Frame center (1000,500), 400x300; child local center (100,75) => (900,425).
+function verifyParentRelativeCoordinates() {
+	const result = resolveMiroCenters([
+		{ id: 'frame', geometry: { width: 400, height: 300 }, position: { x: 1000, y: 500, relativeTo: 'canvas_center' } },
+		{ id: 'child', parent: { id: 'frame' }, geometry: { width: 40, height: 20 }, position: { x: 100, y: 75, relativeTo: 'parent_top_left' } },
+	]).centers.get('child')
+	if (!result || result.x !== 900 || result.y !== 425) throw new Error('Miro parent coordinate regression')
+}
+
+verifyParentRelativeCoordinates()
+
+const geometry = (item: MiroItem, center?: Point) => {
 	const width = Math.max(item.geometry?.width ?? 180, 24)
 	const height = Math.max(item.geometry?.height ?? 80, 24)
+	const itemCenter = center ?? { x: item.position?.x ?? 0, y: item.position?.y ?? 0 }
 	return {
 		// Miro keeps placement in `position`; `geometry` only contains size and rotation.
 		// Both Miro and Excalidraw use a canvas-centered coordinate system, but Miro's
 		// item position is its center while Excalidraw expects the top-left corner.
-		x: (item.position?.x ?? 0) - width / 2,
-		y: (item.position?.y ?? 0) - height / 2,
+		x: itemCenter.x - width / 2,
+		y: itemCenter.y - height / 2,
 		width,
 		height,
 		angle: ((item.geometry?.rotation ?? 0) * Math.PI) / 180,
@@ -78,7 +139,7 @@ const blobToDataUrl = (blob: Blob) =>
 		reader.readAsDataURL(blob)
 	})
 
-async function imageSkeleton(item: MiroItem, token: string) {
+async function imageSkeleton(item: MiroItem, token: string, center?: Point) {
 	const imageUrl = item.data?.imageUrl || item.data?.url
 	if (!imageUrl || !item.id) return null
 	try {
@@ -94,7 +155,7 @@ async function imageSkeleton(item: MiroItem, token: string) {
 			created: Date.now(),
 		}
 		return {
-			skeleton: { type: 'image', id: safeId(item.id), fileId, ...geometry(item), ...sharedStyle(item) } as Skeleton,
+			skeleton: { type: 'image', id: safeId(item.id), fileId, ...geometry(item, center), ...sharedStyle(item) } as Skeleton,
 			file,
 		}
 	} catch {
@@ -106,16 +167,18 @@ export async function convertMiroItems(items: MiroItem[], token: string) {
 	const skeletons: Skeleton[] = []
 	const files: BinaryFileData[] = []
 	let imagePlaceholders = 0
+	const coordinates = resolveMiroCenters(items)
 
 	for (const item of items) {
 		if (!item.id) continue
 		const id = safeId(item.id)
-		const box = geometry(item)
+		const center = coordinates.centers.get(item.id)
+		const box = geometry(item, center)
 		const style = sharedStyle(item)
 		const content = htmlToText(item.data?.content || item.data?.title || '')
 
 		if (item.type === 'image') {
-			const image = await imageSkeleton(item, token)
+			const image = await imageSkeleton(item, token, center)
 			if (image) {
 				skeletons.push(image.skeleton)
 				files.push(image.file)
@@ -151,5 +214,6 @@ export async function convertMiroItems(items: MiroItem[], token: string) {
 		elements: convertToExcalidrawElements(skeletons, { regenerateIds: false }) as readonly ExcalidrawElement[],
 		files,
 		imagePlaceholders,
+		coordinateFallbacks: coordinates.unresolved.size,
 	}
 }
