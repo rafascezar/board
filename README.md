@@ -29,7 +29,7 @@ The generated production files are written to `dist/`.
 
 ## Baseline scope
 
-This prototype supports the standard Excalidraw canvas tools and automatic browser-local saving. It does not yet add portable backup/import, multiple boards, Miro migration, accounts, collaboration, cloud synchronization, or AI features.
+This prototype supports the standard Excalidraw canvas tools, automatic browser-local saving, and a first read-only Miro import pass for text, shapes, frames, images, and placeholders for unsupported items. It does not yet add portable backup/import, multiple boards, accounts, collaboration, cloud synchronization, or AI features.
 
 The saved document uses Board's own versioned envelope (`board.document.v1`). It contains a neutral list of objects and assets plus an Excalidraw-specific payload for exact scene restoration. This is the first portability boundary for replacing the rendering engine later.
 

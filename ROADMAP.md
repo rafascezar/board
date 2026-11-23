@@ -58,13 +58,13 @@ The user chose an Excalidraw prototype after reviewing tldraw's production licen
 **Goal:** Validate high-fidelity editable migration on **one real board**.
 
 ### Discovery
-- [ ] Obtain one representative Miro board with legitimate user access (ideally images, texts, frames, arrows, shapes).
-- [ ] Review latest Miro API permission and access requirements and actual item/media endpoints.
+- [x] Obtain one representative Miro board with legitimate user access (ideally images, texts, frames, arrows, shapes).
+- [x] Review latest Miro API permission and access requirements and actual item/media endpoints.
 - [ ] Inventory source objects, coordinate transforms, z-order, and image access.
 - [ ] Compare API route with `.rtb` backup feasibility; choose a documented first route.
 
 ### Implementation
-- [ ] Build a read-only source extraction module; never alter the Miro board.
+- [x] Build a read-only source extraction module; never alter the Miro board.
 - [ ] Convert supported objects to typed tldraw objects/assets.
 - [ ] Copy image files to Board-managed storage; handle inaccessible resources explicitly.
 - [ ] Preserve global position/size and overall layout with reasonable tolerances.

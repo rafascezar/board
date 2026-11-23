@@ -1,12 +1,12 @@
 import { Excalidraw } from '@excalidraw/excalidraw'
-import type { AppState, BinaryFiles } from '@excalidraw/excalidraw/types'
+import type { AppState, BinaryFiles, ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import { useMemo, useRef, useState } from 'react'
 import { createBoardDocument, loadBoardDocument, saveBoardDocument } from './boardDocument'
+import { convertMiroItems, type MiroItem } from './miroImport'
 
 const SAVE_DELAY_MS = 350
 
-type MiroItem = { type?: string }
 type MiroPage = { data?: MiroItem[]; cursor?: string }
 
 function getMiroBoardId(value: string) {
@@ -18,11 +18,13 @@ function getMiroBoardId(value: string) {
 function App() {
 	const initialDocument = useMemo(() => loadBoardDocument(), [])
 	const saveTimer = useRef<number | undefined>(undefined)
+	const excalidrawApi = useRef<ExcalidrawImperativeAPI | null>(null)
 	const [showMiroImport, setShowMiroImport] = useState(false)
 	const [miroToken, setMiroToken] = useState('')
 	const [miroBoard, setMiroBoard] = useState('https://miro.com/app/board/uXjVEMnc8nQ=/')
 	const [miroStatus, setMiroStatus] = useState<'idle' | 'loading' | 'done' | 'error'>('idle')
 	const [miroMessage, setMiroMessage] = useState('')
+	const [miroItems, setMiroItems] = useState<MiroItem[]>([])
 	const handleChange = (
 		elements: readonly ExcalidrawElement[],
 		appState: AppState,
@@ -44,6 +46,7 @@ function App() {
 
 		setMiroStatus('loading')
 		setMiroMessage('')
+		setMiroItems([])
 
 		try {
 			const items: MiroItem[] = []
@@ -88,6 +91,7 @@ function App() {
 				.join(' · ')
 
 			setMiroStatus('done')
+			setMiroItems(items)
 			setMiroMessage(`Found ${items.length} items. ${breakdown || 'No supported items returned.'}`)
 		} catch (error) {
 			setMiroStatus('error')
@@ -95,9 +99,31 @@ function App() {
 		}
 	}
 
+	const importMiroBoard = async () => {
+		const api = excalidrawApi.current
+		if (!api || !miroItems.length) return
+		setMiroStatus('loading')
+		setMiroMessage('Converting Miro items…')
+		try {
+			const imported = await convertMiroItems(miroItems, miroToken.trim())
+			const existing = api.getSceneElements().filter((element) => !element.id.startsWith('miro-'))
+			api.addFiles(imported.files)
+			api.updateScene({ elements: [...existing, ...imported.elements] })
+			window.setTimeout(() => api.scrollToContent(imported.elements, { fitToViewport: true }), 50)
+			setMiroStatus('done')
+			setMiroMessage(
+				`Imported ${imported.elements.length} editable items${imported.imagePlaceholders ? ` (${imported.imagePlaceholders} images became placeholders)` : ''}.`,
+			)
+		} catch (error) {
+			setMiroStatus('error')
+			setMiroMessage(error instanceof Error ? error.message : 'Unable to import the Miro board.')
+		}
+	}
+
 	return (
 		<main className="board-shell">
 			<Excalidraw
+				excalidrawAPI={(api) => { excalidrawApi.current = api }}
 				initialData={{
 					elements: initialDocument.engine.elements,
 					appState: {
@@ -116,7 +142,7 @@ function App() {
 				renderTopRightUI={() => (
 					<div className="top-actions">
 						<button className="miro-button" type="button" onClick={() => setShowMiroImport(true)}>
-							Analyze Miro board
+							Import from Miro
 						</button>
 						<div className="save-status" role="status">
 							<span className="save-dot saved" />
@@ -137,8 +163,8 @@ function App() {
 					<section className="miro-modal" role="dialog" aria-modal="true" aria-labelledby="miro-title">
 						<div className="modal-heading">
 							<div>
-								<p className="eyebrow">Read-only test</p>
-								<h1 id="miro-title">Analyze a Miro board</h1>
+								<p className="eyebrow">Miro transfer</p>
+								<h1 id="miro-title">Import a Miro board</h1>
 							</div>
 							<button className="close-button" type="button" onClick={() => setShowMiroImport(false)} aria-label="Close">
 								×
@@ -164,6 +190,11 @@ function App() {
 						<button className="primary-button" type="button" onClick={analyzeMiroBoard} disabled={miroStatus === 'loading'}>
 							{miroStatus === 'loading' ? 'Analyzing…' : 'Analyze board'}
 						</button>
+						{miroItems.length > 0 && miroStatus !== 'loading' && (
+							<button className="primary-button import-button" type="button" onClick={importMiroBoard}>
+								Import {miroItems.length} items into Board
+							</button>
+						)}
 						{miroMessage && <p className={`analysis-result ${miroStatus}`}>{miroMessage}</p>}
 					</section>
 				</div>

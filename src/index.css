@@ -156,6 +156,10 @@ body {
 	font-weight: 800;
 }
 
+.import-button {
+	background: #111827;
+}
+
 .primary-button:disabled {
 	opacity: 0.65;
 	cursor: wait;
