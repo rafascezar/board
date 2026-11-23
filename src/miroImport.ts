@@ -13,11 +13,15 @@ export type MiroItem = {
 		imageUrl?: string
 	}
 	geometry?: {
-		x?: number
-		y?: number
 		width?: number
 		height?: number
 		rotation?: number
+	}
+	position?: {
+		x?: number
+		y?: number
+		origin?: string
+		relativeTo?: string
 	}
 	style?: {
 		fillColor?: string
@@ -46,8 +50,11 @@ const geometry = (item: MiroItem) => {
 	const width = Math.max(item.geometry?.width ?? 180, 24)
 	const height = Math.max(item.geometry?.height ?? 80, 24)
 	return {
-		x: (item.geometry?.x ?? 0) - width / 2,
-		y: (item.geometry?.y ?? 0) - height / 2,
+		// Miro keeps placement in `position`; `geometry` only contains size and rotation.
+		// Both Miro and Excalidraw use a canvas-centered coordinate system, but Miro's
+		// item position is its center while Excalidraw expects the top-left corner.
+		x: (item.position?.x ?? 0) - width / 2,
+		y: (item.position?.y ?? 0) - height / 2,
 		width,
 		height,
 		angle: ((item.geometry?.rotation ?? 0) * Math.PI) / 180,
