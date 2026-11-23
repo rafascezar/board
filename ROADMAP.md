@@ -24,12 +24,12 @@
 
 ### Engine portability prototype — 2026-11-23
 
-The user chose an Excalidraw prototype after reviewing tldraw's production license. This supersedes tldraw as the active engine while keeping the original baseline decision in project history.
+The project briefly used an Excalidraw prototype, then returned to tldraw 5.6.2 after the user obtained a hobby/evaluation key. The key is entered at runtime and remains browser-local.
 
-- [x] Replace the tldraw runtime dependency with MIT-licensed Excalidraw.
+- [x] Evaluate Excalidraw and return to tldraw for stronger Miro-like text and labeled-shape semantics.
 - [x] Use solid, neutral defaults to reduce the hand-drawn appearance.
 - [x] Introduce a versioned Board document envelope with neutral object records.
-- [x] Preserve an engine payload for exact Excalidraw scene restoration.
+- [x] Preserve the earlier Excalidraw local record as a rollback artifact; use a separate tldraw IndexedDB persistence key.
 - [x] Verify a created object survives a browser reload.
 - [x] Confirm the production build succeeds.
 - [ ] Validate image persistence and browser storage limits before claiming Board 0.1 storage acceptance.
@@ -65,7 +65,7 @@ The user chose an Excalidraw prototype after reviewing tldraw's production licen
 
 ### Implementation
 - [x] Build a read-only source extraction module; never alter the Miro board.
-- [ ] Convert supported objects to typed tldraw objects/assets.
+- [x] Convert supported objects to typed tldraw objects/assets.
 - [ ] Copy image files to Board-managed storage; handle inaccessible resources explicitly.
 - [ ] Preserve global position/size and overall layout with reasonable tolerances.
 - [ ] Reconstruct text, frames, simple shapes, and connectors where feasible.

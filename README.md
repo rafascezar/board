@@ -1,6 +1,6 @@
 # Board
 
-Board is a single-user-first infinite canvas for visual thinking, research, creative direction, moodboarding, and organizing ideas. The current prototype uses Excalidraw with neutral solid styling, React, TypeScript, and Vite.
+Board is a single-user-first infinite canvas for visual thinking, research, creative direction, moodboarding, and organizing ideas. The current prototype uses tldraw 5.6.2, React, TypeScript, and Vite.
 
 Product decisions and planned work live in [`PROJECT_BRIEF.md`](./PROJECT_BRIEF.md) and [`ROADMAP.md`](./ROADMAP.md).
 
@@ -29,9 +29,9 @@ The generated production files are written to `dist/`.
 
 ## Baseline scope
 
-This prototype supports the standard Excalidraw canvas tools, automatic browser-local saving, and a first read-only Miro import pass for text, shapes, frames, images, and placeholders for unsupported items. It does not yet add portable backup/import, multiple boards, accounts, collaboration, cloud synchronization, or AI features.
+This prototype supports the standard tldraw canvas tools, IndexedDB browser-local saving, and a first read-only Miro import pass for standalone text, labeled shapes, frames, images, and placeholders for unsupported items. It does not yet add portable backup/import, multiple boards, accounts, collaboration, cloud synchronization, or AI features.
 
-The saved document uses Board's own versioned envelope (`board.document.v1`). It contains a neutral list of objects and assets plus an Excalidraw-specific payload for exact scene restoration. This is the first portability boundary for replacing the rendering engine later.
+The active document uses tldraw's supported local persistence under `board.document.tldraw.v1`, backed by IndexedDB so image assets are not constrained by localStorage's small quota. The earlier Excalidraw storage record is left untouched as a rollback artifact.
 
 Browser-local data belongs to the current browser profile. Clearing site data removes it. Large image collections still need IndexedDB-based storage and portable backups before this is considered dependable storage.
 
@@ -39,14 +39,14 @@ Dependency versions are pinned in `package.json` and fully resolved in `package-
 
 ## Licensing
 
-The project and Excalidraw component use the MIT license. The Excalidraw dependency is pinned in `package.json`; review its current upstream terms before future major upgrades.
+The project uses a tldraw hobby/evaluation license supplied by the user at runtime. The key is stored only in that browser and is not committed to source. The tldraw dependency is pinned in `package.json`; review its current upstream terms before future major upgrades.
 
 ## Source baseline
 
-The project began from the official tldraw Vite baseline, then moved to Excalidraw after the production license requirement was evaluated for this personal web app:
+The project began from the official tldraw Vite baseline, briefly evaluated Excalidraw, and returned to current tldraw after the user obtained a hobby/evaluation key:
 
 - React + TypeScript + Vite
-- Full-screen Excalidraw canvas
+- Full-screen tldraw canvas
 - Solid, neutral default shapes
 - Portuguese interface
 - Automatic local saving in the versioned Board document format

@@ -1,39 +1,32 @@
-import { Excalidraw } from '@excalidraw/excalidraw'
-import type { AppState, BinaryFiles, ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
-import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
-import { useMemo, useRef, useState } from 'react'
-import { createBoardDocument, loadBoardDocument, saveBoardDocument } from './boardDocument'
-import { convertMiroItems, type MiroItem } from './miroImport'
+import { useRef, useState } from 'react'
+import { Tldraw, type Editor } from 'tldraw'
+import { importMiroItems, type MiroItem } from './miroImport'
 
-const SAVE_DELAY_MS = 350
-
+const LICENSE_STORAGE_KEY = 'board.tldraw.license.v1'
 type MiroPage = { data?: MiroItem[]; cursor?: string }
 
 function getMiroBoardId(value: string) {
 	const match = value.match(/\/board\/([^/?#]+)/)
-	if (match) return decodeURIComponent(match[1])
-	return value.trim()
+	return match ? decodeURIComponent(match[1]) : value.trim()
 }
 
 function App() {
-	const initialDocument = useMemo(() => loadBoardDocument(), [])
-	const saveTimer = useRef<number | undefined>(undefined)
-	const excalidrawApi = useRef<ExcalidrawImperativeAPI | null>(null)
+	const editorRef = useRef<Editor | null>(null)
+	const [licenseKey, setLicenseKey] = useState(() => localStorage.getItem(LICENSE_STORAGE_KEY) ?? '')
+	const [licenseDraft, setLicenseDraft] = useState('')
 	const [showMiroImport, setShowMiroImport] = useState(false)
 	const [miroToken, setMiroToken] = useState('')
 	const [miroBoard, setMiroBoard] = useState('https://miro.com/app/board/uXjVEMnc8nQ=/')
+	const [miroItems, setMiroItems] = useState<MiroItem[]>([])
 	const [miroStatus, setMiroStatus] = useState<'idle' | 'loading' | 'done' | 'error'>('idle')
 	const [miroMessage, setMiroMessage] = useState('')
-	const [miroItems, setMiroItems] = useState<MiroItem[]>([])
-	const handleChange = (
-		elements: readonly ExcalidrawElement[],
-		appState: AppState,
-		files: BinaryFiles,
-	) => {
-		window.clearTimeout(saveTimer.current)
-		saveTimer.current = window.setTimeout(() => {
-			saveBoardDocument(createBoardDocument(elements, appState, files))
-		}, SAVE_DELAY_MS)
+
+	const saveLicense = () => {
+		const value = licenseDraft.trim()
+		if (!value) return
+		localStorage.setItem(LICENSE_STORAGE_KEY, value)
+		setLicenseKey(value)
+		setLicenseDraft('')
 	}
 
 	const analyzeMiroBoard = async () => {
@@ -43,37 +36,18 @@ function App() {
 			setMiroMessage('Enter the Miro board URL and a read-only access token.')
 			return
 		}
-
 		setMiroStatus('loading')
 		setMiroMessage('')
 		setMiroItems([])
-
 		try {
 			const items: MiroItem[] = []
 			let cursor = ''
 			let pageCount = 0
-
 			do {
 				const query = new URLSearchParams({ limit: '50' })
 				if (cursor) query.set('cursor', cursor)
-				const response = await fetch(
-					`https://api.miro.com/v2/boards/${encodeURIComponent(boardId)}/items?${query}`,
-					{
-						headers: {
-							Accept: 'application/json',
-							Authorization: `Bearer ${miroToken.trim()}`,
-						},
-					},
-				)
-
-				if (!response.ok) {
-					throw new Error(
-						response.status === 401 || response.status === 403
-							? 'Miro rejected the token or it cannot read this board.'
-							: `Miro API returned HTTP ${response.status}.`,
-					)
-				}
-
+				const response = await fetch(`https://api.miro.com/v2/boards/${encodeURIComponent(boardId)}/items?${query}`, { headers: { Accept: 'application/json', Authorization: `Bearer ${miroToken.trim()}` } })
+				if (!response.ok) throw new Error(response.status === 401 || response.status === 403 ? 'Miro rejected the token or it cannot read this board.' : `Miro API returned HTTP ${response.status}.`)
 				const page = (await response.json()) as MiroPage
 				items.push(...(page.data ?? []))
 				cursor = page.cursor ?? ''
@@ -85,120 +59,53 @@ function App() {
 				result[type] = (result[type] ?? 0) + 1
 				return result
 			}, {})
-			const breakdown = Object.entries(counts)
-				.sort(([, a], [, b]) => b - a)
-				.map(([type, count]) => `${type}: ${count}`)
-				.join(' · ')
-
-			setMiroStatus('done')
+			const breakdown = Object.entries(counts).sort(([, a], [, b]) => b - a).map(([type, count]) => `${type}: ${count}`).join(' · ')
 			setMiroItems(items)
-			setMiroMessage(`Found ${items.length} items. ${breakdown || 'No supported items returned.'}`)
+			setMiroStatus('done')
+			setMiroMessage(`Found ${items.length} items. ${breakdown}`)
 		} catch (error) {
 			setMiroStatus('error')
 			setMiroMessage(error instanceof Error ? error.message : 'Unable to analyze the Miro board.')
 		}
 	}
 
-	const importMiroBoard = async () => {
-		const api = excalidrawApi.current
-		if (!api || !miroItems.length) return
+	const importBoard = async () => {
+		const editor = editorRef.current
+		if (!editor || !miroItems.length) return
 		setMiroStatus('loading')
 		setMiroMessage('Converting Miro items…')
 		try {
-			const imported = await convertMiroItems(miroItems, miroToken.trim())
-			const existing = api.getSceneElements().filter((element) => !element.id.startsWith('miro-'))
-			api.addFiles(imported.files)
-			api.updateScene({ elements: [...existing, ...imported.elements] })
-			window.setTimeout(() => api.scrollToContent(imported.elements, { fitToViewport: true }), 50)
+			const result = await importMiroItems(editor, miroItems, miroToken.trim())
 			setMiroStatus('done')
-			setMiroMessage(
-				`Imported ${imported.elements.length} editable items${imported.imagePlaceholders ? ` (${imported.imagePlaceholders} images became placeholders)` : ''}${imported.coordinateFallbacks ? `; ${imported.coordinateFallbacks} items had unresolved parent coordinates` : ''}.`,
-			)
+			setMiroMessage(`Imported ${result.imported} items${result.imagePlaceholders ? `; ${result.imagePlaceholders} images became placeholders` : ''}${result.coordinateFallbacks ? `; ${result.coordinateFallbacks} unresolved parent coordinates` : ''}.`)
 		} catch (error) {
 			setMiroStatus('error')
 			setMiroMessage(error instanceof Error ? error.message : 'Unable to import the Miro board.')
 		}
 	}
 
+	if (!licenseKey) return (
+		<main className="license-screen"><section className="license-card">
+			<p className="eyebrow">Board setup</p><h1>Activate the tldraw canvas</h1>
+			<p>Paste your tldraw hobby or evaluation key. It stays only in this browser and is never uploaded to Board's source code.</p>
+			<label>tldraw license key<textarea value={licenseDraft} onChange={(event) => setLicenseDraft(event.target.value)} autoComplete="off" spellCheck={false} placeholder="Paste the key here, never in chat" /></label>
+			<button className="primary-button" type="button" onClick={saveLicense} disabled={!licenseDraft.trim()}>Open Board</button>
+		</section></main>
+	)
+
 	return (
 		<main className="board-shell">
-			<Excalidraw
-				excalidrawAPI={(api) => { excalidrawApi.current = api }}
-				initialData={{
-					elements: initialDocument.engine.elements,
-					appState: {
-						...initialDocument.engine.appState,
-						currentItemRoughness: 0,
-						currentItemFillStyle: 'solid',
-						currentItemStrokeColor: '#1f2937',
-						currentItemFontFamily: 2,
-						viewBackgroundColor: '#f8fafc',
-					},
-					files: initialDocument.engine.files,
-				}}
-				langCode="pt-BR"
-				name="Board"
-				onChange={handleChange}
-				renderTopRightUI={() => (
-					<div className="top-actions">
-						<button className="miro-button" type="button" onClick={() => setShowMiroImport(true)}>
-							Import from Miro
-						</button>
-						<div className="save-status" role="status">
-							<span className="save-dot saved" />
-							Saved locally
-						</div>
-					</div>
-				)}
-				UIOptions={{
-					canvasActions: {
-						loadScene: false,
-						saveToActiveFile: false,
-						toggleTheme: false,
-					},
-				}}
-			/>
-			{showMiroImport && (
-				<div className="modal-backdrop" role="presentation">
-					<section className="miro-modal" role="dialog" aria-modal="true" aria-labelledby="miro-title">
-						<div className="modal-heading">
-							<div>
-								<p className="eyebrow">Miro transfer</p>
-								<h1 id="miro-title">Import a Miro board</h1>
-							</div>
-							<button className="close-button" type="button" onClick={() => setShowMiroImport(false)} aria-label="Close">
-								×
-							</button>
-						</div>
-						<p className="modal-copy">
-							The token stays in this browser tab only. Board does not save it or send it anywhere except Miro's API.
-						</p>
-						<label>
-							Miro board URL
-							<input value={miroBoard} onChange={(event) => setMiroBoard(event.target.value)} spellCheck={false} />
-						</label>
-						<label>
-							Read-only access token
-							<input
-								type="password"
-								value={miroToken}
-								onChange={(event) => setMiroToken(event.target.value)}
-								autoComplete="off"
-								placeholder="Paste the token here, never in chat"
-							/>
-						</label>
-						<button className="primary-button" type="button" onClick={analyzeMiroBoard} disabled={miroStatus === 'loading'}>
-							{miroStatus === 'loading' ? 'Analyzing…' : 'Analyze board'}
-						</button>
-						{miroItems.length > 0 && miroStatus !== 'loading' && (
-							<button className="primary-button import-button" type="button" onClick={importMiroBoard}>
-								Import {miroItems.length} items into Board
-							</button>
-						)}
-						{miroMessage && <p className={`analysis-result ${miroStatus}`}>{miroMessage}</p>}
-					</section>
-				</div>
-			)}
+			<Tldraw persistenceKey="board.document.tldraw.v1" licenseKey={licenseKey} onMount={(editor) => { editorRef.current = editor }} />
+			<div className="top-actions board-overlay"><button className="miro-button" type="button" onClick={() => setShowMiroImport(true)}>Import from Miro</button><div className="save-status"><span className="save-dot saved" />Saved locally</div></div>
+			{showMiroImport && <div className="modal-backdrop" role="presentation"><section className="miro-modal" role="dialog" aria-modal="true" aria-labelledby="miro-title">
+				<div className="modal-heading"><div><p className="eyebrow">Miro transfer</p><h1 id="miro-title">Import a Miro board</h1></div><button className="close-button" type="button" onClick={() => setShowMiroImport(false)} aria-label="Close">×</button></div>
+				<p className="modal-copy">The token stays in this browser tab only. Board sends it only to Miro's API.</p>
+				<label>Miro board URL<input value={miroBoard} onChange={(event) => setMiroBoard(event.target.value)} spellCheck={false} /></label>
+				<label>Read-only access token<input type="password" value={miroToken} onChange={(event) => setMiroToken(event.target.value)} autoComplete="off" placeholder="Paste the token here, never in chat" /></label>
+				<button className="primary-button" type="button" onClick={analyzeMiroBoard} disabled={miroStatus === 'loading'}>{miroStatus === 'loading' ? 'Working…' : 'Analyze board'}</button>
+				{miroItems.length > 0 && miroStatus !== 'loading' && <button className="primary-button import-button" type="button" onClick={importBoard}>Import {miroItems.length} items into Board</button>}
+				{miroMessage && <p className={`analysis-result ${miroStatus}`}>{miroMessage}</p>}
+			</section></div>}
 		</main>
 	)
 }
