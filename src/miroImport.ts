@@ -21,6 +21,7 @@ export type MiroItem = {
 
 type Point = { x: number; y: number }
 type Bounds = Point & { width: number; height: number; rotation: number }
+type ImageDownload = { asset: TLAsset; width: number; height: number }
 
 const safeId = (id: string) => id.replace(/[^a-zA-Z0-9_-]/g, '-')
 const shapeId = (id: string) => createShapeId(`miro-${safeId(id)}`)
@@ -82,9 +83,9 @@ function verifyParentRelativeCoordinates() {
 }
 verifyParentRelativeCoordinates()
 
-const bounds = (item: MiroItem, center: Point): Bounds => {
-	const width = Math.max(item.geometry?.width ?? 180, 24)
-	const height = Math.max(item.geometry?.height ?? 80, 24)
+const bounds = (item: MiroItem, center: Point, fallbackSize?: { width: number; height: number }): Bounds => {
+	const width = Math.max(item.geometry?.width ?? fallbackSize?.width ?? 180, 24)
+	const height = Math.max(item.geometry?.height ?? fallbackSize?.height ?? 80, 24)
 	return {
 		x: center.x - width / 2,
 		y: center.y - height / 2,
@@ -120,28 +121,117 @@ const blobToDataUrl = (blob: Blob) => new Promise<string>((resolve, reject) => {
 	reader.readAsDataURL(blob)
 })
 
-async function fetchImageAsset(item: MiroItem, token: string, box: Bounds): Promise<TLAsset | null> {
-	const imageUrl = item.data?.imageUrl || item.data?.url
-	if (!imageUrl || !item.id) return null
+const wait = (milliseconds: number) => new Promise((resolve) => window.setTimeout(resolve, milliseconds))
+
+async function fetchWithRetry(input: RequestInfo | URL, init?: RequestInit, attempts = 3) {
+	let lastResponse: Response | undefined
+	for (let attempt = 0; attempt < attempts; attempt += 1) {
+		try {
+			const response = await fetch(input, init)
+			lastResponse = response
+			if (response.ok || (response.status !== 429 && response.status < 500)) return response
+			const retryAfter = Number(response.headers.get('retry-after'))
+			await wait(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 500 * 2 ** attempt)
+		} catch (error) {
+			if (attempt === attempts - 1) throw error
+			await wait(500 * 2 ** attempt)
+		}
+	}
+	if (lastResponse) return lastResponse
+	throw new Error('Image request failed before receiving a response.')
+}
+
+const originalResourceUrl = (value: string, redirect: boolean) => {
+	const url = new URL(value)
+	url.searchParams.set('format', 'original')
+	url.searchParams.set('redirect', String(redirect))
+	return url.toString()
+}
+
+async function imageSize(blob: Blob) {
 	try {
-		const response = await fetch(imageUrl, { headers: { Authorization: `Bearer ${token}` } })
-		if (!response.ok) return null
-		const blob = await response.blob()
-		if (!blob.type.startsWith('image/')) return null
-		return AssetRecordType.create({
+		const bitmap = await createImageBitmap(blob)
+		const size = { width: bitmap.width, height: bitmap.height }
+		bitmap.close()
+		return size
+	} catch {
+		return { width: 180, height: 80 }
+	}
+}
+
+async function downloadOriginalImage(boardId: string, item: MiroItem, token: string) {
+	if (!item.id) throw new Error('Image item has no ID.')
+	const headers = { Accept: 'application/json', Authorization: `Bearer ${token}` }
+	const detailsResponse = await fetchWithRetry(
+		`https://api.miro.com/v2/boards/${encodeURIComponent(boardId)}/images/${encodeURIComponent(item.id)}`,
+		{ headers },
+	)
+	if (!detailsResponse.ok) throw new Error(`Image metadata returned HTTP ${detailsResponse.status}.`)
+	const details = await detailsResponse.json() as MiroItem
+	const resourceUrl = details.data?.imageUrl || item.data?.imageUrl || item.data?.url
+	if (!resourceUrl) throw new Error('Miro did not return an image resource URL.')
+
+	const resourceResponse = await fetchWithRetry(originalResourceUrl(resourceUrl, false), { headers })
+	if (!resourceResponse.ok) throw new Error(`Image resource returned HTTP ${resourceResponse.status}.`)
+	const contentType = resourceResponse.headers.get('content-type') ?? ''
+	if (contentType.startsWith('image/')) return resourceResponse.blob()
+
+	const resource = await resourceResponse.json() as Record<string, unknown>
+	const signedUrl = [resource.url, resource.downloadUrl, resource.resourceUrl].find((value): value is string => typeof value === 'string')
+	if (signedUrl) {
+		const signedResponse = await fetchWithRetry(signedUrl)
+		if (signedResponse.ok) {
+			const blob = await signedResponse.blob()
+			if (blob.type.startsWith('image/')) return blob
+		}
+	}
+
+	const redirected = await fetchWithRetry(originalResourceUrl(resourceUrl, true), { headers, redirect: 'follow' })
+	if (!redirected.ok) throw new Error(`Original image redirect returned HTTP ${redirected.status}.`)
+	const blob = await redirected.blob()
+	if (!blob.type.startsWith('image/')) throw new Error(`Original resource returned ${blob.type || 'an unknown content type'}.`)
+	return blob
+}
+
+async function fetchImageAsset(boardId: string, item: MiroItem, token: string): Promise<ImageDownload> {
+	if (!item.id) throw new Error('Image item has no ID.')
+	const blob = await downloadOriginalImage(boardId, item, token)
+	const natural = await imageSize(blob)
+	return {
+		asset: AssetRecordType.create({
 			id: AssetRecordType.createId(`miro-${safeId(item.id)}`),
 			type: 'image',
 			props: {
 				name: item.data?.title || `Miro image ${item.id}`,
 				src: await blobToDataUrl(blob),
-				w: box.width,
-				h: box.height,
+				w: natural.width,
+				h: natural.height,
 				mimeType: blob.type,
 				isAnimated: false,
 			},
 			meta: { source: 'miro', sourceId: item.id },
-		})
-	} catch { return null }
+		}),
+		...natural,
+	}
+}
+
+async function downloadImages(boardId: string, items: MiroItem[], token: string, concurrency = 4) {
+	const queue = items.filter((item) => item.type === 'image' && item.id)
+	const downloads = new Map<string, ImageDownload>()
+	const failures = new Map<string, string>()
+	let next = 0
+	const worker = async () => {
+		while (next < queue.length) {
+			const item = queue[next++]
+			try {
+				downloads.set(item.id as string, await fetchImageAsset(boardId, item, token))
+			} catch (error) {
+				failures.set(item.id as string, error instanceof Error ? error.message : 'Unknown image error.')
+			}
+		}
+	}
+	await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, worker))
+	return { downloads, failures }
 }
 
 const parentPlacement = (item: MiroItem, box: Bounds, frames: Map<string, { id: TLShapeId; item: MiroItem }>) => {
@@ -161,10 +251,13 @@ const parentPlacement = (item: MiroItem, box: Bounds, frames: Map<string, { id: 
 	return { x: box.x, y: box.y }
 }
 
-export async function importMiroItems(editor: Editor, items: MiroItem[], token: string) {
+export async function importMiroItems(editor: Editor, items: MiroItem[], token: string, boardId: string) {
 	const previous = editor.getCurrentPageShapes().filter((shape) => shape.meta?.source === 'miro')
 	if (previous.length) editor.deleteShapes(previous.map((shape) => shape.id))
+	const previousAssets = editor.getAssets().filter((asset) => asset.meta?.source === 'miro')
+	if (previousAssets.length) editor.deleteAssets(previousAssets.map((asset) => asset.id))
 	const coordinates = resolveMiroCenters(items)
+	const images = await downloadImages(boardId, items, token)
 	const frames = new Map<string, { id: TLShapeId; item: MiroItem }>()
 	let imagePlaceholders = 0
 	let imported = 0
@@ -183,7 +276,12 @@ export async function importMiroItems(editor: Editor, items: MiroItem[], token: 
 
 	for (const item of items) {
 		if (!item.id || item.type === 'frame') continue
-		const box = bounds(item, coordinates.centers.get(item.id) ?? { x: 0, y: 0 })
+		const image = images.downloads.get(item.id)
+		const fallbackScale = image ? Math.min(1, 800 / Math.max(image.width, image.height)) : 1
+		const naturalFallback = image && !item.geometry?.width && !item.geometry?.height
+			? { width: image.width * fallbackScale, height: image.height * fallbackScale }
+			: undefined
+		const box = bounds(item, coordinates.centers.get(item.id) ?? { x: 0, y: 0 }, naturalFallback)
 		const base = {
 			id: shapeId(item.id), ...parentPlacement(item, box, frames), rotation: box.rotation,
 			meta: { source: 'miro', sourceId: item.id, sourceType: item.type },
@@ -191,10 +289,9 @@ export async function importMiroItems(editor: Editor, items: MiroItem[], token: 
 		const content = htmlToText(item.data?.content || item.data?.title || '')
 
 		if (item.type === 'image') {
-			const asset = await fetchImageAsset(item, token, box)
-			if (asset) {
-				editor.createAssets([asset])
-				editor.createShape({ ...base, type: 'image', props: { assetId: asset.id, w: box.width, h: box.height } })
+			if (image) {
+				editor.createAssets([image.asset])
+				editor.createShape({ ...base, type: 'image', props: { assetId: image.asset.id, w: box.width, h: box.height } })
 				imported += 1
 				continue
 			}
@@ -223,5 +320,11 @@ export async function importMiroItems(editor: Editor, items: MiroItem[], token: 
 	}
 
 	editor.zoomToFit({ animation: { duration: 200 } })
-	return { imported, imagePlaceholders, coordinateFallbacks: coordinates.unresolved.size }
+	return {
+		imported,
+		imagesImported: images.downloads.size,
+		imagePlaceholders,
+		imageFailures: Array.from(images.failures.values()),
+		coordinateFallbacks: coordinates.unresolved.size,
+	}
 }

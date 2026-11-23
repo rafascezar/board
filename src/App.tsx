@@ -75,9 +75,9 @@ function App() {
 		setMiroStatus('loading')
 		setMiroMessage('Converting Miro items…')
 		try {
-			const result = await importMiroItems(editor, miroItems, miroToken.trim())
+			const result = await importMiroItems(editor, miroItems, miroToken.trim(), getMiroBoardId(miroBoard))
 			setMiroStatus('done')
-			setMiroMessage(`Imported ${result.imported} items${result.imagePlaceholders ? `; ${result.imagePlaceholders} images became placeholders` : ''}${result.coordinateFallbacks ? `; ${result.coordinateFallbacks} unresolved parent coordinates` : ''}.`)
+			setMiroMessage(`Imported ${result.imported} items, including ${result.imagesImported} original images${result.imagePlaceholders ? `; ${result.imagePlaceholders} images became placeholders` : ''}${result.coordinateFallbacks ? `; ${result.coordinateFallbacks} unresolved parent coordinates` : ''}${result.imageFailures.length ? `. First image error: ${result.imageFailures[0]}` : ''}.`)
 		} catch (error) {
 			setMiroStatus('error')
 			setMiroMessage(error instanceof Error ? error.message : 'Unable to import the Miro board.')
