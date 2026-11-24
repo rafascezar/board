@@ -1,5 +1,8 @@
 import type { Editor, TLShape } from 'tldraw'
 import type { BoardMeta } from './boards'
+import { Badge } from './components/ui/badge'
+import { Button } from './components/ui/button'
+import { Grid3X3, ImagePlay, Paintbrush, SlidersHorizontal } from 'lucide-react'
 
 const COLORS = ['black', 'grey', 'blue', 'violet', 'red', 'orange', 'green'] as const
 const COLOR_HEX: Record<(typeof COLORS)[number], string> = {
@@ -33,10 +36,14 @@ export function BoardInspector({ editor, board, onSettings }: Props) {
 	}
 
 	return <aside className="board-inspector" aria-label="Board inspector">
-		<div className="inspector-heading"><strong>Inspector</strong><span>{selected.length ? `${selected.length} selected` : 'Canvas'}</span></div>
-		{selected.some(editable) && <section className="inspector-section"><label>Color</label><div className="swatches">{COLORS.map((color) => <button key={color} type="button" aria-label={color} style={{ background: COLOR_HEX[color] }} onClick={() => updateProps({ color })} />)}</div><label>Fill</label><div className="segmented"><button type="button" onClick={() => updateProps({ fill: 'none' })}>None</button><button type="button" onClick={() => updateProps({ fill: 'solid' })}>Solid</button></div><label>Size</label><div className="segmented">{(['s', 'm', 'l', 'xl'] as const).map((size) => <button key={size} type="button" onClick={() => updateProps({ size })}>{size.toUpperCase()}</button>)}</div></section>}
-		<section className="inspector-section"><label>Media</label><button className="inspector-action" type="button" onClick={pauseAll}>Pause all GIFs & videos</button></section>
-		<section className="inspector-section"><label>Background</label><div className="backgrounds">{['#ffffff', '#f8fafc', '#eef2ff', '#111827'].map((background) => <button key={background} type="button" aria-label={background} style={{ background }} onClick={() => onSettings({ ...settings, background })} />)}</div><label className="check-row"><input type="checkbox" checked={settings.gridEnabled} onChange={(event) => onSettings({ ...settings, gridEnabled: event.target.checked })} /> Grid</label><label>Grid spacing</label><select value={settings.gridSize} onChange={(event) => onSettings({ ...settings, gridSize: Number(event.target.value) })}><option value="10">10 px</option><option value="20">20 px</option><option value="40">40 px</option><option value="80">80 px</option></select></section>
-		<p className="storage-note">Media limit: 100 MB per file. Stored locally in this browser.</p>
+		<div className="inspector-heading"><div><span className="inspector-icon"><SlidersHorizontal size={16} /></span><strong>Properties</strong></div><Badge>{selected.length ? `${selected.length} selected` : 'Canvas'}</Badge></div>
+		{selected.some(editable) && <section className="inspector-section"><div className="inspector-label"><Paintbrush size={14} />Appearance</div><label>Color</label><div className="swatches">{COLORS.map((color) => <button key={color} type="button" aria-label={color} style={{ background: COLOR_HEX[color] }} onClick={() => updateProps({ color })} />)}</div><label>Fill</label><div className="segmented"><button type="button" onClick={() => updateProps({ fill: 'none' })}>None</button><button type="button" onClick={() => updateProps({ fill: 'solid' })}>Solid</button></div><label>Size</label><div className="segmented">{(['s', 'm', 'l', 'xl'] as const).map((size) => <button key={size} type="button" onClick={() => updateProps({ size })}>{size.toUpperCase()}</button>)}</div></section>}
+		<section className="inspector-section"><div className="inspector-label"><ImagePlay size={14} />Media</div><Button variant="outline" className="inspector-action" type="button" onClick={pauseAll}>Pause all media</Button><p className="section-hint">GIFs and videos stay paused until you play them.</p></section>
+		<section className="inspector-section"><div className="inspector-label"><Grid3X3 size={14} />Canvas</div><label>Background</label><div className="backgrounds">{['#ffffff', '#f8fafc', '#eef2ff', '#111827'].map((background) => <button key={background} type="button" aria-label={background} style={{ background }} onClick={() => onSettings({ ...settings, background })} />)}</div><label className="check-row"><input type="checkbox" checked={settings.gridEnabled} onChange={(event) => onSettings({ ...settings, gridEnabled: event.target.checked })} /><span className="toggle-track"><span /></span>Show grid</label><label>Grid spacing</label><select value={settings.gridSize} onChange={(event) => onSettings({ ...settings, gridSize: Number(event.target.value) })}><option value="10">10 px</option><option value="20">20 px</option><option value="40">40 px</option><option value="80">80 px</option></select></section>
+		<div className="storage-note"><ShieldCheckIcon />Stored locally · 100 MB per file</div>
 	</aside>
+}
+
+function ShieldCheckIcon() {
+	return <span aria-hidden="true">✓</span>
 }

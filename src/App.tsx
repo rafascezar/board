@@ -5,6 +5,10 @@ import { BOARD_NAME } from './version'
 import { createBoardMeta, loadBoards, saveBoards, type BoardMeta } from './boards'
 import { BoardInspector } from './BoardInspector'
 import { BoardMediaOverlay } from './BoardMediaOverlay'
+import { Badge } from './components/ui/badge'
+import { Button } from './components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from './components/ui/dialog'
+import { ArrowLeft, Check, CloudDownload, FolderOpen, LayoutDashboard, LockKeyhole, MoreHorizontal, Pencil, Plus, ShieldCheck, Sparkles, Trash2 } from 'lucide-react'
 
 const LICENSE_STORAGE_KEY = 'board.tldraw.license.v1'
 const ACTIVE_BOARD_STORAGE_KEY = 'board.active-board.v1'
@@ -166,39 +170,43 @@ function App() {
 
 	if (!licenseKey) return (
 		<main className="license-screen"><section className="license-card">
-			<p className="eyebrow">{BOARD_NAME} setup</p><h1>Activate {BOARD_NAME}</h1>
+			<div className="brand-mark"><Sparkles size={20} /></div><p className="eyebrow">{BOARD_NAME} setup</p><h1>Activate {BOARD_NAME}</h1>
 			<p>Paste your tldraw hobby or evaluation key. It stays only in this browser and is never uploaded to Board's source code.</p>
 			<label>tldraw license key<textarea value={licenseDraft} onChange={(event) => setLicenseDraft(event.target.value)} autoComplete="off" spellCheck={false} placeholder="Paste the key here, never in chat" /></label>
-			<button className="primary-button" type="button" onClick={saveLicense} disabled={!licenseDraft.trim()}>Open Board</button>
+			<Button className="license-submit" type="button" onClick={saveLicense} disabled={!licenseDraft.trim()}>Open Board</Button>
 		</section></main>
 	)
 
 	if (!activeBoard) return (
-		<main className="home-screen">
-			<header className="home-header"><div><p className="eyebrow">Private workspace</p><h1>{BOARD_NAME}</h1><p>Your boards stay in this browser.</p></div><button className="primary-button home-new-button" type="button" onClick={newBoard}>New board</button></header>
-			<section className="board-grid" aria-label="Your boards">
-				{boards.map((board) => <article className="board-card" key={board.id}>
-					<button className="board-card-open" type="button" onClick={() => openBoard(board.id)}><span className="board-preview">{board.name.slice(0, 1).toUpperCase()}</span><strong>{board.name}</strong><small>Updated {new Date(board.updatedAt).toLocaleString()}</small></button>
-					<div className="board-card-actions"><button type="button" onClick={() => renameBoard(board)}>Rename</button><button type="button" onClick={() => deleteBoard(board)}>Remove</button></div>
-				</article>)}
-				{boards.length === 0 && <div className="empty-home"><h2>No boards yet</h2><p>Create one to start drawing.</p></div>}
+		<main className="home-shell">
+			<aside className="home-sidebar"><div className="home-brand"><span className="brand-mark"><Sparkles size={18} /></span><span>Board</span></div><nav><span className="sidebar-link active"><LayoutDashboard size={18} />All boards</span></nav><div className="sidebar-security"><ShieldCheck size={18} /><div><strong>Private workspace</strong><span>Only you can access it</span></div></div></aside>
+			<section className="home-screen">
+				<header className="home-header"><div><Badge><LockKeyhole size={12} />Local-first</Badge><h1>Your boards</h1><p>Pick up where you left off, or start with a blank canvas.</p></div><Button className="home-new-button" type="button" onClick={newBoard}><Plus size={17} />New board</Button></header>
+				<div className="home-section-heading"><div><h2>Recent</h2><span>{boards.length} {boards.length === 1 ? 'board' : 'boards'}</span></div></div>
+				<section className="board-grid" aria-label="Your boards">
+					{boards.map((board, index) => <article className="board-card" key={board.id}>
+						<button className="board-card-open" type="button" onClick={() => openBoard(board.id)}><span className={`board-preview preview-${index % 4}`}><span className="preview-grid" /><strong>{board.name.slice(0, 1).toUpperCase()}</strong><span className="preview-chip">Open canvas</span></span><span className="board-card-copy"><strong>{board.name}</strong><small>Edited {new Date(board.updatedAt).toLocaleString()}</small></span></button>
+						<div className="board-card-actions"><Button variant="ghost" size="sm" type="button" onClick={() => renameBoard(board)}><Pencil size={14} />Rename</Button><Button variant="ghost" size="icon" type="button" onClick={() => deleteBoard(board)} aria-label={`Remove ${board.name}`}><Trash2 size={15} /></Button></div>
+					</article>)}
+					{boards.length === 0 && <div className="empty-home"><span className="empty-icon"><FolderOpen size={26} /></span><h2>No boards yet</h2><p>Create a private canvas for your next idea.</p><Button type="button" onClick={newBoard}><Plus size={16} />Create board</Button></div>}
+				</section>
 			</section>
 		</main>
 	)
 
 	return (
 		<main className="board-shell board-view">
-			<header className="board-header"><button className="home-button" type="button" onClick={goHome}>Home</button><div className="current-board"><strong>{activeBoard.name}</strong><span>{BOARD_NAME}</span></div><div className="board-header-actions"><button className="miro-button" type="button" onClick={() => setShowMiroImport(true)}>Import from Miro</button><div className="save-status"><span className="save-dot saved" />Saved locally</div></div></header>
+			<header className="board-header"><Button className="home-button" variant="ghost" size="icon" type="button" onClick={goHome} aria-label="All boards"><ArrowLeft size={18} /></Button><span className="header-brand-mark"><Sparkles size={15} /></span><div className="current-board"><strong>{activeBoard.name}</strong><span>{BOARD_NAME}</span></div><div className="board-header-actions"><Button variant="outline" size="sm" type="button" onClick={() => setShowMiroImport(true)}><CloudDownload size={16} />Import from Miro</Button><Badge className="save-status"><Check size={13} />Saved locally</Badge><Button variant="ghost" size="icon" type="button" aria-label="More board options"><MoreHorizontal size={18} /></Button></div></header>
 			<div className="canvas-workspace" style={{ '--board-background': activeBoard.settings?.background ?? '#f8fafc' } as React.CSSProperties}><div className="canvas-area"><Tldraw key={activeBoard.persistenceKey} persistenceKey={activeBoard.persistenceKey} licenseKey={licenseKey} maxAssetSize={MAX_MEDIA_SIZE} components={BOARD_COMPONENTS} onMount={mountEditor} /></div><BoardInspector editor={editorRef.current} board={activeBoard} onSettings={updateBoardSettings} /></div>
-			{showMiroImport && <div className="modal-backdrop" role="presentation"><section className="miro-modal" role="dialog" aria-modal="true" aria-labelledby="miro-title">
-				<div className="modal-heading"><div><p className="eyebrow">Miro transfer</p><h1 id="miro-title">Import a Miro board</h1></div><button className="close-button" type="button" onClick={() => setShowMiroImport(false)} aria-label="Close">×</button></div>
-				<p className="modal-copy">The token stays in this browser tab only. Board sends it only to Miro's API.</p>
+			<Dialog open={showMiroImport} onOpenChange={setShowMiroImport}><DialogContent className="miro-modal">
+				<div className="modal-icon"><CloudDownload size={20} /></div><DialogTitle>Import a Miro board</DialogTitle>
+				<DialogDescription>The token stays in this browser tab only. Board sends it only to Miro's API.</DialogDescription>
 				<label>Miro board URL<input value={miroBoard} onChange={(event) => setMiroBoard(event.target.value)} spellCheck={false} /></label>
 				<label>Read-only access token<input type="password" value={miroToken} onChange={(event) => setMiroToken(event.target.value)} autoComplete="off" placeholder="Paste the token here, never in chat" /></label>
-				<button className="primary-button" type="button" onClick={analyzeMiroBoard} disabled={miroStatus === 'loading'}>{miroStatus === 'loading' ? 'Working…' : 'Analyze board'}</button>
-				{miroItems.length > 0 && miroStatus !== 'loading' && <button className="primary-button import-button" type="button" onClick={importBoard}>Import {miroItems.length} items into Board</button>}
+				<Button className="dialog-action" type="button" onClick={analyzeMiroBoard} disabled={miroStatus === 'loading'}>{miroStatus === 'loading' ? 'Working…' : 'Analyze board'}</Button>
+				{miroItems.length > 0 && miroStatus !== 'loading' && <Button className="dialog-action" type="button" onClick={importBoard}>Import {miroItems.length} items into Board</Button>}
 				{miroMessage && <p className={`analysis-result ${miroStatus}`}>{miroMessage}</p>}
-			</section></div>}
+			</DialogContent></Dialog>
 		</main>
 	)
 }

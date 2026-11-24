@@ -8,7 +8,7 @@ Board follows semantic versioning (`major.minor.patch`). The canonical version i
 
 Board v0.3.0 adds a local Home and board registry. Each board receives an isolated tldraw IndexedDB persistence key; the original `board.document.tldraw.v1` document is automatically registered as the first board without moving its data.
 
-Board v0.4.4 keeps the animated GIF element hidden whenever it is paused, including immediately after refresh, so playback never leaks through beneath the frozen poster. Board also remembers the currently open board across refreshes; Home deliberately returns to the board list. MP4 and GIF playback remains opt-in with controls directly on the media.
+Board v0.5.0 introduces a shadcn-inspired application shell built from editable local components, Radix primitives, and Lucide icons. Home, board cards, navigation, status indicators, the properties panel, license setup, and Miro import now share one polished design system without changing tldraw documents or local board storage.
 
 Product decisions and planned work live in [`PROJECT_BRIEF.md`](./PROJECT_BRIEF.md) and [`ROADMAP.md`](./ROADMAP.md).
 
