@@ -14,6 +14,8 @@ Board v0.5.1 extends that design system into tldraw's native canvas controls: th
 
 Board v0.5.2 adds measured Miro import progress. Board reports the active phase, completed pages/images/items, weighted overall percentage, elapsed time, and a live remaining-time estimate that recalibrates from observed throughput instead of showing a fabricated fixed duration.
 
+Board v0.5.3 extends the camera down to 0.5% with intermediate zoom steps and a fractional zoom readout. Huge Miro boards can fit in view without modifying imported coordinates, display dimensions, or original image resolution.
+
 Product decisions and planned work live in [`PROJECT_BRIEF.md`](./PROJECT_BRIEF.md) and [`ROADMAP.md`](./ROADMAP.md).
 
 ## Requirements
