@@ -10,6 +10,8 @@ Board v0.3.0 adds a local Home and board registry. Each board receives an isolat
 
 Board v0.5.0 introduces a shadcn-inspired application shell built from editable local components, Radix primitives, and Lucide icons. Home, board cards, navigation, status indicators, the properties panel, license setup, and Miro import now share one polished design system without changing tldraw documents or local board storage.
 
+Board v0.5.1 extends that design system into tldraw's native canvas controls: the page/action bar, drawing-tool dock, zoom controls, menus, tooltips, dialogs, and toasts now use Board's neutral tokens, rounded surfaces, focus states, and shadows while retaining tldraw's supported editor behavior.
+
 Product decisions and planned work live in [`PROJECT_BRIEF.md`](./PROJECT_BRIEF.md) and [`ROADMAP.md`](./ROADMAP.md).
 
 ## Requirements

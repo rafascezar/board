@@ -4,7 +4,7 @@
 **Working name:** Board  
 **Goal:** Reliable single-user FigJam-style creative canvas, with early high-fidelity Miro migration.
 
-**Current release:** Board v0.5.0 redesigns the full application shell with shadcn-style components while preserving the canvas, local storage, imports, and media behavior.
+**Current release:** Board v0.5.1 brings tldraw's page controls, tool dock, zoom controls, menus, and feedback surfaces into the same shadcn-style Board design system.
 
 > **Status conventions:** `[ ]` not started · `[x]` verified complete. Check items only after testing, not merely after code is written. Version numbers are proposed milestones, not release promises.
 
