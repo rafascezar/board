@@ -1,10 +1,28 @@
 # BOARD — Development Roadmap
 
-**Project status:** Milestone 0 baseline verified locally; private GitHub repository pending  
+**Project status:** Active private prototype at Board v0.5.1; deployed privately with local-first storage. Private GitHub repository creation is still pending because the connected GitHub App can push but cannot create repositories.
 **Working name:** Board  
 **Goal:** Reliable single-user FigJam-style creative canvas, with early high-fidelity Miro migration.
 
 **Current release:** Board v0.5.1 brings tldraw's page controls, tool dock, zoom controls, menus, and feedback surfaces into the same shadcn-style Board design system.
+
+## Current implementation snapshot
+
+Shipped and in active use:
+
+- Multi-board Home with isolated local persistence and refresh restoration.
+- tldraw canvas with a Board-owned shadcn-style application shell and canvas-control theme.
+- Read-only Miro API analysis/import with pagination, retry handling, frame-relative coordinate conversion, editable text/shapes/frames, and original image downloading where the API permits it.
+- GIF and MP4 media controls, paused-on-open behavior, configurable background/grid, and a 100 MB per-file application limit.
+- Private Sites deployment with runtime-only tldraw license entry; no license key, Miro token, or user board data is stored in source.
+
+Highest-priority gaps:
+
+1. Portable backup/export and restore, including image assets.
+2. Automated import fixtures and coordinate/media regression tests.
+3. Formal storage-limit and image-persistence testing in a clean browser profile.
+4. Improve remaining Miro fidelity issues: nesting, connectors, rotations, layers, and unsupported item reporting.
+5. Create the private GitHub repository and push the complete history/tags.
 
 > **Status conventions:** `[ ]` not started · `[x]` verified complete. Check items only after testing, not merely after code is written. Version numbers are proposed milestones, not release promises.
 
@@ -22,7 +40,7 @@
 
 **Acceptance:** App opens with stock tldraw editor and standard interactions; anyone with repo access can reproduce setup from README.
 
-**Verification note (2026-11-23):** The official `create-tldraw` 5.6.2 CLI was attempted first but could not download its `basic` starter in this environment. The same official `tldraw/vite-template` source was cloned directly instead. The stock editor opened locally, a rectangle was created and selected, and the production build completed. The private GitHub remote remains intentionally pending until repository creation is explicitly authorized.
+**Verification note (2026-11-24):** The official `create-tldraw` 5.6.2 CLI was attempted first but could not download its `basic` starter in this environment. The same official `tldraw/vite-template` source was cloned directly instead. The project now builds at v0.5.1 with zero production dependency vulnerabilities. GitHub upload is authorized, but repository creation is blocked by the connected GitHub App's permissions; the local history and tags are ready to push as soon as the empty private repository exists.
 
 ### Engine portability prototype — 2026-11-23
 
@@ -44,11 +62,11 @@ The project briefly used an Excalidraw prototype, then returned to tldraw 5.6.2 
 - [ ] Add/edit text, shapes, sticky notes if supported, connectors/arrows, freehand strokes.
 - [ ] Paste and drag/drop multiple local images; verify correct dimensions.
 - [ ] Undo/redo, practical keyboard shortcuts.
-- [ ] Automatic local persistence and recovery after browser refresh/restart.
+- [x] Automatic local persistence and recovery after browser refresh/restart.
 - [ ] Confirm imported image *bytes*, not just references, survive restart.
 - [ ] Export a portable board backup including images/assets.
 - [ ] Reimport that backup and compare objects, image quality, and layout.
-- [ ] Document storage limits and what happens if browser data is cleared.
+- [x] Document storage limits and what happens if browser data is cleared.
 - [ ] Run production build and smoke tests.
 
 **Acceptance scenario:** Paste at least 20 images, add text/shapes/connectors, rearrange and group, close the browser, reopen, and recover all objects with images intact. Export backup; restore it in a clean browser profile or second machine and confirm fidelity.
@@ -62,16 +80,16 @@ The project briefly used an Excalidraw prototype, then returned to tldraw 5.6.2 
 ### Discovery
 - [x] Obtain one representative Miro board with legitimate user access (ideally images, texts, frames, arrows, shapes).
 - [x] Review latest Miro API permission and access requirements and actual item/media endpoints.
-- [ ] Inventory source objects, coordinate transforms, z-order, and image access.
-- [ ] Compare API route with `.rtb` backup feasibility; choose a documented first route.
+- [x] Inventory source object types and image access through the live API analysis pass.
+- [x] Choose the read-only Miro API as the documented first route; retain `.rtb`/PDF exports as comparison and fallback artifacts.
 
 ### Implementation
 - [x] Build a read-only source extraction module; never alter the Miro board.
 - [x] Convert supported objects to typed tldraw objects/assets.
-- [ ] Copy image files to Board-managed storage; handle inaccessible resources explicitly.
+- [x] Copy accessible original image files into Board-managed tldraw assets; report placeholders and image failures.
 - [ ] Preserve global position/size and overall layout with reasonable tolerances.
 - [ ] Reconstruct text, frames, simple shapes, and connectors where feasible.
-- [ ] Emit import report covering converted, approximated, failed, and unsupported items.
+- [x] Emit an import summary covering imported items, original images, placeholders, coordinate fallbacks, and the first image error.
 - [ ] Allow user to inspect result before keeping it as a new board.
 - [ ] Add automated tests for mappings and coordinate conversions.
 
@@ -98,9 +116,9 @@ The project briefly used an Excalidraw prototype, then returned to tldraw 5.6.2 
 
 **Goal:** Make the app feel purpose-built without undermining the editor.
 
-- [ ] Set interaction/UI design principles from real usage friction.
-- [ ] Introduce compact, restrained toolbar and navigation.
-- [ ] Design contextual controls rather than permanent clutter.
+- [x] Set interaction/UI direction from real usage friction and iterative user feedback.
+- [x] Introduce compact, restrained toolbar and navigation in a shared shadcn-style visual system.
+- [x] Move styling and canvas settings into a Board-owned properties panel rather than tldraw's permanent style panel.
 - [ ] Support accessible focus, keyboard navigation, readable controls, and clear state.
 - [ ] Test pasted images, selections, transforms, arrows, undo, persistence, and Miro imports after each UI change.
 - [ ] Test on target desktop browser(s).
@@ -111,8 +129,9 @@ The project briefly used an Excalidraw prototype, then returned to tldraw 5.6.2 
 
 Consider based on actual use, not enthusiasm alone:
 
-- [ ] Better media handling (GIFs, video, embeds) and asset management.
-- [ ] Multiple-board search, templates, richer exports.
+- [x] Better media handling for GIF and MP4 playback, including paused-on-open behavior and direct controls.
+- [x] Multiple-board Home and isolated per-board local persistence.
+- [ ] Multiple-board search, templates, and richer exports.
 - [ ] Spatial annotations and more advanced creative-direction workflows.
 - [ ] Optional cloud sync/backups, with explicit cost and privacy review.
 
