@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { Tldraw, type Editor } from 'tldraw'
 import { importMiroItems, type MiroItem } from './miroImport'
+import { BOARD_NAME } from './version'
 
 const LICENSE_STORAGE_KEY = 'board.tldraw.license.v1'
 type MiroPage = { data?: MiroItem[]; cursor?: string }
@@ -86,7 +87,7 @@ function App() {
 
 	if (!licenseKey) return (
 		<main className="license-screen"><section className="license-card">
-			<p className="eyebrow">Board setup</p><h1>Activate the tldraw canvas</h1>
+			<p className="eyebrow">{BOARD_NAME} setup</p><h1>Activate {BOARD_NAME}</h1>
 			<p>Paste your tldraw hobby or evaluation key. It stays only in this browser and is never uploaded to Board's source code.</p>
 			<label>tldraw license key<textarea value={licenseDraft} onChange={(event) => setLicenseDraft(event.target.value)} autoComplete="off" spellCheck={false} placeholder="Paste the key here, never in chat" /></label>
 			<button className="primary-button" type="button" onClick={saveLicense} disabled={!licenseDraft.trim()}>Open Board</button>
@@ -96,7 +97,7 @@ function App() {
 	return (
 		<main className="board-shell">
 			<Tldraw persistenceKey="board.document.tldraw.v1" licenseKey={licenseKey} onMount={(editor) => { editorRef.current = editor }} />
-			<div className="top-actions board-overlay"><button className="miro-button" type="button" onClick={() => setShowMiroImport(true)}>Import from Miro</button><div className="save-status"><span className="save-dot saved" />Saved locally</div></div>
+			<div className="top-actions board-overlay"><div className="board-name">{BOARD_NAME}</div><button className="miro-button" type="button" onClick={() => setShowMiroImport(true)}>Import from Miro</button><div className="save-status"><span className="save-dot saved" />Saved locally</div></div>
 			{showMiroImport && <div className="modal-backdrop" role="presentation"><section className="miro-modal" role="dialog" aria-modal="true" aria-labelledby="miro-title">
 				<div className="modal-heading"><div><p className="eyebrow">Miro transfer</p><h1 id="miro-title">Import a Miro board</h1></div><button className="close-button" type="button" onClick={() => setShowMiroImport(false)} aria-label="Close">×</button></div>
 				<p className="modal-copy">The token stays in this browser tab only. Board sends it only to Miro's API.</p>

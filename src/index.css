@@ -53,6 +53,19 @@ body {
 	z-index: 500;
 }
 
+.board-name {
+	min-height: 2.25rem;
+	display: flex;
+	align-items: center;
+	padding: 0 0.75rem;
+	border-radius: 0.65rem;
+	background: #111827;
+	color: #fff;
+	font-size: 0.875rem;
+	font-weight: 800;
+	white-space: nowrap;
+}
+
 .save-status {
 	display: flex;
 	align-items: center;

@@ -2,6 +2,10 @@
 
 Board is a single-user-first infinite canvas for visual thinking, research, creative direction, moodboarding, and organizing ideas. The current prototype uses tldraw 5.6.2, React, TypeScript, and Vite.
 
+## Versioning
+
+Board follows semantic versioning (`major.minor.patch`). The canonical version is the `version` field in `package.json`; the interface and browser title always render it together with the product name, such as `Board v0.2.0`. Increment the patch for fixes, minor for backward-compatible features, and major for incompatible document or workflow changes.
+
 Product decisions and planned work live in [`PROJECT_BRIEF.md`](./PROJECT_BRIEF.md) and [`ROADMAP.md`](./ROADMAP.md).
 
 ## Requirements
