@@ -1,10 +1,13 @@
 import { useRef, useState } from 'react'
-import { Tldraw, type Editor } from 'tldraw'
+import { Tldraw, type Editor, type TLComponents } from 'tldraw'
 import { importMiroItems, type MiroItem } from './miroImport'
 import { BOARD_NAME } from './version'
 import { createBoardMeta, loadBoards, saveBoards, type BoardMeta } from './boards'
+import { BoardInspector } from './BoardInspector'
 
 const LICENSE_STORAGE_KEY = 'board.tldraw.license.v1'
+const MAX_MEDIA_SIZE = 100 * 1024 * 1024
+const BOARD_COMPONENTS: TLComponents = { StylePanel: null }
 type MiroPage = { data?: MiroItem[]; cursor?: string }
 
 function getMiroBoardId(value: string) {
@@ -14,6 +17,8 @@ function getMiroBoardId(value: string) {
 
 function App() {
 	const editorRef = useRef<Editor | null>(null)
+	const editorListenerRef = useRef<null | (() => void)>(null)
+	const [, setUiRevision] = useState(0)
 	const [licenseKey, setLicenseKey] = useState(() => localStorage.getItem(LICENSE_STORAGE_KEY) ?? '')
 	const [licenseDraft, setLicenseDraft] = useState('')
 	const [showMiroImport, setShowMiroImport] = useState(false)
@@ -39,12 +44,31 @@ function App() {
 	}
 
 	const goHome = () => {
+		editorListenerRef.current?.()
+		editorListenerRef.current = null
 		setActiveBoardId(null)
 		editorRef.current = null
 		setShowMiroImport(false)
 		setMiroItems([])
 		setMiroToken('')
 		setMiroMessage('')
+	}
+
+	const updateBoardSettings = (settings: NonNullable<BoardMeta['settings']>) => {
+		if (!activeBoard) return
+		const next = boards.map((board) => board.id === activeBoard.id ? { ...board, settings, updatedAt: new Date().toISOString() } : board)
+		commitBoards(next)
+		editorRef.current?.updateDocumentSettings({ gridSize: settings.gridSize })
+		editorRef.current?.updateInstanceState({ isGridMode: settings.gridEnabled })
+	}
+
+	const mountEditor = (editor: Editor) => {
+		editorListenerRef.current?.()
+		editorRef.current = editor
+		const settings = activeBoard?.settings ?? { background: '#f8fafc', gridEnabled: true, gridSize: 20 }
+		editor.updateDocumentSettings({ name: activeBoard?.name ?? BOARD_NAME, gridSize: settings.gridSize })
+		editor.updateInstanceState({ isGridMode: settings.gridEnabled })
+		editorListenerRef.current = editor.store.listen(() => setUiRevision((value) => value + 1))
 	}
 
 	const newBoard = () => {
@@ -155,7 +179,7 @@ function App() {
 	return (
 		<main className="board-shell board-view">
 			<header className="board-header"><button className="home-button" type="button" onClick={goHome}>Home</button><div className="current-board"><strong>{activeBoard.name}</strong><span>{BOARD_NAME}</span></div><div className="board-header-actions"><button className="miro-button" type="button" onClick={() => setShowMiroImport(true)}>Import from Miro</button><div className="save-status"><span className="save-dot saved" />Saved locally</div></div></header>
-			<div className="canvas-area"><Tldraw key={activeBoard.persistenceKey} persistenceKey={activeBoard.persistenceKey} licenseKey={licenseKey} onMount={(editor) => { editorRef.current = editor }} /></div>
+			<div className="canvas-workspace" style={{ '--board-background': activeBoard.settings?.background ?? '#f8fafc' } as React.CSSProperties}><div className="canvas-area"><Tldraw key={activeBoard.persistenceKey} persistenceKey={activeBoard.persistenceKey} licenseKey={licenseKey} maxAssetSize={MAX_MEDIA_SIZE} components={BOARD_COMPONENTS} onMount={mountEditor} /></div><BoardInspector editor={editorRef.current} board={activeBoard} onSettings={updateBoardSettings} /></div>
 			{showMiroImport && <div className="modal-backdrop" role="presentation"><section className="miro-modal" role="dialog" aria-modal="true" aria-labelledby="miro-title">
 				<div className="modal-heading"><div><p className="eyebrow">Miro transfer</p><h1 id="miro-title">Import a Miro board</h1></div><button className="close-button" type="button" onClick={() => setShowMiroImport(false)} aria-label="Close">×</button></div>
 				<p className="modal-copy">The token stays in this browser tab only. Board sends it only to Miro's API.</p>

@@ -4,7 +4,7 @@
 **Working name:** Board  
 **Goal:** Reliable single-user FigJam-style creative canvas, with early high-fidelity Miro migration.
 
-**Current release:** Board v0.3.0 adds a browser-local Home, multiple isolated boards, and a non-overlapping application header.
+**Current release:** Board v0.4.0 adds a custom inspector, persistent GIF/video controls, configurable board backgrounds and grids, and media uploads up to 100 MB per file.
 
 > **Status conventions:** `[ ]` not started · `[x]` verified complete. Check items only after testing, not merely after code is written. Version numbers are proposed milestones, not release promises.
 

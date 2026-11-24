@@ -7,6 +7,11 @@ export type BoardMeta = {
 	persistenceKey: string
 	createdAt: string
 	updatedAt: string
+	settings?: {
+		background: string
+		gridEnabled: boolean
+		gridSize: number
+	}
 }
 
 export function loadBoards(): BoardMeta[] {
@@ -18,7 +23,7 @@ export function loadBoards(): BoardMeta[] {
 		} catch { /* Bootstrap a safe registry below. */ }
 	}
 	const now = new Date().toISOString()
-	const boards = [{ id: 'primary', name: 'Form OS', persistenceKey: LEGACY_FIRST_BOARD_KEY, createdAt: now, updatedAt: now }]
+	const boards = [{ id: 'primary', name: 'Form OS', persistenceKey: LEGACY_FIRST_BOARD_KEY, createdAt: now, updatedAt: now, settings: { background: '#f8fafc', gridEnabled: true, gridSize: 20 } }]
 	saveBoards(boards)
 	return boards
 }
@@ -30,5 +35,5 @@ export function saveBoards(boards: BoardMeta[]) {
 export function createBoardMeta(name: string): BoardMeta {
 	const id = crypto.randomUUID()
 	const now = new Date().toISOString()
-	return { id, name, persistenceKey: `board.document.tldraw.${id}.v1`, createdAt: now, updatedAt: now }
+	return { id, name, persistenceKey: `board.document.tldraw.${id}.v1`, createdAt: now, updatedAt: now, settings: { background: '#f8fafc', gridEnabled: true, gridSize: 20 } }
 }
