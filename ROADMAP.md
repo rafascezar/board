@@ -4,7 +4,7 @@
 **Working name:** Board  
 **Goal:** Reliable single-user FigJam-style creative canvas, with early high-fidelity Miro migration.
 
-**Current release:** Board v0.4.2 makes MP4 and GIF playback opt-in, with both formats arriving paused and exposing play/pause controls directly on the media.
+**Current release:** Board v0.4.3 remembers the open board across refreshes, while Home deliberately returns to the board list.
 
 > **Status conventions:** `[ ]` not started · `[x]` verified complete. Check items only after testing, not merely after code is written. Version numbers are proposed milestones, not release promises.
 

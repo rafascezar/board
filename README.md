@@ -8,7 +8,7 @@ Board follows semantic versioning (`major.minor.patch`). The canonical version i
 
 Board v0.3.0 adds a local Home and board registry. Each board receives an isolated tldraw IndexedDB persistence key; the original `board.document.tldraw.v1` document is automatically registered as the first board without moving its data.
 
-Board v0.4.2 makes MP4 and animated GIF playback opt-in: both arrive paused and show a control directly on the media. Videos use the browser's native controls for pause, seeking, volume, speed, and fullscreen; GIFs receive their own play/pause control. The Board-owned inspector retains the global Pause all action, per-board background and grid settings, and the 100 MB per-file media ceiling. Large media still depends on the browser's available IndexedDB quota and memory.
+Board v0.4.3 remembers the currently open board across browser refreshes; Home still deliberately returns to the board list. MP4 and animated GIF playback remains opt-in: both arrive paused and show controls directly on the media. The Board-owned inspector retains the global Pause all action, per-board background and grid settings, and the 100 MB per-file media ceiling.
 
 Product decisions and planned work live in [`PROJECT_BRIEF.md`](./PROJECT_BRIEF.md) and [`ROADMAP.md`](./ROADMAP.md).
 

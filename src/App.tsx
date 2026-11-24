@@ -7,6 +7,7 @@ import { BoardInspector } from './BoardInspector'
 import { BoardMediaOverlay } from './BoardMediaOverlay'
 
 const LICENSE_STORAGE_KEY = 'board.tldraw.license.v1'
+const ACTIVE_BOARD_STORAGE_KEY = 'board.active-board.v1'
 const MAX_MEDIA_SIZE = 100 * 1024 * 1024
 const BOARD_COMPONENTS: TLComponents = { StylePanel: null, InFrontOfTheCanvas: BoardMediaOverlay }
 type MiroPage = { data?: MiroItem[]; cursor?: string }
@@ -29,7 +30,10 @@ function App() {
 	const [miroStatus, setMiroStatus] = useState<'idle' | 'loading' | 'done' | 'error'>('idle')
 	const [miroMessage, setMiroMessage] = useState('')
 	const [boards, setBoards] = useState<BoardMeta[]>(loadBoards)
-	const [activeBoardId, setActiveBoardId] = useState<string | null>(null)
+	const [activeBoardId, setActiveBoardId] = useState<string | null>(() => {
+		const savedId = localStorage.getItem(ACTIVE_BOARD_STORAGE_KEY)
+		return savedId && boards.some((board) => board.id === savedId) ? savedId : null
+	})
 	const activeBoard = boards.find((board) => board.id === activeBoardId)
 
 	const commitBoards = (next: BoardMeta[]) => {
@@ -40,6 +44,7 @@ function App() {
 	const openBoard = (id: string) => {
 		const now = new Date().toISOString()
 		commitBoards(boards.map((board) => board.id === id ? { ...board, updatedAt: now } : board))
+		localStorage.setItem(ACTIVE_BOARD_STORAGE_KEY, id)
 		setActiveBoardId(id)
 		editorRef.current = null
 	}
@@ -48,6 +53,7 @@ function App() {
 		editorListenerRef.current?.()
 		editorListenerRef.current = null
 		setActiveBoardId(null)
+		localStorage.removeItem(ACTIVE_BOARD_STORAGE_KEY)
 		editorRef.current = null
 		setShowMiroImport(false)
 		setMiroItems([])
@@ -79,6 +85,7 @@ function App() {
 		if (!name) return
 		const board = createBoardMeta(name)
 		commitBoards([board, ...boards])
+		localStorage.setItem(ACTIVE_BOARD_STORAGE_KEY, board.id)
 		setActiveBoardId(board.id)
 	}
 
