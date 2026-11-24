@@ -6,6 +6,8 @@ Board is a single-user-first infinite canvas for visual thinking, research, crea
 
 Board follows semantic versioning (`major.minor.patch`). The canonical version is the `version` field in `package.json`; the interface and browser title always render it together with the product name, such as `Board v0.2.0`. Increment the patch for fixes, minor for backward-compatible features, and major for incompatible document or workflow changes.
 
+Board v0.3.0 adds a local Home and board registry. Each board receives an isolated tldraw IndexedDB persistence key; the original `board.document.tldraw.v1` document is automatically registered as the first board without moving its data.
+
 Product decisions and planned work live in [`PROJECT_BRIEF.md`](./PROJECT_BRIEF.md) and [`ROADMAP.md`](./ROADMAP.md).
 
 ## Requirements

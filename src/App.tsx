@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { Tldraw, type Editor } from 'tldraw'
 import { importMiroItems, type MiroItem } from './miroImport'
 import { BOARD_NAME } from './version'
+import { createBoardMeta, loadBoards, saveBoards, type BoardMeta } from './boards'
 
 const LICENSE_STORAGE_KEY = 'board.tldraw.license.v1'
 type MiroPage = { data?: MiroItem[]; cursor?: string }
@@ -21,6 +22,49 @@ function App() {
 	const [miroItems, setMiroItems] = useState<MiroItem[]>([])
 	const [miroStatus, setMiroStatus] = useState<'idle' | 'loading' | 'done' | 'error'>('idle')
 	const [miroMessage, setMiroMessage] = useState('')
+	const [boards, setBoards] = useState<BoardMeta[]>(loadBoards)
+	const [activeBoardId, setActiveBoardId] = useState<string | null>(null)
+	const activeBoard = boards.find((board) => board.id === activeBoardId)
+
+	const commitBoards = (next: BoardMeta[]) => {
+		setBoards(next)
+		saveBoards(next)
+	}
+
+	const openBoard = (id: string) => {
+		const now = new Date().toISOString()
+		commitBoards(boards.map((board) => board.id === id ? { ...board, updatedAt: now } : board))
+		setActiveBoardId(id)
+		editorRef.current = null
+	}
+
+	const goHome = () => {
+		setActiveBoardId(null)
+		editorRef.current = null
+		setShowMiroImport(false)
+		setMiroItems([])
+		setMiroToken('')
+		setMiroMessage('')
+	}
+
+	const newBoard = () => {
+		const name = window.prompt('Name your new board')?.trim()
+		if (!name) return
+		const board = createBoardMeta(name)
+		commitBoards([board, ...boards])
+		setActiveBoardId(board.id)
+	}
+
+	const renameBoard = (board: BoardMeta) => {
+		const name = window.prompt('Rename board', board.name)?.trim()
+		if (!name || name === board.name) return
+		commitBoards(boards.map((item) => item.id === board.id ? { ...item, name, updatedAt: new Date().toISOString() } : item))
+	}
+
+	const deleteBoard = (board: BoardMeta) => {
+		if (!window.confirm(`Remove “${board.name}” from Home? Its local data will remain recoverable in this browser.`)) return
+		commitBoards(boards.filter((item) => item.id !== board.id))
+	}
 
 	const saveLicense = () => {
 		const value = licenseDraft.trim()
@@ -77,6 +121,7 @@ function App() {
 		setMiroMessage('Converting Miro items…')
 		try {
 			const result = await importMiroItems(editor, miroItems, miroToken.trim(), getMiroBoardId(miroBoard))
+			if (activeBoard) commitBoards(boards.map((board) => board.id === activeBoard.id ? { ...board, updatedAt: new Date().toISOString() } : board))
 			setMiroStatus('done')
 			setMiroMessage(`Imported ${result.imported} items, including ${result.imagesImported} original images${result.imagePlaceholders ? `; ${result.imagePlaceholders} images became placeholders` : ''}${result.coordinateFallbacks ? `; ${result.coordinateFallbacks} unresolved parent coordinates` : ''}${result.imageFailures.length ? `. First image error: ${result.imageFailures[0]}` : ''}.`)
 		} catch (error) {
@@ -94,10 +139,23 @@ function App() {
 		</section></main>
 	)
 
+	if (!activeBoard) return (
+		<main className="home-screen">
+			<header className="home-header"><div><p className="eyebrow">Private workspace</p><h1>{BOARD_NAME}</h1><p>Your boards stay in this browser.</p></div><button className="primary-button home-new-button" type="button" onClick={newBoard}>New board</button></header>
+			<section className="board-grid" aria-label="Your boards">
+				{boards.map((board) => <article className="board-card" key={board.id}>
+					<button className="board-card-open" type="button" onClick={() => openBoard(board.id)}><span className="board-preview">{board.name.slice(0, 1).toUpperCase()}</span><strong>{board.name}</strong><small>Updated {new Date(board.updatedAt).toLocaleString()}</small></button>
+					<div className="board-card-actions"><button type="button" onClick={() => renameBoard(board)}>Rename</button><button type="button" onClick={() => deleteBoard(board)}>Remove</button></div>
+				</article>)}
+				{boards.length === 0 && <div className="empty-home"><h2>No boards yet</h2><p>Create one to start drawing.</p></div>}
+			</section>
+		</main>
+	)
+
 	return (
-		<main className="board-shell">
-			<Tldraw persistenceKey="board.document.tldraw.v1" licenseKey={licenseKey} onMount={(editor) => { editorRef.current = editor }} />
-			<div className="top-actions board-overlay"><div className="board-name">{BOARD_NAME}</div><button className="miro-button" type="button" onClick={() => setShowMiroImport(true)}>Import from Miro</button><div className="save-status"><span className="save-dot saved" />Saved locally</div></div>
+		<main className="board-shell board-view">
+			<header className="board-header"><button className="home-button" type="button" onClick={goHome}>Home</button><div className="current-board"><strong>{activeBoard.name}</strong><span>{BOARD_NAME}</span></div><div className="board-header-actions"><button className="miro-button" type="button" onClick={() => setShowMiroImport(true)}>Import from Miro</button><div className="save-status"><span className="save-dot saved" />Saved locally</div></div></header>
+			<div className="canvas-area"><Tldraw key={activeBoard.persistenceKey} persistenceKey={activeBoard.persistenceKey} licenseKey={licenseKey} onMount={(editor) => { editorRef.current = editor }} /></div>
 			{showMiroImport && <div className="modal-backdrop" role="presentation"><section className="miro-modal" role="dialog" aria-modal="true" aria-labelledby="miro-title">
 				<div className="modal-heading"><div><p className="eyebrow">Miro transfer</p><h1 id="miro-title">Import a Miro board</h1></div><button className="close-button" type="button" onClick={() => setShowMiroImport(false)} aria-label="Close">×</button></div>
 				<p className="modal-copy">The token stays in this browser tab only. Board sends it only to Miro's API.</p>

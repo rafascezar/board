@@ -1,0 +1,34 @@
+const REGISTRY_KEY = 'board.registry.v1'
+const LEGACY_FIRST_BOARD_KEY = 'board.document.tldraw.v1'
+
+export type BoardMeta = {
+	id: string
+	name: string
+	persistenceKey: string
+	createdAt: string
+	updatedAt: string
+}
+
+export function loadBoards(): BoardMeta[] {
+	const stored = localStorage.getItem(REGISTRY_KEY)
+	if (stored) {
+		try {
+			const boards = JSON.parse(stored) as BoardMeta[]
+			if (Array.isArray(boards)) return boards
+		} catch { /* Bootstrap a safe registry below. */ }
+	}
+	const now = new Date().toISOString()
+	const boards = [{ id: 'primary', name: 'Form OS', persistenceKey: LEGACY_FIRST_BOARD_KEY, createdAt: now, updatedAt: now }]
+	saveBoards(boards)
+	return boards
+}
+
+export function saveBoards(boards: BoardMeta[]) {
+	localStorage.setItem(REGISTRY_KEY, JSON.stringify(boards))
+}
+
+export function createBoardMeta(name: string): BoardMeta {
+	const id = crypto.randomUUID()
+	const now = new Date().toISOString()
+	return { id, name, persistenceKey: `board.document.tldraw.${id}.v1`, createdAt: now, updatedAt: now }
+}
