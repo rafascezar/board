@@ -15,6 +15,7 @@ const LICENSE_STORAGE_KEY = 'board.tldraw.license.v1'
 const ACTIVE_BOARD_STORAGE_KEY = 'board.active-board.v1'
 const MAX_MEDIA_SIZE = 100 * 1024 * 1024
 const BOARD_ZOOM_STEPS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 4, 8]
+const BOARD_ZOOM_SPEED = 1.6
 const BOARD_COMPONENTS: TLComponents = { StylePanel: null, InFrontOfTheCanvas: BoardMediaOverlay, ZoomMenu: BoardZoomMenu }
 type MiroPage = { data?: MiroItem[]; cursor?: string; total?: number; size?: number }
 type MiroProgress = { label: string; detail: string; completed: number; total: number | null; startedAt: number }
@@ -90,7 +91,7 @@ function App() {
 		editorRef.current = editor
 		const settings = activeBoard?.settings ?? { background: '#f8fafc', gridEnabled: true, gridSize: 20 }
 		editor.updateDocumentSettings({ name: activeBoard?.name ?? BOARD_NAME, gridSize: settings.gridSize })
-		editor.setCameraOptions({ zoomSteps: BOARD_ZOOM_STEPS })
+		editor.setCameraOptions({ zoomSteps: BOARD_ZOOM_STEPS, zoomSpeed: BOARD_ZOOM_SPEED })
 		editor.updateInstanceState({ isGridMode: settings.gridEnabled })
 		const media = editor.getCurrentPageShapes().filter((shape) => shape.type === 'image' || shape.type === 'video')
 		editor.updateShapes(media.map((shape) => ({ id: shape.id, type: shape.type, props: shape.type === 'video' ? { playing: false, autoplay: false } : { playing: false } })) as never)

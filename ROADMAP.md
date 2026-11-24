@@ -1,10 +1,10 @@
 # BOARD — Development Roadmap
 
-**Project status:** Active private prototype at Board v0.5.6; deployed privately with local-first storage and mirrored to a private GitHub repository.
+**Project status:** Active private prototype at Board v0.5.7; deployed privately with local-first storage and mirrored to a private GitHub repository.
 **Working name:** Board  
 **Goal:** Reliable single-user FigJam-style creative canvas, with early high-fidelity Miro migration.
 
-**Current release:** Board v0.5.6 adds a persistent stroke-width slider for shapes, drawings, arrows, and lines using tldraw's compatible native stroke levels.
+**Current release:** Board v0.5.7 makes canvas zoom more responsive by increasing camera acceleration while retaining the extended 0.5%–800% range.
 
 ## Current implementation snapshot
 

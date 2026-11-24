@@ -22,6 +22,8 @@ Board v0.5.5 imports Miro sticky notes as native editable tldraw notes. Their te
 
 Board v0.5.6 adds a stroke-width slider to the properties inspector for shapes, drawings, arrows, and lines. It maps cleanly to tldraw's four native stroke levels so documents remain compatible with the editor and exports.
 
+Board v0.5.7 increases camera zoom acceleration for a more responsive Miro-like feel across mouse-wheel, trackpad pinch, and touch gestures while preserving the 0.5% minimum zoom range.
+
 Product decisions and planned work live in [`PROJECT_BRIEF.md`](./PROJECT_BRIEF.md) and [`ROADMAP.md`](./ROADMAP.md).
 
 ## Requirements
