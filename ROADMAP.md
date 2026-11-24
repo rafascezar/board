@@ -1,10 +1,10 @@
 # BOARD — Development Roadmap
 
-**Project status:** Active private prototype at Board v0.5.5; deployed privately with local-first storage and mirrored to a private GitHub repository.
+**Project status:** Active private prototype at Board v0.5.6; deployed privately with local-first storage and mirrored to a private GitHub repository.
 **Working name:** Board  
 **Goal:** Reliable single-user FigJam-style creative canvas, with early high-fidelity Miro migration.
 
-**Current release:** Board v0.5.5 preserves Miro sticky-note text and imports sticky notes as native editable tldraw notes, with API-field fallback regression checks.
+**Current release:** Board v0.5.6 adds a persistent stroke-width slider for shapes, drawings, arrows, and lines using tldraw's compatible native stroke levels.
 
 ## Current implementation snapshot
 

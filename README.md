@@ -20,6 +20,8 @@ Board v0.5.4 corrects Miro shape fill mapping. The importer now considers `fillO
 
 Board v0.5.5 imports Miro sticky notes as native editable tldraw notes. Their text is preserved from either supported Miro content field, with note color, alignment, placement, rotation, and proportional size retained where possible.
 
+Board v0.5.6 adds a stroke-width slider to the properties inspector for shapes, drawings, arrows, and lines. It maps cleanly to tldraw's four native stroke levels so documents remain compatible with the editor and exports.
+
 Product decisions and planned work live in [`PROJECT_BRIEF.md`](./PROJECT_BRIEF.md) and [`ROADMAP.md`](./ROADMAP.md).
 
 ## Requirements
