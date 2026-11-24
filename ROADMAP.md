@@ -4,7 +4,7 @@
 **Working name:** Board  
 **Goal:** Reliable single-user FigJam-style creative canvas, with early high-fidelity Miro migration.
 
-**Current release:** Board v0.5.3 extends canvas zoom-out from tldraw's default 5% to 0.5%, preserving full Miro geometry and original image assets on huge boards.
+**Current release:** Board v0.5.4 corrects Miro outline/filled shape mapping using fill opacity and transparent-color semantics, with bidirectional regression checks.
 
 ## Current implementation snapshot
 
@@ -16,6 +16,7 @@ Shipped and in active use:
 - GIF and MP4 media controls, paused-on-open behavior, configurable background/grid, and a 100 MB per-file application limit.
 - Phase-aware Miro analysis/import progress with live percentage and remaining-time estimates.
 - Extended 0.5%–800% camera range with fractional zoom display for huge imported boards.
+- Opacity-aware Miro shape fill mapping with outline/filled regression checks.
 - Private Sites deployment with runtime-only tldraw license entry; no license key, Miro token, or user board data is stored in source.
 
 Highest-priority gaps:

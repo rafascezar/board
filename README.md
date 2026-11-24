@@ -16,6 +16,8 @@ Board v0.5.2 adds measured Miro import progress. Board reports the active phase,
 
 Board v0.5.3 extends the camera down to 0.5% with intermediate zoom steps and a fractional zoom readout. Huge Miro boards can fit in view without modifying imported coordinates, display dimensions, or original image resolution.
 
+Board v0.5.4 corrects Miro shape fill mapping. The importer now considers `fillOpacity` and transparent RGBA/hex formats instead of treating every retained `fillColor` as visible. Regression checks cover both outline-to-outline and filled-to-filled directions.
+
 Product decisions and planned work live in [`PROJECT_BRIEF.md`](./PROJECT_BRIEF.md) and [`ROADMAP.md`](./ROADMAP.md).
 
 ## Requirements

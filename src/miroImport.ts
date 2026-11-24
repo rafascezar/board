@@ -10,6 +10,7 @@ export type MiroItem = {
 	position?: { x?: number; y?: number; origin?: string; relativeTo?: string }
 	style?: {
 		fillColor?: string
+		fillOpacity?: number | string
 		borderColor?: string
 		borderWidth?: number
 		color?: string
@@ -121,6 +122,37 @@ const color = (item: MiroItem) => {
 	if (value.includes('green') || value.startsWith('#1') || value.startsWith('#2')) return 'green'
 	return 'black'
 }
+
+export const miroFill = (style?: MiroItem['style']): 'none' | 'solid' => {
+	const fillColor = style?.fillColor?.trim().toLowerCase() ?? ''
+	const rawOpacity = style?.fillOpacity
+	const fillOpacity = rawOpacity === undefined || rawOpacity === null || rawOpacity === '' ? null : Number(rawOpacity)
+	if (fillOpacity !== null && Number.isFinite(fillOpacity) && fillOpacity <= 0) return 'none'
+	if (fillColor === 'transparent' || fillColor === 'none') return 'none'
+	const rgbaAlpha = fillColor.match(/^rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\s*\)$/)?.[1]
+	if (rgbaAlpha !== undefined && Number(rgbaAlpha) <= 0) return 'none'
+	if (/^#[0-9a-f]{8}$/.test(fillColor) && fillColor.endsWith('00')) return 'none'
+	if (/^#[0-9a-f]{4}$/.test(fillColor) && fillColor.endsWith('0')) return 'none'
+	if (fillOpacity !== null && Number.isFinite(fillOpacity) && fillOpacity > 0) return 'solid'
+	return fillColor ? 'solid' : 'none'
+}
+
+function verifyMiroFillMapping() {
+	const cases: Array<[MiroItem['style'], 'none' | 'solid']> = [
+		[{ fillColor: '#f4cccc', fillOpacity: 0 }, 'none'],
+		[{ fillColor: '#f4cccc', fillOpacity: '0' }, 'none'],
+		[{ fillColor: 'transparent' }, 'none'],
+		[{ fillColor: 'rgba(244, 204, 204, 0)' }, 'none'],
+		[{ fillColor: '#f4cccc00' }, 'none'],
+		[{ fillColor: '#f4cccc', fillOpacity: 1 }, 'solid'],
+		[{ fillColor: '#f4cccc' }, 'solid'],
+		[{ fillOpacity: 1 }, 'solid'],
+	]
+	for (const [style, expected] of cases) {
+		if (miroFill(style) !== expected) throw new Error(`Miro fill regression: expected ${expected}`)
+	}
+}
+verifyMiroFillMapping()
 
 const blobToDataUrl = (blob: Blob) => new Promise<string>((resolve, reject) => {
 	const reader = new FileReader()
@@ -343,7 +375,7 @@ export async function importMiroItems(editor: Editor, items: MiroItem[], token: 
 			props: {
 				w: box.width, h: box.height, geo: geoType(item.data?.shape), richText: toRichText(label),
 				font: 'sans', align: align(item.style), verticalAlign: 'middle', color: color(item),
-				fill: item.style?.fillColor && item.style.fillColor !== 'transparent' ? 'solid' : 'none', dash: 'solid',
+				fill: miroFill(item.style), dash: 'solid',
 			},
 		})
 		imported += 1
