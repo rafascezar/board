@@ -18,6 +18,8 @@ Board v0.5.3 extends the camera down to 0.5% with intermediate zoom steps and a 
 
 Board v0.5.4 corrects Miro shape fill mapping. The importer now considers `fillOpacity` and transparent RGBA/hex formats instead of treating every retained `fillColor` as visible. Regression checks cover both outline-to-outline and filled-to-filled directions.
 
+Board v0.5.5 imports Miro sticky notes as native editable tldraw notes. Their text is preserved from either supported Miro content field, with note color, alignment, placement, rotation, and proportional size retained where possible.
+
 Product decisions and planned work live in [`PROJECT_BRIEF.md`](./PROJECT_BRIEF.md) and [`ROADMAP.md`](./ROADMAP.md).
 
 ## Requirements

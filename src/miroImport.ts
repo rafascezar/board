@@ -5,7 +5,7 @@ export type MiroItem = {
 	type?: string
 	parent?: { id?: string }
 	parentId?: string
-	data?: { content?: string; shape?: string; title?: string; url?: string; imageUrl?: string }
+	data?: { content?: string; text?: string; shape?: string; title?: string; url?: string; imageUrl?: string }
 	geometry?: { width?: number; height?: number; rotation?: number }
 	position?: { x?: number; y?: number; origin?: string; relativeTo?: string }
 	style?: {
@@ -42,6 +42,27 @@ const htmlToText = (value = '') => {
 	container.querySelectorAll('p,div,li').forEach((node) => node.append('\n'))
 	return (container.textContent ?? '').replace(/\n{3,}/g, '\n\n').trim()
 }
+
+export const miroItemText = (item: MiroItem) => htmlToText(item.data?.content || item.data?.text || item.data?.title || '')
+
+const isStickyNote = (type?: string) => type === 'sticky_note' || type === 'stickyNote' || type === 'note'
+
+const stickyColor = (item: MiroItem) => {
+	const value = (item.style?.fillColor || '').toLowerCase()
+	if (value.includes('yellow') || value.includes('fff') || value.startsWith('#f')) return 'yellow'
+	if (value.includes('blue') || value.startsWith('#0') || value.startsWith('#1')) return 'blue'
+	if (value.includes('green') || value.startsWith('#2') || value.startsWith('#3')) return 'green'
+	if (value.includes('red') || value.startsWith('#e')) return 'red'
+	if (value.includes('orange') || value.startsWith('#d')) return 'orange'
+	if (value.includes('violet') || value.includes('purple') || value.startsWith('#9')) return 'violet'
+	return 'yellow'
+}
+
+function verifyStickyNoteTextMapping() {
+	if (miroItemText({ data: { content: '<p>Content field</p>' } }) !== 'Content field') throw new Error('Miro sticky content regression')
+	if (miroItemText({ data: { text: '<p>Text field</p>' } }) !== 'Text field') throw new Error('Miro sticky text fallback regression')
+}
+verifyStickyNoteTextMapping()
 
 export function resolveMiroCenters(items: MiroItem[]) {
 	const byId = new Map(items.filter((item) => item.id).map((item) => [item.id as string, item]))
@@ -323,7 +344,7 @@ export async function importMiroItems(editor: Editor, items: MiroItem[], token: 
 		const box = bounds(item, coordinates.centers.get(item.id as string) ?? { x: 0, y: 0 })
 		editor.createShape({
 			id, type: 'frame', x: box.x, y: box.y, rotation: box.rotation,
-			props: { w: box.width, h: box.height, name: htmlToText(item.data?.content || item.data?.title || '') || 'Miro frame' },
+			props: { w: box.width, h: box.height, name: miroItemText(item) || 'Miro frame' },
 			meta: { source: 'miro', sourceId: item.id },
 		})
 		frames.set(item.id as string, { id, item })
@@ -344,7 +365,7 @@ export async function importMiroItems(editor: Editor, items: MiroItem[], token: 
 			id: shapeId(item.id), ...parentPlacement(item, box, frames), rotation: box.rotation,
 			meta: { source: 'miro', sourceId: item.id, sourceType: item.type },
 		}
-		const content = htmlToText(item.data?.content || item.data?.title || '')
+		const content = miroItemText(item)
 
 		if (item.type === 'image') {
 			if (image) {
@@ -362,6 +383,22 @@ export async function importMiroItems(editor: Editor, items: MiroItem[], token: 
 			editor.createShape({
 				...base, type: 'text',
 				props: { richText: toRichText(content || 'Text'), w: box.width, autoSize: false, font: 'sans', size: 'm', textAlign: align(item.style), color: color(item) },
+			})
+			imported += 1
+			processedItems += 1
+			report('items', `Building editable items ${processedItems} of ${processableCount}`, processedItems, processableCount, itemProgressBase + processedItems)
+			continue
+		}
+
+		if (isStickyNote(item.type)) {
+			const scale = Math.max(0.12, Math.max(box.width, box.height) / 200)
+			const noteBox = { ...box, x: box.x + box.width / 2 - 100 * scale, y: box.y + box.height / 2 - 100 * scale, width: 200 * scale, height: 200 * scale }
+			editor.createShape({
+				...base, ...parentPlacement(item, noteBox, frames), type: 'note',
+				props: {
+					richText: toRichText(content), color: stickyColor(item), labelColor: 'black',
+					font: 'sans', size: 'm', align: align(item.style), verticalAlign: 'middle', scale,
+				},
 			})
 			imported += 1
 			processedItems += 1

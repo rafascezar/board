@@ -1,10 +1,10 @@
 # BOARD — Development Roadmap
 
-**Project status:** Active private prototype at Board v0.5.1; deployed privately with local-first storage and mirrored to a private GitHub repository.
+**Project status:** Active private prototype at Board v0.5.5; deployed privately with local-first storage and mirrored to a private GitHub repository.
 **Working name:** Board  
 **Goal:** Reliable single-user FigJam-style creative canvas, with early high-fidelity Miro migration.
 
-**Current release:** Board v0.5.4 corrects Miro outline/filled shape mapping using fill opacity and transparent-color semantics, with bidirectional regression checks.
+**Current release:** Board v0.5.5 preserves Miro sticky-note text and imports sticky notes as native editable tldraw notes, with API-field fallback regression checks.
 
 ## Current implementation snapshot
 
