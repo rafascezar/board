@@ -6,6 +6,8 @@
 
 **Current release:** Board v0.5.7 makes canvas zoom more responsive by increasing camera acceleration while retaining the extended 0.5%–800% range.
 
+Durable product and engineering choices are recorded in `DECISIONS.md`. Repository continuation instructions are in `AGENTS.md`.
+
 ## Current implementation snapshot
 
 Shipped and in active use:
@@ -17,6 +19,8 @@ Shipped and in active use:
 - Phase-aware Miro analysis/import progress with live percentage and remaining-time estimates.
 - Extended 0.5%–800% camera range with fractional zoom display for huge imported boards.
 - Opacity-aware Miro shape fill mapping with outline/filled regression checks.
+- Editable native sticky-note import with text-field fallback and approximate Miro styling.
+- Board-owned stroke-width slider using tldraw-native size levels.
 - Private Sites deployment with runtime-only tldraw license entry; no license key, Miro token, or user board data is stored in source.
 
 Highest-priority gaps:
@@ -160,6 +164,7 @@ Consider based on actual use, not enthusiasm alone:
 - No accidental paid services or deployment.
 - No unverified success claims.
 - Changes committed with a concise summary; relevant docs updated.
+- New lasting product or architecture decisions recorded in `DECISIONS.md`.
 
 ## First Codex task (copy into Codex)
 

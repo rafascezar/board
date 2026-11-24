@@ -1,7 +1,7 @@
 # BOARD — Project Brief
 
-**Status:** Proposed / pre-development  
-**Working name:** Board (not final branding)  
+**Status:** Active private prototype; see `ROADMAP.md` for the current verified release
+**Working name:** Board
 **Primary user:** One designer; single-user-first  
 **Product type:** Browser-based, editable infinite canvas for creative thinking
 
@@ -37,7 +37,7 @@ Expected typical workflow:
 
 ## 4. Technical starting point
 
-**Suggested:**
+**Implemented foundation:**
 - React + TypeScript + Vite, using the current **official tldraw starter/SDK**.
 - tldraw for canvas rendering, selection, interaction, shapes, assets, and editor API.
 - IndexedDB or tldraw's supported browser persistence for local saves (confirm persistence of image binaries, not just object metadata).
@@ -49,7 +49,7 @@ Expected typical workflow:
 - Prefer stable typed data models and documented migration paths for future schema upgrades.
 - Keep imported images in Board-managed storage: never rely only on expiring Miro image URLs.
 - Plan for explicit local export/import of board **plus assets** (portable bundle or equivalent), with a documented version number.
-- Avoid premature authentication, backend, production hosting, and AI integration.
+- Avoid unnecessary authentication, backend services, cloud data storage, and AI integration. The current private static deployment is only the application shell; user boards remain browser-local.
 
 ## 5. Core feature scope (Board 0.1)
 
@@ -62,7 +62,7 @@ Expected typical workflow:
 - Portable export and import backup, including image assets.
 - A simple way to create/open more than one board (can be deferred to a small 0.1.x step if it complicates initial validation).
 
-**Explicitly out of scope for the MVP:** realtime collaboration, accounts, extensive embeds, public sharing, advanced animations, plugins, AI operations, and custom editor chrome.
+**Explicitly out of scope for the MVP:** realtime collaboration, accounts, extensive embeds, public sharing, advanced animations, plugins, and AI operations. Board now has custom editor chrome; preserve core tldraw behavior while evolving it.
 
 ## 6. Miro migration (early priority, not optional long-term)
 
@@ -119,15 +119,15 @@ The app becomes useful when the user can place and arrange a substantial number 
 
 ## 10. Instructions for Codex
 
-1. Read this file and `ROADMAP.md` before writing code.
+1. Read this file, `DECISIONS.md`, `ROADMAP.md`, and `AGENTS.md` before writing code.
 2. Inspect any existing repository first; **do not initialize a replacement project over existing work**.
 3. Check current official tldraw and Miro documentation for version-specific APIs and licensing.
 4. For each task, propose a small implementation plan, execute only the requested milestone, run appropriate tests/build checks, and report what actually passed.
-5. Keep the default tldraw UI in the first milestone.
-6. Make no paid-service calls, deployments, third-party account changes, or destructive migrations without explicit permission.
+5. Preserve verified tldraw behavior beneath Board's current custom shell and controls.
+6. Make no paid-service calls, public deployments, third-party account changes, or destructive migrations without explicit permission. Continue publishing verified functional changes to the already-authorized owner-only Site unless the user asks otherwise.
 7. Surface blockers and fidelity limits. Never describe a partial import as complete.
-8. Maintain brief implementation notes and update milestone status in `ROADMAP.md` as work is verified.
+8. Maintain brief implementation notes, record lasting choices in `DECISIONS.md`, and update milestone status in `ROADMAP.md` as work is verified.
 
 ---
 
-*This is a product brief and decision record, not proof that any code has already been created.*
+*This is the product brief, not proof of the current implementation. Use `DECISIONS.md`, `ROADMAP.md`, `package.json`, and Git history for current state.*

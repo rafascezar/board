@@ -1,0 +1,26 @@
+# Instructions for Codex and future agents
+
+Before changing this repository, read these files in order:
+
+1. `PROJECT_BRIEF.md` — product intent and boundaries.
+2. `DECISIONS.md` — durable choices that must be preserved.
+3. `ROADMAP.md` — current verified status and priorities.
+4. `README.md` — setup, release history, storage, and licensing.
+
+Then inspect `package.json`, Git status, recent commits, and the relevant source files. The repository and documents are the source of truth; chat history is supplemental.
+
+## Working rules
+
+- Preserve unrelated user changes in a dirty worktree.
+- Use small, reversible changes and verify proportionally to risk.
+- Do not claim a feature or migration is complete without evidence.
+- Update `ROADMAP.md` only for work that was actually verified.
+- Record any new lasting product or architecture decision in `DECISIONS.md`.
+- For functional releases, follow the versioning, testing, Git tagging, GitHub mirroring, and private publication rules in `DECISIONS.md`.
+- Never expose or persist secrets, tokens, license keys, private board data, or imported user assets.
+- Maintain the private, single-user, local-first product model unless Rafael explicitly changes it.
+
+## Starting a new chat
+
+A future chat can resume with: “Open the Board repository. Read `PROJECT_BRIEF.md`, `DECISIONS.md`, `ROADMAP.md`, `README.md`, and `AGENTS.md`, then inspect Git status and continue from the current release.”
+

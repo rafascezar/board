@@ -24,7 +24,12 @@ Board v0.5.6 adds a stroke-width slider to the properties inspector for shapes, 
 
 Board v0.5.7 increases camera zoom acceleration for a more responsive Miro-like feel across mouse-wheel, trackpad pinch, and touch gestures while preserving the 0.5% minimum zoom range.
 
-Product decisions and planned work live in [`PROJECT_BRIEF.md`](./PROJECT_BRIEF.md) and [`ROADMAP.md`](./ROADMAP.md).
+Project continuity is intentionally stored in the repository rather than relying on one chat:
+
+- Product intent: [`PROJECT_BRIEF.md`](./PROJECT_BRIEF.md)
+- Durable decisions: [`DECISIONS.md`](./DECISIONS.md)
+- Verified status and planned work: [`ROADMAP.md`](./ROADMAP.md)
+- Instructions for future Codex sessions: [`AGENTS.md`](./AGENTS.md)
 
 ## Requirements
 
@@ -51,7 +56,7 @@ The generated production files are written to `dist/`.
 
 ## Baseline scope
 
-This prototype supports the standard tldraw canvas tools, IndexedDB browser-local saving, and a first read-only Miro import pass for standalone text, labeled shapes, frames, images, and placeholders for unsupported items. It does not yet add portable backup/import, multiple boards, accounts, collaboration, cloud synchronization, or AI features.
+This prototype supports tldraw canvas tools, a Board-owned interface, multiple locally persisted boards, configurable canvas appearance, controlled GIF/MP4 playback, and read-only Miro import for text, labeled shapes, sticky notes, frames, images, and fallbacks for unsupported items. It does not yet include portable backup/restore, accounts, collaboration, cloud synchronization, or AI features.
 
 The active document uses tldraw's supported local persistence under `board.document.tldraw.v1`, backed by IndexedDB so image assets are not constrained by localStorage's small quota. The earlier Excalidraw storage record is left untouched as a rollback artifact.
 
