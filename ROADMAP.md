@@ -1,6 +1,6 @@
 # BOARD — Development Roadmap
 
-**Project status:** Active private prototype at Board v0.5.1; deployed privately with local-first storage. Private GitHub repository creation is still pending because the connected GitHub App can push but cannot create repositories.
+**Project status:** Active private prototype at Board v0.5.1; deployed privately with local-first storage and mirrored to a private GitHub repository.
 **Working name:** Board  
 **Goal:** Reliable single-user FigJam-style creative canvas, with early high-fidelity Miro migration.
 
@@ -22,7 +22,7 @@ Highest-priority gaps:
 2. Automated import fixtures and coordinate/media regression tests.
 3. Formal storage-limit and image-persistence testing in a clean browser profile.
 4. Improve remaining Miro fidelity issues: nesting, connectors, rotations, layers, and unsupported item reporting.
-5. Create the private GitHub repository and push the complete history/tags.
+5. Run a complete regression pass after each major canvas/UI change.
 
 > **Status conventions:** `[ ]` not started · `[x]` verified complete. Check items only after testing, not merely after code is written. Version numbers are proposed milestones, not release promises.
 
@@ -30,7 +30,7 @@ Highest-priority gaps:
 
 **Goal:** A running editor in a private repository.
 
-- [ ] Create or identify private `board` GitHub repository.
+- [x] Create private `rafascezar/board` GitHub repository and preserve the complete commit/tag history.
 - [x] Initialize app from **current official tldraw starter** with React, TypeScript, and Vite (or confirm starter's actual supported setup).
 - [x] Pin/record dependency versions and confirm applicable tldraw license/watermark requirements.
 - [x] Document local setup and commands (`README.md`).
@@ -40,7 +40,7 @@ Highest-priority gaps:
 
 **Acceptance:** App opens with stock tldraw editor and standard interactions; anyone with repo access can reproduce setup from README.
 
-**Verification note (2026-11-24):** The official `create-tldraw` 5.6.2 CLI was attempted first but could not download its `basic` starter in this environment. The same official `tldraw/vite-template` source was cloned directly instead. The project now builds at v0.5.1 with zero production dependency vulnerabilities. GitHub upload is authorized, but repository creation is blocked by the connected GitHub App's permissions; the local history and tags are ready to push as soon as the empty private repository exists.
+**Verification note (2026-11-24):** The official `create-tldraw` 5.6.2 CLI was attempted first but could not download its `basic` starter in this environment. The same official `tldraw/vite-template` source was cloned directly instead. The project now builds at v0.5.1 with zero production dependency vulnerabilities. The complete history and version tags are mirrored to the private `rafascezar/board` GitHub repository.
 
 ### Engine portability prototype — 2026-11-23
 
