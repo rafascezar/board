@@ -22,6 +22,14 @@ export type MiroItem = {
 type Point = { x: number; y: number }
 type Bounds = Point & { width: number; height: number; rotation: number }
 type ImageDownload = { asset: TLAsset; width: number; height: number }
+export type MiroImportProgress = {
+	phase: 'preparing' | 'images' | 'items' | 'finalizing'
+	label: string
+	completed: number
+	total: number
+	overallCompleted: number
+	overallTotal: number
+}
 
 const safeId = (id: string) => id.replace(/[^a-zA-Z0-9_-]/g, '-')
 const shapeId = (id: string) => createShapeId(`miro-${safeId(id)}`)
@@ -215,11 +223,13 @@ async function fetchImageAsset(boardId: string, item: MiroItem, token: string): 
 	}
 }
 
-async function downloadImages(boardId: string, items: MiroItem[], token: string, concurrency = 4) {
+async function downloadImages(boardId: string, items: MiroItem[], token: string, onProgress?: (completed: number, total: number) => void, concurrency = 4) {
 	const queue = items.filter((item) => item.type === 'image' && item.id)
 	const downloads = new Map<string, ImageDownload>()
 	const failures = new Map<string, string>()
 	let next = 0
+	let completed = 0
+	onProgress?.(0, queue.length)
 	const worker = async () => {
 		while (next < queue.length) {
 			const item = queue[next++]
@@ -227,6 +237,9 @@ async function downloadImages(boardId: string, items: MiroItem[], token: string,
 				downloads.set(item.id as string, await fetchImageAsset(boardId, item, token))
 			} catch (error) {
 				failures.set(item.id as string, error instanceof Error ? error.message : 'Unknown image error.')
+			} finally {
+				completed += 1
+				onProgress?.(completed, queue.length)
 			}
 		}
 	}
@@ -251,16 +264,27 @@ const parentPlacement = (item: MiroItem, box: Bounds, frames: Map<string, { id: 
 	return { x: box.x, y: box.y }
 }
 
-export async function importMiroItems(editor: Editor, items: MiroItem[], token: string, boardId: string) {
+export async function importMiroItems(editor: Editor, items: MiroItem[], token: string, boardId: string, onProgress?: (progress: MiroImportProgress) => void) {
+	const imageCount = items.filter((item) => item.type === 'image' && item.id).length
+	const processableCount = items.filter((item) => item.id).length
+	const imageWeight = 8
+	const overallTotal = Math.max(1, imageCount * imageWeight + processableCount + 2)
+	const report = (phase: MiroImportProgress['phase'], label: string, completed: number, total: number, overallCompleted: number) => onProgress?.({ phase, label, completed, total, overallCompleted, overallTotal })
+	report('preparing', 'Preparing the destination board', 0, 1, 0)
 	const previous = editor.getCurrentPageShapes().filter((shape) => shape.meta?.source === 'miro')
 	if (previous.length) editor.deleteShapes(previous.map((shape) => shape.id))
 	const previousAssets = editor.getAssets().filter((asset) => asset.meta?.source === 'miro')
 	if (previousAssets.length) editor.deleteAssets(previousAssets.map((asset) => asset.id))
 	const coordinates = resolveMiroCenters(items)
-	const images = await downloadImages(boardId, items, token)
+	report('preparing', 'Preparing the destination board', 1, 1, 1)
+	const images = await downloadImages(boardId, items, token, (completed, total) => {
+		report('images', total ? `Downloading original images ${completed} of ${total}` : 'No original images to download', completed, total, 1 + completed * imageWeight)
+	})
 	const frames = new Map<string, { id: TLShapeId; item: MiroItem }>()
 	let imagePlaceholders = 0
 	let imported = 0
+	let processedItems = 0
+	const itemProgressBase = 1 + imageCount * imageWeight
 
 	for (const item of items.filter((candidate) => candidate.type === 'frame' && candidate.id)) {
 		const id = shapeId(item.id as string)
@@ -272,6 +296,8 @@ export async function importMiroItems(editor: Editor, items: MiroItem[], token: 
 		})
 		frames.set(item.id as string, { id, item })
 		imported += 1
+		processedItems += 1
+		report('items', `Building editable items ${processedItems} of ${processableCount}`, processedItems, processableCount, itemProgressBase + processedItems)
 	}
 
 	for (const item of items) {
@@ -293,6 +319,8 @@ export async function importMiroItems(editor: Editor, items: MiroItem[], token: 
 				editor.createAssets([image.asset])
 				editor.createShape({ ...base, type: 'image', props: { assetId: image.asset.id, w: box.width, h: box.height } })
 				imported += 1
+				processedItems += 1
+				report('items', `Building editable items ${processedItems} of ${processableCount}`, processedItems, processableCount, itemProgressBase + processedItems)
 				continue
 			}
 			imagePlaceholders += 1
@@ -304,6 +332,8 @@ export async function importMiroItems(editor: Editor, items: MiroItem[], token: 
 				props: { richText: toRichText(content || 'Text'), w: box.width, autoSize: false, font: 'sans', size: 'm', textAlign: align(item.style), color: color(item) },
 			})
 			imported += 1
+			processedItems += 1
+			report('items', `Building editable items ${processedItems} of ${processableCount}`, processedItems, processableCount, itemProgressBase + processedItems)
 			continue
 		}
 
@@ -317,9 +347,13 @@ export async function importMiroItems(editor: Editor, items: MiroItem[], token: 
 			},
 		})
 		imported += 1
+		processedItems += 1
+		report('items', `Building editable items ${processedItems} of ${processableCount}`, processedItems, processableCount, itemProgressBase + processedItems)
 	}
 
+	report('finalizing', 'Fitting the imported board into view', 0, 1, overallTotal - 1)
 	editor.zoomToFit({ animation: { duration: 200 } })
+	report('finalizing', 'Import complete', 1, 1, overallTotal)
 	return {
 		imported,
 		imagesImported: images.downloads.size,

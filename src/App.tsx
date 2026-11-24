@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { Tldraw, type Editor, type TLComponents } from 'tldraw'
-import { importMiroItems, type MiroItem } from './miroImport'
+import { importMiroItems, type MiroImportProgress, type MiroItem } from './miroImport'
 import { BOARD_NAME } from './version'
 import { createBoardMeta, loadBoards, saveBoards, type BoardMeta } from './boards'
 import { BoardInspector } from './BoardInspector'
@@ -14,7 +14,15 @@ const LICENSE_STORAGE_KEY = 'board.tldraw.license.v1'
 const ACTIVE_BOARD_STORAGE_KEY = 'board.active-board.v1'
 const MAX_MEDIA_SIZE = 100 * 1024 * 1024
 const BOARD_COMPONENTS: TLComponents = { StylePanel: null, InFrontOfTheCanvas: BoardMediaOverlay }
-type MiroPage = { data?: MiroItem[]; cursor?: string }
+type MiroPage = { data?: MiroItem[]; cursor?: string; total?: number; size?: number }
+type MiroProgress = { label: string; detail: string; completed: number; total: number | null; startedAt: number }
+
+function formatDuration(seconds: number) {
+	if (seconds < 60) return `${Math.max(1, Math.round(seconds))} sec`
+	const minutes = Math.floor(seconds / 60)
+	const remainder = Math.round(seconds % 60)
+	return remainder ? `${minutes} min ${remainder} sec` : `${minutes} min`
+}
 
 function getMiroBoardId(value: string) {
 	const match = value.match(/\/board\/([^/?#]+)/)
@@ -33,6 +41,7 @@ function App() {
 	const [miroItems, setMiroItems] = useState<MiroItem[]>([])
 	const [miroStatus, setMiroStatus] = useState<'idle' | 'loading' | 'done' | 'error'>('idle')
 	const [miroMessage, setMiroMessage] = useState('')
+	const [miroProgress, setMiroProgress] = useState<MiroProgress | null>(null)
 	const [boards, setBoards] = useState<BoardMeta[]>(loadBoards)
 	const [activeBoardId, setActiveBoardId] = useState<string | null>(() => {
 		const savedId = localStorage.getItem(ACTIVE_BOARD_STORAGE_KEY)
@@ -63,6 +72,7 @@ function App() {
 		setMiroItems([])
 		setMiroToken('')
 		setMiroMessage('')
+		setMiroProgress(null)
 	}
 
 	const updateBoardSettings = (settings: NonNullable<BoardMeta['settings']>) => {
@@ -122,6 +132,8 @@ function App() {
 		setMiroStatus('loading')
 		setMiroMessage('')
 		setMiroItems([])
+		const startedAt = Date.now()
+		setMiroProgress({ label: 'Reading the Miro board', detail: 'Discovering board size…', completed: 0, total: null, startedAt })
 		try {
 			const items: MiroItem[] = []
 			let cursor = ''
@@ -135,6 +147,8 @@ function App() {
 				items.push(...(page.data ?? []))
 				cursor = page.cursor ?? ''
 				pageCount += 1
+				const reportedTotal = typeof page.total === 'number' && page.total > 0 ? page.total : null
+				setMiroProgress({ label: 'Reading the Miro board', detail: `${items.length}${reportedTotal ? ` of ${reportedTotal}` : ''} items found · page ${pageCount}`, completed: items.length, total: reportedTotal, startedAt })
 			} while (cursor && pageCount < 100)
 
 			const counts = items.reduce<Record<string, number>>((result, item) => {
@@ -146,9 +160,11 @@ function App() {
 			setMiroItems(items)
 			setMiroStatus('done')
 			setMiroMessage(`Found ${items.length} items. ${breakdown}`)
+			setMiroProgress({ label: 'Analysis complete', detail: `${items.length} items ready to import`, completed: items.length, total: items.length || 1, startedAt })
 		} catch (error) {
 			setMiroStatus('error')
 			setMiroMessage(error instanceof Error ? error.message : 'Unable to analyze the Miro board.')
+			setMiroProgress(null)
 		}
 	}
 
@@ -157,14 +173,24 @@ function App() {
 		if (!editor || !miroItems.length) return
 		setMiroStatus('loading')
 		setMiroMessage('Converting Miro items…')
+		const startedAt = Date.now()
+		setMiroProgress({ label: 'Preparing import', detail: `${miroItems.length} items queued`, completed: 0, total: null, startedAt })
 		try {
-			const result = await importMiroItems(editor, miroItems, miroToken.trim(), getMiroBoardId(miroBoard))
+			const updateProgress = (progress: MiroImportProgress) => setMiroProgress({
+				label: progress.label,
+				detail: progress.phase === 'images' ? 'Images take most of the time; downloads run four at once.' : `${progress.completed} of ${progress.total || 0}`,
+				completed: progress.overallCompleted,
+				total: progress.overallTotal,
+				startedAt,
+			})
+			const result = await importMiroItems(editor, miroItems, miroToken.trim(), getMiroBoardId(miroBoard), updateProgress)
 			if (activeBoard) commitBoards(boards.map((board) => board.id === activeBoard.id ? { ...board, updatedAt: new Date().toISOString() } : board))
 			setMiroStatus('done')
 			setMiroMessage(`Imported ${result.imported} items, including ${result.imagesImported} original images${result.imagePlaceholders ? `; ${result.imagePlaceholders} images became placeholders` : ''}${result.coordinateFallbacks ? `; ${result.coordinateFallbacks} unresolved parent coordinates` : ''}${result.imageFailures.length ? `. First image error: ${result.imageFailures[0]}` : ''}.`)
 		} catch (error) {
 			setMiroStatus('error')
 			setMiroMessage(error instanceof Error ? error.message : 'Unable to import the Miro board.')
+			setMiroProgress(null)
 		}
 	}
 
@@ -205,10 +231,24 @@ function App() {
 				<label>Read-only access token<input type="password" value={miroToken} onChange={(event) => setMiroToken(event.target.value)} autoComplete="off" placeholder="Paste the token here, never in chat" /></label>
 				<Button className="dialog-action" type="button" onClick={analyzeMiroBoard} disabled={miroStatus === 'loading'}>{miroStatus === 'loading' ? 'Working…' : 'Analyze board'}</Button>
 				{miroItems.length > 0 && miroStatus !== 'loading' && <Button className="dialog-action" type="button" onClick={importBoard}>Import {miroItems.length} items into Board</Button>}
+				{miroProgress && <ImportProgress progress={miroProgress} />}
 				{miroMessage && <p className={`analysis-result ${miroStatus}`}>{miroMessage}</p>}
 			</DialogContent></Dialog>
 		</main>
 	)
+}
+
+function ImportProgress({ progress }: { progress: MiroProgress }) {
+	const percent = progress.total ? Math.min(100, Math.round((progress.completed / progress.total) * 100)) : null
+	const elapsedSeconds = Math.max(0, (Date.now() - progress.startedAt) / 1000)
+	const remainingSeconds = percent && percent < 100 && elapsedSeconds >= 1
+		? (elapsedSeconds / Math.max(progress.completed, 1)) * Math.max((progress.total ?? 0) - progress.completed, 0)
+		: null
+	return <div className="import-progress" role="status" aria-live="polite">
+		<div className="progress-heading"><strong>{progress.label}</strong><span>{percent === null ? 'Scanning…' : `${percent}%`}</span></div>
+		<div className={`progress-track ${percent === null ? 'indeterminate' : ''}`} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent ?? undefined}><span style={percent === null ? undefined : { width: `${percent}%` }} /></div>
+		<div className="progress-meta"><span>{progress.detail}</span><span>{percent === 100 ? `Completed in ${formatDuration(elapsedSeconds)}` : remainingSeconds !== null ? `About ${formatDuration(remainingSeconds)} remaining` : 'Calculating time…'}</span></div>
+	</div>
 }
 
 export default App

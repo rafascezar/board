@@ -12,6 +12,8 @@ Board v0.5.0 introduces a shadcn-inspired application shell built from editable 
 
 Board v0.5.1 extends that design system into tldraw's native canvas controls: the page/action bar, drawing-tool dock, zoom controls, menus, tooltips, dialogs, and toasts now use Board's neutral tokens, rounded surfaces, focus states, and shadows while retaining tldraw's supported editor behavior.
 
+Board v0.5.2 adds measured Miro import progress. Board reports the active phase, completed pages/images/items, weighted overall percentage, elapsed time, and a live remaining-time estimate that recalibrates from observed throughput instead of showing a fabricated fixed duration.
+
 Product decisions and planned work live in [`PROJECT_BRIEF.md`](./PROJECT_BRIEF.md) and [`ROADMAP.md`](./ROADMAP.md).
 
 ## Requirements

@@ -518,6 +518,16 @@ button { -webkit-tap-highlight-color: transparent; }
 .miro-modal input, .license-card textarea { border-color: var(--border); border-radius: .55rem; background: #fff; }
 .miro-modal input:focus, .license-card textarea:focus { border-color: #a1a1aa; outline: none; box-shadow: 0 0 0 3px rgb(161 161 170 / 18%); }
 .dialog-action, .license-submit { width: 100%; margin-top: 1rem; }
+.import-progress { display: grid; gap: .55rem; margin-top: 1rem; padding: .85rem; border: 1px solid #e4e4e7; border-radius: .65rem; background: #fafafa; }
+.progress-heading, .progress-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.progress-heading strong { color: #27272a; font-size: .8rem; }
+.progress-heading > span { color: #52525b; font-size: .75rem; font-variant-numeric: tabular-nums; font-weight: 700; }
+.progress-track { position: relative; overflow: hidden; height: .48rem; border-radius: 999px; background: #e4e4e7; }
+.progress-track > span { position: absolute; inset: 0 auto 0 0; min-width: .15rem; border-radius: inherit; background: #18181b; transition: width .25s ease; }
+.progress-track.indeterminate > span { width: 38%; animation: progress-scan 1.25s ease-in-out infinite; }
+.progress-meta { align-items: flex-start; color: #71717a; font-size: .68rem; line-height: 1.4; }
+.progress-meta span:first-child { max-width: 65%; }
+.progress-meta span:last-child { color: #3f3f46; text-align: right; font-weight: 600; }
 .license-screen { background: radial-gradient(circle at 50% 0, #e0e7ff 0, transparent 30rem), #fafafa; }
 .license-card { border-color: var(--border); border-radius: 1rem; box-shadow: 0 24px 80px rgb(24 24 27 / 10%); }
 .license-card .brand-mark { margin-bottom: 1.25rem; }
@@ -525,6 +535,7 @@ button { -webkit-tap-highlight-color: transparent; }
 
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes dialog-in { from { opacity: 0; transform: translate(-50%, -48%) scale(.98); } }
+@keyframes progress-scan { 0% { left: -40%; } 55% { left: 62%; } 100% { left: 110%; } }
 
 @media (max-width: 900px) {
 	.home-shell { grid-template-columns: 1fr; }

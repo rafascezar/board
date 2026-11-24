@@ -4,7 +4,7 @@
 **Working name:** Board  
 **Goal:** Reliable single-user FigJam-style creative canvas, with early high-fidelity Miro migration.
 
-**Current release:** Board v0.5.1 brings tldraw's page controls, tool dock, zoom controls, menus, and feedback surfaces into the same shadcn-style Board design system.
+**Current release:** Board v0.5.2 adds phase-aware Miro import progress with actual item/image completion counts and a live throughput-based time estimate.
 
 ## Current implementation snapshot
 
@@ -14,6 +14,7 @@ Shipped and in active use:
 - tldraw canvas with a Board-owned shadcn-style application shell and canvas-control theme.
 - Read-only Miro API analysis/import with pagination, retry handling, frame-relative coordinate conversion, editable text/shapes/frames, and original image downloading where the API permits it.
 - GIF and MP4 media controls, paused-on-open behavior, configurable background/grid, and a 100 MB per-file application limit.
+- Phase-aware Miro analysis/import progress with live percentage and remaining-time estimates.
 - Private Sites deployment with runtime-only tldraw license entry; no license key, Miro token, or user board data is stored in source.
 
 Highest-priority gaps:
@@ -106,7 +107,7 @@ The project briefly used an Excalidraw prototype, then returned to tldraw 5.6.2 
 - [ ] Improve coordinate, rotation, scaling, layers, and frame nesting fidelity.
 - [ ] Identify and handle supported Miro item variants explicitly.
 - [ ] Ensure imports remain responsive with hundreds of images.
-- [ ] Add cancel/retry and clear progress/error reporting.
+- [ ] Add cancel/retry; clear phase-aware progress and error reporting is implemented.
 - [ ] Add import regression fixtures using properly authorized/sanitized data.
 - [ ] Ensure backup/export can move imported boards without Miro access.
 
