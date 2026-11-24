@@ -69,6 +69,8 @@ function App() {
 		const settings = activeBoard?.settings ?? { background: '#f8fafc', gridEnabled: true, gridSize: 20 }
 		editor.updateDocumentSettings({ name: activeBoard?.name ?? BOARD_NAME, gridSize: settings.gridSize })
 		editor.updateInstanceState({ isGridMode: settings.gridEnabled })
+		const media = editor.getCurrentPageShapes().filter((shape) => shape.type === 'image' || shape.type === 'video')
+		editor.updateShapes(media.map((shape) => ({ id: shape.id, type: shape.type, props: shape.type === 'video' ? { playing: false, autoplay: false } : { playing: false } })) as never)
 		editorListenerRef.current = editor.store.listen(() => setUiRevision((value) => value + 1))
 	}
 
