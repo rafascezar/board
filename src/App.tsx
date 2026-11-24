@@ -4,10 +4,11 @@ import { importMiroItems, type MiroItem } from './miroImport'
 import { BOARD_NAME } from './version'
 import { createBoardMeta, loadBoards, saveBoards, type BoardMeta } from './boards'
 import { BoardInspector } from './BoardInspector'
+import { BoardMediaOverlay } from './BoardMediaOverlay'
 
 const LICENSE_STORAGE_KEY = 'board.tldraw.license.v1'
 const MAX_MEDIA_SIZE = 100 * 1024 * 1024
-const BOARD_COMPONENTS: TLComponents = { StylePanel: null }
+const BOARD_COMPONENTS: TLComponents = { StylePanel: null, InFrontOfTheCanvas: BoardMediaOverlay }
 type MiroPage = { data?: MiroItem[]; cursor?: string }
 
 function getMiroBoardId(value: string) {

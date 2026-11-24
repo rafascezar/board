@@ -4,7 +4,7 @@
 **Working name:** Board  
 **Goal:** Reliable single-user FigJam-style creative canvas, with early high-fidelity Miro migration.
 
-**Current release:** Board v0.4.0 adds a custom inspector, persistent GIF/video controls, configurable board backgrounds and grids, and media uploads up to 100 MB per file.
+**Current release:** Board v0.4.1 moves video playback onto the media itself, with a centered play state and the browser's native playback bar, while retaining the custom inspector, configurable board backgrounds and grids, and media uploads up to 100 MB per file.
 
 > **Status conventions:** `[ ]` not started · `[x]` verified complete. Check items only after testing, not merely after code is written. Version numbers are proposed milestones, not release promises.
 

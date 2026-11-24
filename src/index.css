@@ -54,6 +54,51 @@ body,
 .canvas-area { position: relative; min-width: 0; min-height: 0; }
 .canvas-area .tl-background { background-color: var(--board-background) !important; }
 
+.board-media-overlays {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+
+.board-video-overlay {
+	position: absolute;
+	display: grid;
+	place-items: center;
+	pointer-events: none;
+}
+
+.board-video-badge {
+	position: absolute;
+	top: 0.5rem;
+	right: 0.5rem;
+	padding: 0.28rem 0.48rem;
+	border-radius: 0.35rem;
+	background: rgb(15 23 42 / 72%);
+	color: #fff;
+	font-size: 0.7rem;
+	font-weight: 800;
+	line-height: 1;
+}
+
+.board-video-play {
+	display: grid;
+	width: clamp(2.8rem, 12%, 4.5rem);
+	aspect-ratio: 1;
+	place-items: center;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: rgb(15 23 42 / 88%);
+	box-shadow: 0 8px 28px rgb(15 23 42 / 28%);
+	color: #fff;
+	cursor: pointer;
+	pointer-events: auto;
+}
+
+.board-video-play:hover { background: #0f172a; transform: scale(1.04); }
+.board-video-play:focus-visible { outline: 3px solid #60a5fa; outline-offset: 3px; }
+.board-video-play svg { width: 52%; height: 52%; fill: currentColor; transform: translateX(4%); }
+
 .board-inspector {
 	position: relative;
 	z-index: 10;
