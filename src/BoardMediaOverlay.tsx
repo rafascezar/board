@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useEditor, useValue, type Editor, type TLImageShape, type TLVideoShape } from 'tldraw'
 
 type MediaBounds = { left: number; top: number; width: number; height: number }
@@ -8,8 +8,8 @@ function getVideoElement(editor: Editor, shape: TLVideoShape) {
 	return editor.getContainer().querySelector<HTMLVideoElement>(`.tl-video-shape-${CSS.escape(token)}`)
 }
 
-function getImageElement(editor: Editor, shape: TLImageShape) {
-	return editor.getContainer().ownerDocument.getElementById(shape.id)?.querySelector<HTMLImageElement>('img.tl-image') ?? null
+function getImageElements(editor: Editor, shape: TLImageShape) {
+	return Array.from(editor.getContainer().ownerDocument.getElementById(shape.id)?.querySelectorAll<HTMLImageElement>('img.tl-image') ?? [])
 }
 
 function getBounds(editor: Editor, shape: TLImageShape | TLVideoShape): MediaBounds | null {
@@ -34,7 +34,7 @@ async function firstGifFrame(src: string) {
 }
 
 function snapshotGif(editor: Editor, shape: TLImageShape) {
-	const image = getImageElement(editor, shape)
+	const image = getImageElements(editor, shape)[0]
 	if (!image || !image.complete || !image.naturalWidth) return null
 	try {
 		const canvas = document.createElement('canvas')
@@ -51,6 +51,14 @@ function GifControl({ editor, shape, bounds, src }: { editor: Editor; shape: TLI
 	const [poster, setPoster] = useState<string | null>(null)
 	const requestRef = useRef(0)
 	const playing = shape.props.playing
+
+	useLayoutEffect(() => {
+		const images = getImageElements(editor, shape)
+		for (const image of images) image.style.visibility = playing ? 'visible' : 'hidden'
+		return () => {
+			for (const image of images) image.style.visibility = 'visible'
+		}
+	}, [editor, playing, shape])
 
 	useEffect(() => {
 		if (playing) return
@@ -91,7 +99,7 @@ export function BoardMediaOverlay() {
 	const camera = useValue('media overlay camera', () => editor.getCamera(), [editor])
 	void camera
 
-	useEffect(() => {
+	useLayoutEffect(() => {
 		const changes = media.flatMap((shape) => {
 			if (initializedMedia.current.has(shape.id)) return []
 			initializedMedia.current.add(shape.id)
