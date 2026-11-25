@@ -1,10 +1,10 @@
 # BOARD — Development Roadmap
 
-**Project status:** Active private prototype at Board v0.5.7; deployed privately with local-first storage and mirrored to a private GitHub repository.
+**Project status:** Active private prototype with local-first storage and a private Sites deployment.
 **Working name:** Board  
 **Goal:** Reliable single-user FigJam-style creative canvas, with early high-fidelity Miro migration.
 
-**Current release:** Board v0.5.7 makes canvas zoom more responsive by increasing camera acceleration while retaining the extended 0.5%–800% range.
+**Current release:** Board v0.6.0 adds portable board backups and restoration as a separate local board.
 
 Durable product and engineering choices are recorded in `DECISIONS.md`. Repository continuation instructions are in `AGENTS.md`.
 
@@ -12,6 +12,7 @@ Durable product and engineering choices are recorded in `DECISIONS.md`. Reposito
 
 Shipped and in active use:
 
+- Portable single-board backup and restoration, including local and embedded media. Automated round-trip verified against the tldraw IndexedDB layout with synthetic media; real-device validation is pending.
 - Multi-board Home with isolated local persistence and refresh restoration.
 - tldraw canvas with a Board-owned shadcn-style application shell and canvas-control theme.
 - Read-only Miro API analysis/import with pagination, retry handling, frame-relative coordinate conversion, editable text/shapes/frames, and original image downloading where the API permits it.
@@ -25,7 +26,7 @@ Shipped and in active use:
 
 Highest-priority gaps:
 
-1. Portable backup/export and restore, including image assets.
+1. Validate a real Miro board backup on PC, MacBook, and iPhone using Dropbox for manual transfer. Then evaluate automatic synchronization.
 2. Automated import fixtures and coordinate/media regression tests.
 3. Formal storage-limit and image-persistence testing in a clean browser profile.
 4. Improve remaining Miro fidelity issues: nesting, connectors, rotations, layers, and unsupported item reporting.

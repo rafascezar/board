@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { Tldraw, type Editor, type TLComponents } from 'tldraw'
 import { importMiroItems, type MiroImportProgress, type MiroItem } from './miroImport'
+import { exportBoardBackup, restoreBoardBackup } from './boardBackup'
 import { BOARD_NAME } from './version'
 import { createBoardMeta, loadBoards, saveBoards, type BoardMeta } from './boards'
 import { BoardInspector } from './BoardInspector'
@@ -9,7 +10,7 @@ import { BoardZoomMenu } from './BoardZoomMenu'
 import { Badge } from './components/ui/badge'
 import { Button } from './components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './components/ui/dialog'
-import { ArrowLeft, Check, CloudDownload, FolderOpen, LayoutDashboard, LockKeyhole, MoreHorizontal, Pencil, Plus, ShieldCheck, Sparkles, Trash2 } from 'lucide-react'
+import { ArrowLeft, Check, CloudDownload, Download, FolderOpen, LayoutDashboard, LockKeyhole, Pencil, Plus, ShieldCheck, Sparkles, Trash2, Upload } from 'lucide-react'
 
 const LICENSE_STORAGE_KEY = 'board.tldraw.license.v1'
 const ACTIVE_BOARD_STORAGE_KEY = 'board.active-board.v1'
@@ -38,6 +39,10 @@ function App() {
 	const [, setUiRevision] = useState(0)
 	const [licenseKey, setLicenseKey] = useState(() => localStorage.getItem(LICENSE_STORAGE_KEY) ?? '')
 	const [licenseDraft, setLicenseDraft] = useState('')
+	const backupInputRef = useRef<HTMLInputElement>(null)
+	const [showBackup, setShowBackup] = useState(false)
+	const [backupBusy, setBackupBusy] = useState(false)
+	const [backupMessage, setBackupMessage] = useState('')
 	const [showMiroImport, setShowMiroImport] = useState(false)
 	const [miroToken, setMiroToken] = useState('')
 	const [miroBoard, setMiroBoard] = useState('https://miro.com/app/board/uXjVEMnc8nQ=/')
@@ -53,11 +58,12 @@ function App() {
 	const activeBoard = boards.find((board) => board.id === activeBoardId)
 
 	const commitBoards = (next: BoardMeta[]) => {
-		setBoards(next)
 		saveBoards(next)
+		setBoards(next)
 	}
 
 	const openBoard = (id: string) => {
+		if (backupBusy) return
 		const now = new Date().toISOString()
 		commitBoards(boards.map((board) => board.id === id ? { ...board, updatedAt: now } : board))
 		localStorage.setItem(ACTIVE_BOARD_STORAGE_KEY, id)
@@ -96,9 +102,50 @@ function App() {
 		const media = editor.getCurrentPageShapes().filter((shape) => shape.type === 'image' || shape.type === 'video')
 		editor.updateShapes(media.map((shape) => ({ id: shape.id, type: shape.type, props: shape.type === 'video' ? { playing: false, autoplay: false } : { playing: false } })) as never)
 		editorListenerRef.current = editor.store.listen(() => setUiRevision((value) => value + 1))
+		setUiRevision((value) => value + 1)
+	}
+
+	const downloadBackup = async () => {
+		const editor = editorRef.current
+		if (!activeBoard || !editor || backupBusy) return
+		setBackupBusy(true)
+		setBackupMessage('')
+		try {
+			const file = await exportBoardBackup(editor, activeBoard)
+			const url = URL.createObjectURL(file)
+			const link = document.createElement('a')
+			link.href = url
+			const name = activeBoard.name.replace(/[^\p{L}\p{N} ._-]/gu, '_').slice(0, 100)
+			link.download = `${name}-${new Date().toISOString().replace(/[:.]/g, '-')}.board`
+			document.body.append(link)
+			link.click()
+			link.remove()
+			window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+			setBackupMessage('Backup ready. Keep the downloaded file somewhere you can access again.')
+		} catch (error) {
+			setBackupMessage(error instanceof Error ? error.message : 'Unable to export this board.')
+		} finally {
+			setBackupBusy(false)
+		}
+	}
+
+	const restoreBackup = async (file: File) => {
+		if (backupBusy) return
+		setBackupBusy(true)
+		setBackupMessage('')
+		try {
+			const board = await restoreBoardBackup(file)
+			commitBoards([board, ...loadBoards()])
+			setBackupMessage(`Restored “${board.name}” as a new board.`)
+		} catch (error) {
+			setBackupMessage(error instanceof Error ? error.message : 'Unable to restore this backup.')
+		} finally {
+			setBackupBusy(false)
+		}
 	}
 
 	const newBoard = () => {
+		if (backupBusy) return
 		const name = window.prompt('Name your new board')?.trim()
 		if (!name) return
 		const board = createBoardMeta(name)
@@ -211,14 +258,23 @@ function App() {
 		<main className="home-shell">
 			<aside className="home-sidebar"><div className="home-brand"><span className="brand-mark"><Sparkles size={18} /></span><span>Board</span></div><nav><span className="sidebar-link active"><LayoutDashboard size={18} />All boards</span></nav><div className="sidebar-security"><ShieldCheck size={18} /><div><strong>Private workspace</strong><span>Only you can access it</span></div></div></aside>
 			<section className="home-screen">
-				<header className="home-header"><div><Badge><LockKeyhole size={12} />Local-first</Badge><h1>Your boards</h1><p>Pick up where you left off, or start with a blank canvas.</p></div><Button className="home-new-button" type="button" onClick={newBoard}><Plus size={17} />New board</Button></header>
+				<header className="home-header"><div><Badge><LockKeyhole size={12} />Local-first</Badge><h1>Your boards</h1><p>Pick up where you left off, or start with a blank canvas.</p></div><div className="home-backup-actions">
+					<input ref={backupInputRef} type="file" accept=".board,application/octet-stream" hidden onChange={(event) => {
+						const file = event.currentTarget.files?.[0]
+						event.currentTarget.value = ''
+						if (file) void restoreBackup(file)
+					}} />
+					<Button variant="outline" type="button" disabled={backupBusy} onClick={() => backupInputRef.current?.click()}><Upload size={16} />{backupBusy ? 'Restoring…' : 'Restore backup'}</Button>
+					<Button className="home-new-button" type="button" disabled={backupBusy} onClick={newBoard}><Plus size={17} />New board</Button>
+				</div></header>
+				{backupMessage && <p role="status">{backupMessage}</p>}
 				<div className="home-section-heading"><div><h2>Recent</h2><span>{boards.length} {boards.length === 1 ? 'board' : 'boards'}</span></div></div>
 				<section className="board-grid" aria-label="Your boards">
 					{boards.map((board, index) => <article className="board-card" key={board.id}>
-						<button className="board-card-open" type="button" onClick={() => openBoard(board.id)}><span className={`board-preview preview-${index % 4}`}><span className="preview-grid" /><strong>{board.name.slice(0, 1).toUpperCase()}</strong><span className="preview-chip">Open canvas</span></span><span className="board-card-copy"><strong>{board.name}</strong><small>Edited {new Date(board.updatedAt).toLocaleString()}</small></span></button>
+						<button className="board-card-open" type="button" disabled={backupBusy} onClick={() => openBoard(board.id)}><span className={`board-preview preview-${index % 4}`}><span className="preview-grid" /><strong>{board.name.slice(0, 1).toUpperCase()}</strong><span className="preview-chip">Open canvas</span></span><span className="board-card-copy"><strong>{board.name}</strong><small>Edited {new Date(board.updatedAt).toLocaleString()}</small></span></button>
 						<div className="board-card-actions"><Button variant="ghost" size="sm" type="button" onClick={() => renameBoard(board)}><Pencil size={14} />Rename</Button><Button variant="ghost" size="icon" type="button" onClick={() => deleteBoard(board)} aria-label={`Remove ${board.name}`}><Trash2 size={15} /></Button></div>
 					</article>)}
-					{boards.length === 0 && <div className="empty-home"><span className="empty-icon"><FolderOpen size={26} /></span><h2>No boards yet</h2><p>Create a private canvas for your next idea.</p><Button type="button" onClick={newBoard}><Plus size={16} />Create board</Button></div>}
+					{boards.length === 0 && <div className="empty-home"><span className="empty-icon"><FolderOpen size={26} /></span><h2>No boards yet</h2><p>Create a private canvas for your next idea.</p><Button type="button" disabled={backupBusy} onClick={newBoard}><Plus size={16} />Create board</Button></div>}
 				</section>
 			</section>
 		</main>
@@ -226,8 +282,19 @@ function App() {
 
 	return (
 		<main className="board-shell board-view">
-			<header className="board-header"><Button className="home-button" variant="ghost" size="icon" type="button" onClick={goHome} aria-label="All boards"><ArrowLeft size={18} /></Button><span className="header-brand-mark"><Sparkles size={15} /></span><div className="current-board"><strong>{activeBoard.name}</strong><span>{BOARD_NAME}</span></div><div className="board-header-actions"><Button variant="outline" size="sm" type="button" onClick={() => setShowMiroImport(true)}><CloudDownload size={16} />Import from Miro</Button><Badge className="save-status"><Check size={13} />Saved locally</Badge><Button variant="ghost" size="icon" type="button" aria-label="More board options"><MoreHorizontal size={18} /></Button></div></header>
+			<header className="board-header"><Button className="home-button" variant="ghost" size="icon" type="button" onClick={goHome} aria-label="All boards"><ArrowLeft size={18} /></Button><span className="header-brand-mark"><Sparkles size={15} /></span><div className="current-board"><strong>{activeBoard.name}</strong><span>{BOARD_NAME}</span></div><div className="board-header-actions"><Button variant="outline" size="sm" type="button" onClick={() => setShowMiroImport(true)}><CloudDownload size={16} />Import from Miro</Button><Badge className="save-status"><Check size={13} />Saved locally</Badge><Button variant="ghost" size="icon" type="button" aria-label="Board backup" onClick={() => { setBackupMessage(''); setShowBackup(true) }}><Download size={18} /></Button></div></header>
 			<div className="canvas-workspace" style={{ '--board-background': activeBoard.settings?.background ?? '#f8fafc' } as React.CSSProperties}><div className="canvas-area"><Tldraw key={activeBoard.persistenceKey} persistenceKey={activeBoard.persistenceKey} licenseKey={licenseKey} maxAssetSize={MAX_MEDIA_SIZE} components={BOARD_COMPONENTS} onMount={mountEditor} /></div><BoardInspector editor={editorRef.current} board={activeBoard} onSettings={updateBoardSettings} /></div>
+			<Dialog open={showBackup} onOpenChange={(open) => {
+				if (!backupBusy) {
+					setShowBackup(open)
+					if (!open) setBackupMessage('')
+				}
+			}}><DialogContent className="miro-modal">
+				<DialogTitle>Back up this board</DialogTitle>
+				<DialogDescription>Download an editable copy with its media. Restore it from Home on any device.</DialogDescription>
+				<Button className="dialog-action" type="button" disabled={backupBusy || !editorRef.current} onClick={downloadBackup}>{backupBusy ? 'Preparing backup…' : 'Download backup'}</Button>
+				{backupMessage && <p role="status">{backupMessage}</p>}
+			</DialogContent></Dialog>
 			<Dialog open={showMiroImport} onOpenChange={setShowMiroImport}><DialogContent className="miro-modal">
 				<div className="modal-icon"><CloudDownload size={20} /></div><DialogTitle>Import a Miro board</DialogTitle>
 				<DialogDescription>The token stays in this browser tab only. Board sends it only to Miro's API.</DialogDescription>

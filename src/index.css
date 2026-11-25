@@ -696,3 +696,10 @@ button { -webkit-tap-highlight-color: transparent; }
 	.canvas-area .tlui-button__tool { width: 2.4rem; height: 2.4rem; }
 	.canvas-area .tlui-navigation-panel { margin: 0 0 .4rem .4rem; }
 }
+
+.home-backup-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .5rem;
+}

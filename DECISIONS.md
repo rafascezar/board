@@ -28,6 +28,8 @@ This file records decisions that future work must preserve unless Rafael explici
 - Miro access tokens are runtime-only, read-only, and must never be committed, logged, or persisted by Board.
 - Never commit credentials, tokens, user board data, imported media, or private Miro exports.
 
+- Portable backups use a versioned `.board` file with a tldraw document, board settings, and media bytes. Restore writes a new local board before adding it to Home. The same file can be carried between devices through private storage.
+
 ## Media behavior
 
 - GIF and MP4 objects must arrive paused, remain paused after refresh, and start only after explicit user playback.
