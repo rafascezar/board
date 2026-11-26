@@ -49,16 +49,46 @@ async function accessToken(connection, cacheKey) {
 }
 
 function filesRequest(route, token, args, body) {
-	const content = route === 'upload' || route === 'download'
+	const content = route === 'upload'
 	const headers = new Headers({ Authorization: 'Bearer ' + token })
 	if (body || !content) headers.set('Content-Type', body ? 'application/octet-stream' : 'application/json')
 	const host = content ? 'content.dropboxapi.com' : 'api.dropboxapi.com'
 	const target = new URL(`https://${host}/2/files/${route}`)
 	if (content) target.searchParams.set('arg', JSON.stringify(args))
 	return fetch(target.href, {
-		method: route === 'download' ? 'GET' : 'POST',
+		method: 'POST',
 		headers, body: body ?? (content ? undefined : JSON.stringify(args)), redirect: 'manual',
 	})
+}
+
+function trustedDownloadUrl(value) {
+	const url = new URL(value)
+	if (url.protocol !== 'https:' || url.username || url.password || url.port ||
+		!(url.hostname === 'dropboxusercontent.com' || url.hostname.endsWith('.dropboxusercontent.com'))) {
+		throw new Error('Untrusted Dropbox download URL')
+	}
+	return url
+}
+
+async function downloadFile(token, args) {
+	const result = await filesRequest('get_temporary_link', token, { path: args.path })
+	if (!result.ok) return result
+	const { link, metadata } = await result.json()
+	if (typeof link !== 'string' || typeof metadata?.rev !== 'string') throw new Error('Invalid Dropbox download metadata')
+	let url = trustedDownloadUrl(link)
+	for (let redirects = 0; redirects < 3; redirects++) {
+		const file = await fetch(url.href, { redirect: 'manual' })
+		if (file.status >= 300 && file.status < 400) {
+			url = trustedDownloadUrl(new URL(file.headers.get('Location'), url).href)
+			continue
+		}
+		if (!file.ok) return file
+		return new Response(file.body, { headers: {
+			'Content-Type': file.headers.get('Content-Type') ?? 'application/octet-stream',
+			'Dropbox-API-Result': JSON.stringify({ rev: metadata.rev }),
+		} })
+	}
+	throw new Error('Too many Dropbox download redirects')
 }
 
 async function api(request, env, url) {
@@ -83,7 +113,7 @@ async function api(request, env, url) {
 			files = String(response.status)
 		} catch { /* No request details or credentials in the result. */ }
 		try {
-			const response = await filesRequest('download', 'invalid', { path: '/00000000-0000-0000-0000-000000000000.board.json' })
+			const response = await downloadFile('invalid', { path: '/00000000-0000-0000-0000-000000000000.board.json' })
 			download = String(response.status)
 		} catch { /* No request details or credentials in the result. */ }
 		return json({ storage, oauth, files, download })
@@ -160,7 +190,7 @@ async function api(request, env, url) {
 	catch { return json({ error: 'Board could not renew its Dropbox connection.' }, 502) }
 	if (!token) return json({ error: 'Dropbox authorization expired. Reconnect Dropbox.' }, 401)
 	let response
-	try { response = await filesRequest(route, token, args, body) }
+	try { response = route === 'download' ? await downloadFile(token, args) : await filesRequest(route, token, args, body) }
 	catch { return json({ error: 'Board could not reach Dropbox to sync files.' }, 502) }
 	if (response.status >= 300 && response.status < 400) {
 		return json({ error: 'Dropbox redirected the sync request unexpectedly.' }, 502)

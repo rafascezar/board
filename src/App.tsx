@@ -106,8 +106,15 @@ function App() {
 	syncWorkspaceRef.current = async () => {
 		if (!dropboxAccount) return
 		await runDropbox(async () => {
-			const remote = await listDropboxBoards()
+			let remote = [...dropboxBoards]
 			const failures: string[] = []
+			try {
+				const result = await listDropboxBoards()
+				remote = result.boards
+				failures.push(...result.failures)
+			} catch (error) {
+				failures.push(error instanceof Error ? error.message : 'Could not list Dropbox boards.')
+			}
 			for (const board of loadBoards()) {
 				if (board.dropbox && (board.dropbox.accountId !== dropboxAccount || board.dropboxDirty === null)) continue
 				const mounted = localStorage.getItem(ACTIVE_BOARD_STORAGE_KEY) === board.id ? editorRef.current : null

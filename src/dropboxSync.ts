@@ -89,7 +89,7 @@ async function contentHash(blob: Blob) {
 	return hex(await crypto.subtle.digest('SHA-256', hashes))
 }
 
-export async function listDropboxBoards(): Promise<DropboxBoard[]> {
+export async function listDropboxBoards(): Promise<{ boards: DropboxBoard[]; failures: string[] }> {
 	let page: { entries: DropboxFile[]; cursor: string; has_more: boolean } = await (await requireSuccess(await request('list_folder', { path: '' }))).json()
 	const files = [...page.entries]
 	while (page.has_more) {
@@ -97,15 +97,21 @@ export async function listDropboxBoards(): Promise<DropboxBoard[]> {
 		files.push(...page.entries)
 	}
 	const boards: DropboxBoard[] = []
+	const failures: string[] = []
 	for (const file of files) {
 		const id = file.name.replace(/\.board\.json$/, '')
 		if (file['.tag'] !== 'file' || id === file.name || !validId.test(id)) continue
-		const response = await requireSuccess(await request('download', { path: documentPath(id) }))
-		const { manifest } = await response.json() as { manifest?: BackupManifest }
-		const revision = JSON.parse(response.headers.get('Dropbox-API-Result') ?? 'null') as DropboxFile | null
-		if (manifest?.format === 'board-backup' && revision?.rev) boards.push({ id, rev: revision.rev, name: manifest.name })
+		try {
+			const response = await requireSuccess(await request('download', { path: documentPath(id) }))
+			const { manifest } = await response.json() as { manifest?: BackupManifest }
+			const revision = JSON.parse(response.headers.get('Dropbox-API-Result') ?? 'null') as DropboxFile | null
+			if (manifest?.format === 'board-backup' && revision?.rev) boards.push({ id, rev: revision.rev, name: manifest.name })
+			else failures.push('A Dropbox board file has invalid metadata.')
+		} catch (error) {
+			failures.push(error instanceof Error ? error.message : 'Could not read a Dropbox board.')
+		}
 	}
-	return boards
+	return { boards, failures }
 }
 
 export async function pushDropboxBoard(editor: Editor | null, board: BoardMeta, accountId: string): Promise<NonNullable<BoardMeta['dropbox']>> {

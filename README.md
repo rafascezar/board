@@ -54,6 +54,8 @@ The Sites Worker requires the private R2 binding `BUCKET` and a secret `BOARD_SY
 
 Board v0.8.4 uses Dropbox’s documented GET download and query arguments for content requests.
 
+Board v0.8.5 streams downloads through server-side Dropbox temporary links and keeps uploads running when a remote board cannot be read.
+
 ## Requirements
 
 - Node.js 24 (the baseline was verified with `v24.22.3`)
