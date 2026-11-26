@@ -244,9 +244,9 @@ function App() {
 
 	if (!activeBoard) return (
 		<main className="home-shell">
-			<aside className="home-sidebar"><div className="home-brand"><span className="brand-mark"><Sparkles size={18} /></span><span>Board</span></div><nav><span className="sidebar-link active"><LayoutDashboard size={18} />All boards</span></nav><div className="sidebar-security"><ShieldCheck size={18} /><div><strong>Private workspace</strong><span>Only you can access it</span></div></div></aside>
+			<aside className="home-sidebar"><div className="home-brand"><span className="brand-mark"><Sparkles size={18} /></span><span>{BOARD_NAME}</span></div><nav><span className="sidebar-link active"><LayoutDashboard size={18} />All boards</span></nav><div className="sidebar-security"><ShieldCheck size={18} /><div><strong>Private workspace</strong><span>Only you can access it</span></div></div></aside>
 			<section className="home-screen">
-				<header className="home-header"><div><Badge><LockKeyhole size={12} />Local-first</Badge><h1>Your boards</h1><p>Pick up where you left off, or start with a blank canvas.</p></div><div className="home-backup-actions">
+				<header className="home-header"><div><span className="home-mobile-brand">{BOARD_NAME}</span><Badge><LockKeyhole size={12} />Local-first</Badge><h1>Your boards</h1><p>Pick up where you left off, or start with a blank canvas.</p></div><div className="home-backup-actions">
 					<input ref={backupInputRef} type="file" accept=".board,application/octet-stream" hidden onChange={(event) => {
 						const file = event.currentTarget.files?.[0]
 						event.currentTarget.value = ''

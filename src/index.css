@@ -347,7 +347,7 @@ body {
 
 @media (max-width: 720px) {
 	.board-header { gap: 0.45rem; }
-	.current-board span, .save-status { display: none; }
+	.save-status { display: none; }
 	.miro-button { padding: 0 0.6rem; }
 	.home-header { align-items: stretch; flex-direction: column; }
 	.home-new-button { width: 100%; }
@@ -405,6 +405,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .brand-mark, .header-brand-mark { display: grid; place-items: center; border-radius: .55rem; background: #18181b; color: white; box-shadow: 0 4px 12px rgb(24 24 27 / 16%); }
 .brand-mark { width: 2rem; height: 2rem; }
 .header-brand-mark { width: 1.8rem; height: 1.8rem; }
+.home-mobile-brand { display: none; }
 .home-sidebar nav { display: grid; gap: .25rem; }
 .sidebar-link { display: flex; align-items: center; gap: .65rem; min-height: 2.4rem; padding: 0 .7rem; border-radius: .55rem; color: #52525b; font-size: .875rem; font-weight: 600; }
 .sidebar-link.active { background: #f4f4f5; color: #18181b; }
@@ -486,6 +487,7 @@ button { -webkit-tap-highlight-color: transparent; }
 @media (max-width: 900px) {
 	.home-shell { grid-template-columns: 1fr; }
 	.home-sidebar { display: none; }
+	.home-mobile-brand { display: block; margin-bottom: .65rem; font-size: .95rem; font-weight: 750; }
 }
 
 @media (max-width: 640px) {
@@ -493,7 +495,7 @@ button { -webkit-tap-highlight-color: transparent; }
 	.home-header { gap: 1.25rem; margin-bottom: 2rem; }
 	.home-header h1 { font-size: 2.25rem; }
 	.board-grid { grid-template-columns: 1fr; }
-	.header-brand-mark, .current-board span, .save-status { display: none; }
+	.header-brand-mark, .save-status { display: none; }
 	.current-board strong { max-width: 8rem; }
 	.board-header-actions .ui-button-outline { width: 2.25rem; padding: 0; font-size: 0; }
 	.board-header-actions .ui-button-outline svg { width: 17px; height: 17px; }

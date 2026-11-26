@@ -4,7 +4,7 @@
 **Working name:** Board  
 **Goal:** Reliable single-user FigJam-style creative canvas, with early high-fidelity Miro migration.
 
-**Current release:** Board v0.6.2 removes the Properties sidebar so the canvas uses the full workspace.
+**Current release:** Board v0.6.3 shows the version beside the product name on Home and in the canvas, including on mobile.
 
 Durable product and engineering choices are recorded in `DECISIONS.md`. Repository continuation instructions are in `AGENTS.md`.
 
