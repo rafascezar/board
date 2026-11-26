@@ -11,7 +11,7 @@ import { BoardZoomMenu } from './BoardZoomMenu'
 import { Badge } from './components/ui/badge'
 import { Button } from './components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './components/ui/dialog'
-import { ArrowLeft, Check, CloudDownload, Download, FolderOpen, LayoutDashboard, LockKeyhole, Pencil, Plus, ShieldCheck, Sparkles, Trash2, Upload } from 'lucide-react'
+import { ArrowLeft, Check, Cloud, CloudDownload, Download, FolderOpen, LayoutDashboard, LockKeyhole, Pencil, Plus, ShieldCheck, Sparkles, Trash2, Upload } from 'lucide-react'
 
 const LICENSE_STORAGE_KEY = 'board.tldraw.license.v1'
 const ACTIVE_BOARD_STORAGE_KEY = 'board.active-board.v1'
@@ -270,7 +270,7 @@ function App() {
 		</Button>
 	</div>
 	const cloudLabel = cloudReady ? (cloudBusy ? 'Syncing…' : cloudStatus === 'Synced' ? 'Synced' : 'Cloud') : 'Cloud'
-	const cloudDialog = <Dialog open={showCloud} onOpenChange={setShowCloud}><DialogContent className="miro-modal">
+	const cloudDialog = <Dialog open={showCloud} onOpenChange={setShowCloud}><DialogContent className={activeBoard ? "miro-modal whiteboard-dialog" : "miro-modal"}>
 		<DialogTitle>Cloud workspace sync</DialogTitle>
 		<DialogDescription>Boards and media sync across devices signed into this Board account.</DialogDescription>
 		<Button type="button" disabled={cloudBusy || !cloudReady} onClick={() => void syncWorkspaceRef.current()}>Sync workspace now</Button>
@@ -522,20 +522,39 @@ function App() {
 	return (
 		<main className="board-shell board-view">
 			{cloudDialog}
-			<header className="board-header"><Button className="home-button" variant="ghost" size="icon" type="button" onClick={goHome} aria-label="All boards"><ArrowLeft size={18} /></Button><span className="header-brand-mark"><Sparkles size={15} /></span><div className="current-board"><strong>{activeBoard.name}</strong><span>{BOARD_NAME}</span></div><div className="board-header-actions"><Button variant="ghost" size="sm" type="button" onClick={() => setShowCloud(true)} aria-label="Cloud sync">{cloudLabel}</Button><Button variant="outline" size="sm" type="button" onClick={() => setShowMiroImport(true)}><CloudDownload size={16} />Import from Miro</Button><Badge className="save-status"><Check size={13} />Saved locally</Badge><Button variant="ghost" size="icon" type="button" aria-label="Board backup" onClick={() => { setBackupMessage(''); setShowBackup(true) }}><Download size={18} /></Button></div></header>
-			<div className="canvas-workspace" style={{ '--board-background': activeBoard.settings?.background ?? '#f8fafc' } as React.CSSProperties}><div className="canvas-area">{syncNotice}<Tldraw key={activeBoard.persistenceKey} persistenceKey={activeBoard.persistenceKey} licenseKey={licenseKey} maxAssetSize={MAX_MEDIA_SIZE} components={BOARD_COMPONENTS} shapeUtils={BOARD_SHAPE_UTILS} onMount={mountEditor} /></div></div>
+			<header className="board-header">
+				<div className="whiteboard-title">
+					<Button className="home-button" variant="ghost" size="icon" type="button" onClick={goHome} aria-label="All boards" title="All boards"><ArrowLeft size={19} /></Button>
+					<div className="current-board"><strong>{activeBoard.name}</strong><span>{BOARD_NAME}</span></div>
+				</div>
+				<div className="board-header-actions">
+					<Button className="whiteboard-sync" variant="ghost" size="sm" type="button" onClick={() => setShowCloud(true)} aria-label="Cloud sync" title={cloudLabel} data-synced={cloudLabel === 'Synced'}>
+						{cloudLabel === 'Synced' ? <Check size={16} /> : <Cloud size={16} />}<span>{cloudLabel}</span>
+					</Button>
+					<div className="whiteboard-canvas-actions">
+						<Button className="whiteboard-import" variant="ghost" size="sm" type="button" onClick={() => setShowMiroImport(true)} aria-label="Import from Miro" title="Import from Miro"><CloudDownload size={17} /><span>Import from Miro</span></Button>
+						<Button variant="ghost" size="icon" type="button" aria-label="Board backup" title="Board backup" onClick={() => { setBackupMessage(''); setShowBackup(true) }}><Download size={17} /></Button>
+					</div>
+				</div>
+			</header>
+			<div className="canvas-workspace" style={{ '--board-background': activeBoard.settings?.background === '#f8fafc' ? '#f9f7f2' : activeBoard.settings?.background ?? '#f9f7f2' } as React.CSSProperties}>
+				<div className="canvas-area">
+					{syncNotice}
+					<Tldraw key={activeBoard.persistenceKey} persistenceKey={activeBoard.persistenceKey} licenseKey={licenseKey} maxAssetSize={MAX_MEDIA_SIZE} components={BOARD_COMPONENTS} shapeUtils={BOARD_SHAPE_UTILS} onMount={mountEditor} />
+				</div>
+			</div>
 			<Dialog open={showBackup} onOpenChange={(open) => {
 				if (!backupBusy) {
 					setShowBackup(open)
 					if (!open) setBackupMessage('')
 				}
-			}}><DialogContent className="miro-modal">
+			}}><DialogContent className="miro-modal whiteboard-dialog">
 				<DialogTitle>Back up this board</DialogTitle>
 				<DialogDescription>Download an editable copy with its media. Restore it from Home on any device.</DialogDescription>
 				<Button className="dialog-action" type="button" disabled={backupBusy || !editorRef.current} onClick={downloadBackup}>{backupBusy ? 'Preparing backup…' : 'Download backup'}</Button>
 				{backupMessage && <p role="status">{backupMessage}</p>}
 			</DialogContent></Dialog>
-			<Dialog open={showMiroImport} onOpenChange={setShowMiroImport}><DialogContent className="miro-modal">
+			<Dialog open={showMiroImport} onOpenChange={setShowMiroImport}><DialogContent className="miro-modal whiteboard-dialog">
 				<div className="modal-icon"><CloudDownload size={20} /></div><DialogTitle>Import a Miro board</DialogTitle>
 				<DialogDescription>The token stays in this browser tab only. Board sends it only to Miro's API.</DialogDescription>
 				<label>Miro board URL<input value={miroBoard} onChange={(event) => setMiroBoard(event.target.value)} spellCheck={false} /></label>

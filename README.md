@@ -55,6 +55,8 @@ Board v0.9.3 automatically merges edits to different records when a shared revis
 
 Board v0.9.4 lets you replace conflicting local copies on Home with the latest cloud versions. The previous local documents remain recoverable in that browser.
 
+Board v0.9.5 refreshes the whiteboard with lavender controls, a dark floating tool dock, a warm default canvas, and matching dialogs.
+
 ## Requirements
 
 - Node.js 24 (the baseline was verified with `v24.22.3`)
