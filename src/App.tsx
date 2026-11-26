@@ -147,7 +147,7 @@ function App() {
 						...item, cloud: { id: link.id, rev: link.localRev ?? link.rev }, cloudConflict: false, cloudDirty: item.cloudDirty === board.cloudDirty ? null : item.cloudDirty,
 					} : item))
 				} catch (error) {
-					if (error instanceof CloudRevisionConflict) {
+					if (error instanceof CloudRevisionConflict || (error instanceof Error && error.message === 'Invalid workspace revision.')) {
 						commitBoards(loadBoards().map((item) => item.id === board.id ? { ...item, cloudConflict: 1 } : item))
 						continue
 					}
@@ -221,21 +221,45 @@ function App() {
 	}
 
 	const conflicts = boards.filter((board) => board.cloudConflict)
-	const conflictNotices = conflicts.map((board) => (
-		<div key={board.id} className="board-sync-notice" role="status">
-			<span>{board.name} has local edits and a newer cloud version.</span>
-			<Button type="button" variant="outline" size="sm" disabled={!cloudReady || cloudBusy} onClick={() => {
-				const current = loadBoards().find((item) => item.id === board.id)
-				if (!current?.cloudConflict || cloudBusyRef.current) return
-				commitBoards(loadBoards().map((item) => item.id === board.id ? {
-					...item, name: item.name + ' (local edits)', cloud: undefined, cloudConflict: false,
-					cloudId: crypto.randomUUID(), cloudDirty: crypto.randomUUID(),
-				} : item))
-				setCloudStatus('Changes pending')
-				scheduleSync()
-			}}>Keep both versions</Button>
-		</div>
-	))
+	const useLatestCloudVersions = () => {
+		void runCloud(async () => {
+			const remote = await listCloudBoards()
+			setCloudBoards(remote)
+			const failures: string[] = []
+			for (const board of loadBoards().filter(item => item.cloudConflict)) {
+				if (localStorage.getItem(ACTIVE_BOARD_STORAGE_KEY) === board.id) continue
+				const latest = remote.find(item => item.id === (board.cloud?.id ?? board.cloudId ?? board.id))
+				if (!latest) {
+					failures.push(`Couldn't find the cloud version of ${board.name}.`)
+					continue
+				}
+				try {
+					setCloudProgress(`Loading the latest cloud version of ${board.name}…`)
+					const existing = loadBoards().find(item => item.cloud?.id === latest.id &&
+						item.cloud.rev === latest.rev && item.cloudDirty === null && !item.cloudConflict)
+					const replacement = existing ?? await pullCloudBoard(latest)
+					const registry = loadBoards()
+					const current = registry.find(item => item.id === board.id)
+					if (!current?.cloudConflict || current.cloudDirty !== board.cloudDirty ||
+						localStorage.getItem(ACTIVE_BOARD_STORAGE_KEY) === board.id) continue
+					// Keep the previous IndexedDB document recoverable on this device.
+					localStorage.setItem('board.conflict-archive.' + current.id, JSON.stringify(current))
+					commitBoards(existing
+						? registry.filter(item => item.id !== board.id)
+						: registry.map(item => item.id === board.id ? replacement : item))
+				} catch (error) {
+					failures.push(`${board.name}: ${error instanceof Error ? error.message : 'Could not load the cloud version.'}`)
+				}
+			}
+			setCloudStatus(failures[0] ?? 'Changes pending')
+			scheduleSync()
+		})
+	}
+	const conflictNotices = conflicts.length > 0 && <div className="board-sync-notice" role="status">
+		<span>Newer cloud versions are available for {conflicts.map(board => board.name).join(', ')}.</span>
+		<Button type="button" variant="outline" size="sm" disabled={!cloudReady || cloudBusy}
+			onClick={useLatestCloudVersions}>Use latest cloud versions</Button>
+	</div>
 
 	const syncProblem = cloudStatus && cloudStatus !== 'Synced' && cloudStatus !== 'Changes pending'
 	const syncNotice = syncProblem && <div className="board-sync-notice" role="status">

@@ -4,7 +4,7 @@
 **Working name:** Board  
 **Goal:** Reliable single-user FigJam-style creative canvas, with early high-fidelity Miro migration.
 
-**Current release:** Board v0.9.3 merges independent changes using cloud revision history and excludes playback-only changes from sync.
+**Current release:** Board v0.9.4 uses explicit cloud revision headers and lets the owner load the latest cloud versions for conflicted boards.
 
 Durable product and engineering choices are recorded in `DECISIONS.md`. Repository continuation instructions are in `AGENTS.md`.
 

@@ -53,6 +53,8 @@ Board v0.9.2 accepts identical saved revisions and offers **Keep both versions**
 
 Board v0.9.3 automatically merges edits to different records when a shared revision is available. Conflicting edits to the same record and older conflicts without a shared revision remain protected.
 
+Board v0.9.4 lets you replace conflicting local copies on Home with the latest cloud versions. The previous local documents remain recoverable in that browser.
+
 ## Requirements
 
 - Node.js 24 (the baseline was verified with `v24.22.3`)

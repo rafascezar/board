@@ -29,8 +29,8 @@ async function licenseRequest(request, env, key) {
 	return saved ? json({ license }) : licenseRequest(new Request(request.url), env, key)
 }
 
-const revisionKey = (key, rev) => key + '/revisions/' + rev
-const validRevision = /^[a-f0-9-]{1,80}$/
+const revisionKey = (key, rev) => key + '/revisions/' + encodeURIComponent(rev)
+const validRevision = /^[!-~]{1,256}$/
 const staleBoard = () => json({ error: 'A newer cloud revision exists. Your edits are still local.' }, 409)
 
 async function storeBoard(bucket, key, raw, revision) {
@@ -104,7 +104,7 @@ async function api(request, env, url) {
 	const key = root + kind + '/' + id
 	if (request.method === 'GET' || request.method === 'HEAD') {
 		const object = request.method === 'HEAD' ? await env.BUCKET.head(key) : await env.BUCKET.get(key)
-		const headers = { ETag: object?.httpEtag ?? '', 'Cache-Control': 'private, no-store', 'Content-Type': kind === 'boards' ? 'application/json' : 'application/octet-stream' }
+		const headers = { 'Board-Revision': object?.etag ?? '', ETag: object?.httpEtag ?? '', 'Cache-Control': 'private, no-store', 'Content-Type': kind === 'boards' ? 'application/json' : 'application/octet-stream' }
 		return new Response(object?.body ?? null, { status: object ? 200 : 404, headers })
 	}
 	if (!request.body) return json({ error: 'The workspace upload is empty.' }, 400)
@@ -112,7 +112,8 @@ async function api(request, env, url) {
 		await env.BUCKET.put(key, request.body, { onlyIf: new Headers({ 'If-None-Match': '*' }) })
 		return json({ saved: true })
 	}
-	const revision = request.headers.get('If-Match')?.replace(/^"|"$/g, '')
+	const revision = request.headers.get('Board-Base-Revision') ??
+		request.headers.get('If-Match')?.replace(/^(?:W\/)?"/, '').replace(/"$/, '')
 	if (revision && !validRevision.test(revision)) return json({ error: 'Invalid workspace revision.' }, 400)
 	const raw = await request.text()
 	const { manifest, hashes } = JSON.parse(raw)

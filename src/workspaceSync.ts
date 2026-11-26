@@ -91,7 +91,7 @@ export async function pushCloudBoard(
 	await Promise.all(Array.from({ length: Math.min(mediaConcurrency, parts.length) }, transfer))
 	if (failure) throw failure
 	const response = await fetch(boardPath(id), {
-		method: 'PUT', headers: board.cloud ? { 'If-Match': JSON.stringify(board.cloud.rev) } : undefined,
+		method: 'PUT', headers: board.cloud ? { 'Board-Base-Revision': board.cloud.rev } : undefined,
 		body: JSON.stringify({ manifest, hashes }),
 	})
 	if (response.status === 409) throw new CloudRevisionConflict('A newer cloud revision exists. Your edits are still local.')
@@ -102,7 +102,8 @@ export async function pushCloudBoard(
 
 export async function pullCloudBoard(remote: CloudBoard): Promise<BoardMeta> {
 	const response = await requireSuccess(await fetch(boardPath(remote.id)))
-	const rev = response.headers.get('ETag')?.replace(/^"|"$/g, '')
+	const rev = response.headers.get('Board-Revision') ||
+		response.headers.get('ETag')?.replace(/^(?:W\/)?"/, '').replace(/"$/, '')
 	const { manifest, hashes } = await response.json() as { manifest?: BackupManifest; hashes?: string[] }
 	if (!rev || !Array.isArray(hashes) || hashes.length !== manifest?.media?.length ||
 		!hashes.every(hash => typeof hash === 'string' && validHash.test(hash))) {
