@@ -66,7 +66,7 @@ async function requireSuccess(response: Response) {
 	if (response.status === 401) {
 		throw new Error('Dropbox session expired. Reconnect Dropbox.')
 	}
-	if (response.status === 502) {
+	if (response.status === 400 || response.status === 502) {
 		const data = await response.json().catch(() => null)
 		throw new Error(typeof data?.error === 'string' ? data.error : 'Board could not sync with Dropbox.')
 	}

@@ -52,6 +52,8 @@ The same private Site sign-in loads the connection on other devices. The first s
 
 The Sites Worker requires the private R2 binding `BUCKET` and a secret `BOARD_SYNC_ENCRYPTION_KEY` containing a base64-encoded 32-byte key. The server stores the Dropbox refresh token encrypted under the signed-in Site user ID. Board documents and media stay in the Dropbox App Folder and browser. Never rotate the encryption key without migrating the encrypted connections.
 
+Board v0.8.4 uses Dropbox’s documented GET download and query arguments for content requests.
+
 ## Requirements
 
 - Node.js 24 (the baseline was verified with `v24.22.3`)

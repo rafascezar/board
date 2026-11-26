@@ -51,11 +51,13 @@ async function accessToken(connection, cacheKey) {
 function filesRequest(route, token, args, body) {
 	const content = route === 'upload' || route === 'download'
 	const headers = new Headers({ Authorization: 'Bearer ' + token })
-	if (content) headers.set('Dropbox-API-Arg', JSON.stringify(args))
 	if (body || !content) headers.set('Content-Type', body ? 'application/octet-stream' : 'application/json')
 	const host = content ? 'content.dropboxapi.com' : 'api.dropboxapi.com'
-	return fetch(`https://${host}/2/files/${route}`, {
-		method: 'POST', headers, body: body ?? (content ? undefined : JSON.stringify(args)), redirect: 'manual',
+	const target = new URL(`https://${host}/2/files/${route}`)
+	if (content) target.searchParams.set('arg', JSON.stringify(args))
+	return fetch(target.href, {
+		method: route === 'download' ? 'GET' : 'POST',
+		headers, body: body ?? (content ? undefined : JSON.stringify(args)), redirect: 'manual',
 	})
 }
 
@@ -75,11 +77,16 @@ async function api(request, env, url) {
 			oauth = String(response.status)
 		} catch { /* No request details or credentials in the result. */ }
 		let files = 'unreachable'
+		let download = 'unreachable'
 		try {
 			const response = await filesRequest('list_folder', 'invalid', { path: '' })
 			files = String(response.status)
 		} catch { /* No request details or credentials in the result. */ }
-		return json({ storage, oauth, files })
+		try {
+			const response = await filesRequest('download', 'invalid', { path: '/00000000-0000-0000-0000-000000000000.board.json' })
+			download = String(response.status)
+		} catch { /* No request details or credentials in the result. */ }
+		return json({ storage, oauth, files, download })
 	}
 	const user = request.headers.get('oai-authenticated-user-id')
 	if (!user || !ID.test(user)) return json({ error: 'Sign into Board first.' }, 401)
@@ -159,6 +166,10 @@ async function api(request, env, url) {
 		return json({ error: 'Dropbox redirected the sync request unexpectedly.' }, 502)
 	}
 	if (response.status === 401) cache.delete(connectionKey)
+	if (response.status === 400) {
+		const action = route === 'download' ? 'download the board file' : route === 'upload' ? 'upload the board file' : 'read the board list'
+		return json({ error: `Dropbox rejected the request to ${action} (HTTP 400).` }, 400)
+	}
 	const out = new Headers({ 'Cache-Control': 'no-store' })
 	for (const name of ['Content-Type', 'Dropbox-API-Result']) {
 		const value = response.headers.get(name)
