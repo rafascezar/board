@@ -48,6 +48,17 @@ async function accessToken(connection, cacheKey) {
 	return value.access_token
 }
 
+function filesRequest(route, token, args, body) {
+	const content = route === 'upload' || route === 'download'
+	const headers = new Headers({ Authorization: 'Bearer ' + token })
+	if (content) headers.set('Dropbox-API-Arg', JSON.stringify(args))
+	if (body || !content) headers.set('Content-Type', body ? 'application/octet-stream' : 'application/json')
+	const host = content ? 'content.dropboxapi.com' : 'api.dropboxapi.com'
+	return fetch(`https://${host}/2/files/${route}`, {
+		method: 'POST', headers, body: body ?? (content ? undefined : JSON.stringify(args)), redirect: 'manual',
+	})
+}
+
 async function api(request, env, url) {
 	if (url.pathname === PREFIX + 'health' && request.method === 'GET') {
 		if (!env.BUCKET || !env.BOARD_SYNC_ENCRYPTION_KEY) return json({ storage: 'unavailable' }, 503)
@@ -63,7 +74,12 @@ async function api(request, env, url) {
 			const response = await tokenRequest({ grant_type: 'authorization_code', code: 'invalid', client_id: 'invalid' })
 			oauth = String(response.status)
 		} catch { /* No request details or credentials in the result. */ }
-		return json({ storage, oauth })
+		let files = 'unreachable'
+		try {
+			const response = await filesRequest('list_folder', 'invalid', { path: '' })
+			files = String(response.status)
+		} catch { /* No request details or credentials in the result. */ }
+		return json({ storage, oauth, files })
 	}
 	const user = request.headers.get('oai-authenticated-user-id')
 	if (!user || !ID.test(user)) return json({ error: 'Sign into Board first.' }, 401)
@@ -132,16 +148,16 @@ async function api(request, env, url) {
 		: route === 'list_folder/continue' ? typeof args.cursor === 'string' && args.cursor.length < 8192
 		: typeof args.path === 'string' && FILE.test(args.path)
 	if (!valid) return json({ error: 'Invalid Board file path.' }, 400)
-	const token = await accessToken(connection, connectionKey)
-	if (!token) return json({ error: 'Dropbox authorization expired. Connect again.' }, 401)
-	const content = route === 'upload' || route === 'download'
-	const headers = new Headers({ Authorization: 'Bearer ' + token })
-	if (content) headers.set('Dropbox-API-Arg', JSON.stringify(args))
-	if (body || !content) headers.set('Content-Type', body ? 'application/octet-stream' : 'application/json')
-	const host = content ? 'content.dropboxapi.com' : 'api.dropboxapi.com'
-	const response = await fetch(`https://${host}/2/files/${route}`, {
-		method: 'POST', headers, body: body ?? (content ? undefined : JSON.stringify(args)), redirect: 'error',
-	})
+	let token
+	try { token = await accessToken(connection, connectionKey) }
+	catch { return json({ error: 'Board could not renew its Dropbox connection.' }, 502) }
+	if (!token) return json({ error: 'Dropbox authorization expired. Reconnect Dropbox.' }, 401)
+	let response
+	try { response = await filesRequest(route, token, args, body) }
+	catch { return json({ error: 'Board could not reach Dropbox to sync files.' }, 502) }
+	if (response.status >= 300 && response.status < 400) {
+		return json({ error: 'Dropbox redirected the sync request unexpectedly.' }, 502)
+	}
 	if (response.status === 401) cache.delete(connectionKey)
 	const out = new Headers({ 'Cache-Control': 'no-store' })
 	for (const name of ['Content-Type', 'Dropbox-API-Result']) {

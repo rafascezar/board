@@ -64,7 +64,11 @@ async function request(route: string, args: object, body?: Blob) {
 async function requireSuccess(response: Response) {
 	if (response.ok) return response
 	if (response.status === 401) {
-		throw new Error('Dropbox session expired. Connect again.')
+		throw new Error('Dropbox session expired. Reconnect Dropbox.')
+	}
+	if (response.status === 502) {
+		const data = await response.json().catch(() => null)
+		throw new Error(typeof data?.error === 'string' ? data.error : 'Board could not sync with Dropbox.')
 	}
 	if (response.status === 429) throw new Error('Dropbox is busy. Try again shortly.')
 	if (response.status === 507) throw new Error('Dropbox storage is full.')

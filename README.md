@@ -44,6 +44,7 @@ Open a board and select **Board backup → Download backup**. The dated `.board`
 ## Dropbox workspace sync
 
 Board v0.8.2 sends explicit form-encoded OAuth requests and surfaces authorization errors on return from Dropbox.
+Board v0.8.3 applies the Dropbox request handling to file sync and displays sync failures in Home and the canvas.
 
 Connect Dropbox once under **Dropbox → Connect Dropbox** using the App Key from the existing scoped App Folder app. The previous pilot key is prefilled on the browser that set it. Authorize the app again to grant persistent access. The OAuth redirect is `https://board-pessoal.orafacezar.chatgpt.site/`. The app uses `files.metadata.read`, `files.content.read`, and `files.content.write`.
 

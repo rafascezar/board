@@ -179,6 +179,14 @@ function App() {
 		})
 	}
 
+	const syncProblem = dropboxStatus && dropboxStatus !== 'Synced' && dropboxStatus !== 'Changes pending'
+	const syncNotice = syncProblem && <div className="board-sync-notice" role="status">
+		<span>{dropboxStatus}</span>
+		<Button type="button" variant="outline" size="sm" disabled={dropboxBusy}
+			onClick={() => dropboxAccount ? void syncWorkspaceRef.current() : setShowDropbox(true)}>
+			{dropboxAccount ? 'Retry sync' : 'Open Dropbox'}
+		</Button>
+	</div>
 	const dropboxLabel = dropboxAccount ? (dropboxBusy ? 'Syncing…' : dropboxStatus === 'Synced' ? 'Synced' : 'Dropbox') : 'Dropbox'
 	const dropboxDialog = <Dialog open={showDropbox} onOpenChange={setShowDropbox}><DialogContent className="miro-modal">
 		<DialogTitle>Dropbox workspace sync</DialogTitle>
@@ -399,6 +407,7 @@ function App() {
 					<Button className="home-new-button" type="button" disabled={backupBusy} onClick={newBoard}><Plus size={17} />New board</Button>
 				</div></header>
 				{backupMessage && <p role="status">{backupMessage}</p>}
+				{syncNotice}
 				<div className="home-section-heading"><div><h2>Recent</h2><span>{boards.length} {boards.length === 1 ? 'board' : 'boards'}</span></div></div>
 				<section className="board-grid" aria-label="Your boards">
 					{boards.map((board, index) => <article className="board-card" key={board.id}>
@@ -428,7 +437,7 @@ function App() {
 		<main className="board-shell board-view">
 			{dropboxDialog}
 			<header className="board-header"><Button className="home-button" variant="ghost" size="icon" type="button" onClick={goHome} aria-label="All boards"><ArrowLeft size={18} /></Button><span className="header-brand-mark"><Sparkles size={15} /></span><div className="current-board"><strong>{activeBoard.name}</strong><span>{BOARD_NAME}</span></div><div className="board-header-actions"><Button variant="ghost" size="sm" type="button" onClick={() => setShowDropbox(true)} aria-label="Dropbox sync">{dropboxLabel}</Button><Button variant="outline" size="sm" type="button" onClick={() => setShowMiroImport(true)}><CloudDownload size={16} />Import from Miro</Button><Badge className="save-status"><Check size={13} />Saved locally</Badge><Button variant="ghost" size="icon" type="button" aria-label="Board backup" onClick={() => { setBackupMessage(''); setShowBackup(true) }}><Download size={18} /></Button></div></header>
-			<div className="canvas-workspace" style={{ '--board-background': activeBoard.settings?.background ?? '#f8fafc' } as React.CSSProperties}><div className="canvas-area"><Tldraw key={activeBoard.persistenceKey} persistenceKey={activeBoard.persistenceKey} licenseKey={licenseKey} maxAssetSize={MAX_MEDIA_SIZE} components={BOARD_COMPONENTS} shapeUtils={BOARD_SHAPE_UTILS} onMount={mountEditor} /></div></div>
+			<div className="canvas-workspace" style={{ '--board-background': activeBoard.settings?.background ?? '#f8fafc' } as React.CSSProperties}><div className="canvas-area">{syncNotice}<Tldraw key={activeBoard.persistenceKey} persistenceKey={activeBoard.persistenceKey} licenseKey={licenseKey} maxAssetSize={MAX_MEDIA_SIZE} components={BOARD_COMPONENTS} shapeUtils={BOARD_SHAPE_UTILS} onMount={mountEditor} /></div></div>
 			<Dialog open={showBackup} onOpenChange={(open) => {
 				if (!backupBusy) {
 					setShowBackup(open)
