@@ -4,7 +4,7 @@
 **Working name:** Board  
 **Goal:** Reliable single-user FigJam-style creative canvas, with early high-fidelity Miro migration.
 
-**Current release:** Board v0.9.1 adds bounded concurrent transfers and progress for R2 uploads. The owner confirmed the R2 sync flow works on iPhone in v0.9.0.
+**Current release:** Board v0.9.2 handles cloud conflicts per board and preserves both versions when requested.
 
 Durable product and engineering choices are recorded in `DECISIONS.md`. Repository continuation instructions are in `AGENTS.md`.
 

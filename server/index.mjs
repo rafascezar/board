@@ -79,7 +79,12 @@ async function api(request, env, url) {
 		data = raw
 	}
 	const object = await env.BUCKET.put(key, data, { onlyIf, customMetadata })
-	if (!object) return kind === 'media' ? json({ exists: true }) : json({ error: 'A newer cloud revision exists. Your edits are still local.' }, 409)
+	if (!object) {
+		if (kind === 'media') return json({ exists: true })
+		const current = await env.BUCKET.get(key)
+		if (current && await current.text() === data) return json({ rev: current.etag })
+		return json({ error: 'A newer cloud revision exists. Your edits are still local.' }, 409)
+	}
 	return json({ rev: object.etag })
 }
 

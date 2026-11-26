@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Tldraw, type Editor, type TLComponents } from 'tldraw'
 import { importMiroItems, type MiroImportProgress, type MiroItem } from './miroImport'
 import { exportBoardBackup, restoreBoardBackup } from './boardBackup'
-import { getCloudLicense, saveCloudLicense, listCloudBoards, pullCloudBoard, pushCloudBoard, type CloudBoard } from './workspaceSync'
+import { CloudRevisionConflict, getCloudLicense, saveCloudLicense, listCloudBoards, pullCloudBoard, pushCloudBoard, type CloudBoard } from './workspaceSync'
 import { BOARD_NAME } from './version'
 import { createBoardMeta, loadBoards, saveBoards, type BoardMeta } from './boards'
 import { BoardImageShapeUtil } from './BoardImageShape'
@@ -126,7 +126,7 @@ function App() {
 				failures.push(error instanceof Error ? error.message : 'Could not list Cloud boards.')
 			}
 			for (const board of loadBoards()) {
-				if (board.cloud && board.cloudDirty === null) continue
+				if (board.cloudConflict || (board.cloud && board.cloudDirty === null)) continue
 				const mounted = localStorage.getItem(ACTIVE_BOARD_STORAGE_KEY) === board.id ? editorRef.current : null
 				// The default placeholder on a new browser should not create a duplicate remote board.
 				if (board.id === 'primary' && !board.cloud && !mounted &&
@@ -144,14 +144,18 @@ function App() {
 					if (index < 0) remote.push(summary)
 					else remote[index] = summary
 					commitBoards(loadBoards().map((item) => item.id === board.id ? {
-						...item, cloud: link, cloudDirty: item.cloudDirty === board.cloudDirty ? null : item.cloudDirty,
+						...item, cloud: link, cloudConflict: false, cloudDirty: item.cloudDirty === board.cloudDirty ? null : item.cloudDirty,
 					} : item))
 				} catch (error) {
+					if (error instanceof CloudRevisionConflict) {
+						commitBoards(loadBoards().map((item) => item.id === board.id ? { ...item, cloudConflict: true } : item))
+						continue
+					}
 					failures.push(board.name + ': ' + (error instanceof Error ? error.message : 'Sync failed.'))
 				}
 			}
 			setCloudBoards(remote)
-			setCloudStatus(failures[0] ?? (loadBoards().some((item) => !!item.cloudDirty) ? 'Changes pending' : 'Synced'))
+			setCloudStatus(failures[0] ?? (loadBoards().some((item) => item.cloudConflict || !!item.cloudDirty) ? 'Changes pending' : 'Synced'))
 		})
 	}
 
@@ -201,6 +205,23 @@ function App() {
 			openBoard(local.id)
 		})
 	}
+
+	const conflicts = boards.filter((board) => board.cloudConflict)
+	const conflictNotices = conflicts.map((board) => (
+		<div key={board.id} className="board-sync-notice" role="status">
+			<span>{board.name} has local edits and a newer cloud version.</span>
+			<Button type="button" variant="outline" size="sm" disabled={!cloudReady || cloudBusy} onClick={() => {
+				const current = loadBoards().find((item) => item.id === board.id)
+				if (!current?.cloudConflict || cloudBusyRef.current) return
+				commitBoards(loadBoards().map((item) => item.id === board.id ? {
+					...item, name: item.name + ' (local edits)', cloud: undefined, cloudConflict: false,
+					cloudId: crypto.randomUUID(), cloudDirty: crypto.randomUUID(),
+				} : item))
+				setCloudStatus('Changes pending')
+				scheduleSync()
+			}}>Keep both versions</Button>
+		</div>
+	))
 
 	const syncProblem = cloudStatus && cloudStatus !== 'Synced' && cloudStatus !== 'Changes pending'
 	const syncNotice = syncProblem && <div className="board-sync-notice" role="status">
@@ -433,6 +454,7 @@ function App() {
 				</div></header>
 				{backupMessage && <p role="status">{backupMessage}</p>}
 				{syncNotice}
+				{conflictNotices}
 				{cloudProgress && <p className="board-sync-progress" role="status">{cloudProgress}</p>}
 				<div className="home-section-heading"><div><h2>Recent</h2><span>{boards.length} {boards.length === 1 ? 'board' : 'boards'}</span></div></div>
 				<section className="board-grid" aria-label="Your boards">

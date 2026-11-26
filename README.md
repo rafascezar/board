@@ -49,6 +49,8 @@ The Sites Worker stores revision-checked board documents and content-addressed m
 
 Board v0.9.1 transfers up to three media files in parallel and shows progress while syncing.
 
+Board v0.9.2 accepts identical saved revisions and offers **Keep both versions** on Home when local and cloud edits differ.
+
 ## Requirements
 
 - Node.js 24 (the baseline was verified with `v24.22.3`)

@@ -11,6 +11,8 @@ const confirmedMedia = new Map<string, Promise<void>>()
 const mediaConcurrency = 3
 export type CloudBoard = { id: string; rev: string; name: string }
 
+export class CloudRevisionConflict extends Error {}
+
 async function requireSuccess(response: Response) {
 	if (response.ok) return response
 	const data = await response.json().catch(() => null)
@@ -88,10 +90,12 @@ export async function pushCloudBoard(
 	}
 	await Promise.all(Array.from({ length: Math.min(mediaConcurrency, parts.length) }, transfer))
 	if (failure) throw failure
-	const response = await requireSuccess(await fetch(boardPath(id), {
+	const response = await fetch(boardPath(id), {
 		method: 'PUT', headers: board.cloud ? { 'If-Match': JSON.stringify(board.cloud.rev) } : undefined,
 		body: JSON.stringify({ manifest, hashes }),
-	}))
+	})
+	if (response.status === 409) throw new CloudRevisionConflict('A newer cloud revision exists. Your edits are still local.')
+	await requireSuccess(response)
 	return { id, rev: (await response.json()).rev }
 }
 
