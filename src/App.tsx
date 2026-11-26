@@ -7,7 +7,7 @@ import { BOARD_NAME } from './version'
 import { createBoardMeta, loadBoards, saveBoards, type BoardMeta } from './boards'
 import { BoardImageShapeUtil } from './BoardImageShape'
 import { BoardMediaOverlay } from './BoardMediaOverlay'
-import { BoardZoomMenu } from './BoardZoomMenu'
+import { BoardCanvasControls, BoardPages } from './BoardCanvasControls'
 import { Badge } from './components/ui/badge'
 import { Button } from './components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './components/ui/dialog'
@@ -19,7 +19,11 @@ const MAX_MEDIA_SIZE = 100 * 1024 * 1024
 const BOARD_ZOOM_STEPS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 4, 8]
 const BOARD_ZOOM_SPEED = 1.6
 const BOARD_SHAPE_UTILS = [BoardImageShapeUtil]
-const BOARD_COMPONENTS: TLComponents = { StylePanel: null, InFrontOfTheCanvas: BoardMediaOverlay, ZoomMenu: BoardZoomMenu }
+const BOARD_COMPONENTS: TLComponents = {
+	StylePanel: null, MenuPanel: null, PageMenu: null, QuickActions: null,
+	ActionsMenu: null, NavigationPanel: null, Toolbar: null,
+	InFrontOfTheCanvas: BoardMediaOverlay,
+}
 type MiroPage = { data?: MiroItem[]; cursor?: string; total?: number; size?: number }
 type MiroProgress = { label: string; detail: string; completed: number; total: number | null; startedAt: number }
 
@@ -527,6 +531,7 @@ function App() {
 					<Button className="home-button" variant="ghost" size="icon" type="button" onClick={goHome} aria-label="All boards" title="All boards"><ArrowLeft size={19} /></Button>
 					<div className="current-board"><strong>{activeBoard.name}</strong><span>{BOARD_NAME}</span></div>
 				</div>
+				{editor && <BoardPages editor={editor} />}
 				<div className="board-header-actions">
 					<Button className="whiteboard-sync" variant="ghost" size="sm" type="button" onClick={() => setShowCloud(true)} aria-label="Cloud sync" title={cloudLabel} data-synced={cloudLabel === 'Synced'}>
 						{cloudLabel === 'Synced' ? <Check size={16} /> : <Cloud size={16} />}<span>{cloudLabel}</span>
@@ -541,6 +546,7 @@ function App() {
 				<div className="canvas-area">
 					{syncNotice}
 					<Tldraw key={activeBoard.persistenceKey} persistenceKey={activeBoard.persistenceKey} licenseKey={licenseKey} maxAssetSize={MAX_MEDIA_SIZE} components={BOARD_COMPONENTS} shapeUtils={BOARD_SHAPE_UTILS} onMount={mountEditor} />
+					{editor && <BoardCanvasControls editor={editor} />}
 				</div>
 			</div>
 			<Dialog open={showBackup} onOpenChange={(open) => {

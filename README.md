@@ -57,6 +57,8 @@ Board v0.9.4 lets you replace conflicting local copies on Home with the latest c
 
 Board v0.9.5 refreshes the whiteboard with lavender controls, a dark floating tool dock, a warm default canvas, and matching dialogs.
 
+Board v0.9.6 puts page management in the board header and replaces the default drawing dock and quick actions with a labeled tool rail, a selection card, and separate view and history controls.
+
 ## Requirements
 
 - Node.js 24 (the baseline was verified with `v24.22.3`)
