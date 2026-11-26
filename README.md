@@ -31,6 +31,8 @@ Project continuity is intentionally stored in the repository rather than relying
 - Verified status and planned work: [`ROADMAP.md`](./ROADMAP.md)
 - Instructions for future Codex sessions: [`AGENTS.md`](./AGENTS.md)
 
+Board v0.6.1 plays animated images from their original media and displays a static frame while paused.
+
 ## Portable backups
 
 Open a board and select **Board backup → Download backup**. The dated `.board` file contains the editable canvas, its settings, and the original bytes of locally stored or embedded media. Save it in a private folder such as Dropbox. From **Home → Restore backup**, select the file to create a separate board in the current browser. Each transfer uses the file you select.

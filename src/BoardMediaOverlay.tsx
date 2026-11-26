@@ -1,15 +1,13 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useEditor, useValue, type Editor, type TLImageShape, type TLVideoShape } from 'tldraw'
+
+import { isAnimatedImage } from './BoardImageShape'
 
 type MediaBounds = { left: number; top: number; width: number; height: number }
 
 function getVideoElement(editor: Editor, shape: TLVideoShape) {
 	const token = shape.id.split(':')[1]
 	return editor.getContainer().querySelector<HTMLVideoElement>(`.tl-video-shape-${CSS.escape(token)}`)
-}
-
-function getImageElements(editor: Editor, shape: TLImageShape) {
-	return Array.from(editor.getContainer().ownerDocument.getElementById(shape.id)?.querySelectorAll<HTMLImageElement>('img.tl-image') ?? [])
 }
 
 function getBounds(editor: Editor, shape: TLImageShape | TLVideoShape): MediaBounds | null {
@@ -22,61 +20,11 @@ function getBounds(editor: Editor, shape: TLImageShape | TLVideoShape): MediaBou
 	return width < 44 || height < 44 ? null : { left: topLeft.x, top: topLeft.y, width, height }
 }
 
-async function firstGifFrame(src: string) {
-	const response = await fetch(src)
-	const bitmap = await createImageBitmap(await response.blob())
-	const canvas = document.createElement('canvas')
-	canvas.width = bitmap.width
-	canvas.height = bitmap.height
-	canvas.getContext('2d')?.drawImage(bitmap, 0, 0)
-	bitmap.close()
-	return canvas.toDataURL('image/png')
-}
-
-function snapshotGif(editor: Editor, shape: TLImageShape) {
-	const image = getImageElements(editor, shape)[0]
-	if (!image || !image.complete || !image.naturalWidth) return null
-	try {
-		const canvas = document.createElement('canvas')
-		canvas.width = image.naturalWidth
-		canvas.height = image.naturalHeight
-		canvas.getContext('2d')?.drawImage(image, 0, 0)
-		return canvas.toDataURL('image/png')
-	} catch {
-		return null
-	}
-}
-
-function GifControl({ editor, shape, bounds, src }: { editor: Editor; shape: TLImageShape; bounds: MediaBounds; src: string }) {
-	const [poster, setPoster] = useState<string | null>(null)
-	const requestRef = useRef(0)
+function GifControl({ editor, shape, bounds }: { editor: Editor; shape: TLImageShape; bounds: MediaBounds }) {
 	const playing = shape.props.playing
-
-	useLayoutEffect(() => {
-		const images = getImageElements(editor, shape)
-		for (const image of images) image.style.visibility = playing ? 'visible' : 'hidden'
-		return () => {
-			for (const image of images) image.style.visibility = 'visible'
-		}
-	}, [editor, playing, shape])
-
-	useEffect(() => {
-		if (playing) return
-		const currentRequest = ++requestRef.current
-		const snapshot = snapshotGif(editor, shape)
-		if (snapshot) {
-			setPoster(snapshot)
-			return
-		}
-		void firstGifFrame(src).then((frame) => {
-			if (requestRef.current === currentRequest) setPoster(frame)
-		}).catch(() => undefined)
-	}, [editor, playing, shape, src])
-
 	const setPlaying = (next: boolean) => editor.updateShape({ id: shape.id, type: 'image', props: { playing: next } })
 
-	return <div className="board-video-overlay board-gif-overlay" style={bounds}>
-		{!playing && poster && <img className="board-gif-poster" src={poster} alt="Paused GIF frame" />}
+	return <div className="board-video-overlay" style={bounds}>
 		<span className="board-video-badge">GIF</span>
 		<button className={`board-video-play ${playing ? 'is-playing' : ''}`} type="button" aria-label={playing ? 'Pause GIF' : 'Play GIF'} title={playing ? 'Pause GIF' : 'Play GIF'} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); setPlaying(!playing) }}>
 			{playing
@@ -91,9 +39,7 @@ export function BoardMediaOverlay() {
 	const initializedMedia = useRef(new Set<string>())
 	const media = useValue('board media', () => editor.getCurrentPageShapes().filter((shape): shape is TLImageShape | TLVideoShape => {
 		if (shape.type === 'video') return true
-		if (shape.type !== 'image' || !shape.props.assetId) return false
-		const asset = editor.getAsset(shape.props.assetId)
-		return asset?.type === 'image' && (asset.props.mimeType === 'image/gif' || asset.props.isAnimated === true)
+		return shape.type === 'image' && !!isAnimatedImage(editor, shape)
 	}), [editor])
 	const editingShapeId = useValue('editing media', () => editor.getEditingShapeId(), [editor])
 	const camera = useValue('media overlay camera', () => editor.getCamera(), [editor])
@@ -133,11 +79,7 @@ export function BoardMediaOverlay() {
 		{media.map((shape) => {
 			const bounds = getBounds(editor, shape)
 			if (!bounds) return null
-			if (shape.type === 'image') {
-				const asset = shape.props.assetId ? editor.getAsset(shape.props.assetId) : null
-				const src = asset?.type === 'image' && typeof asset.props.src === 'string' ? asset.props.src : ''
-				return src ? <GifControl key={shape.id} editor={editor} shape={shape} bounds={bounds} src={src} /> : null
-			}
+			if (shape.type === 'image') return <GifControl key={shape.id} editor={editor} shape={shape} bounds={bounds} />
 			if (shape.id === editingShapeId) return null
 			return <div className="board-video-overlay" key={shape.id} style={bounds}>
 				<span className="board-video-badge">Video</span>

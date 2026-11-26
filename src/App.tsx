@@ -5,6 +5,7 @@ import { exportBoardBackup, restoreBoardBackup } from './boardBackup'
 import { BOARD_NAME } from './version'
 import { createBoardMeta, loadBoards, saveBoards, type BoardMeta } from './boards'
 import { BoardInspector } from './BoardInspector'
+import { BoardImageShapeUtil } from './BoardImageShape'
 import { BoardMediaOverlay } from './BoardMediaOverlay'
 import { BoardZoomMenu } from './BoardZoomMenu'
 import { Badge } from './components/ui/badge'
@@ -17,6 +18,7 @@ const ACTIVE_BOARD_STORAGE_KEY = 'board.active-board.v1'
 const MAX_MEDIA_SIZE = 100 * 1024 * 1024
 const BOARD_ZOOM_STEPS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 4, 8]
 const BOARD_ZOOM_SPEED = 1.6
+const BOARD_SHAPE_UTILS = [BoardImageShapeUtil]
 const BOARD_COMPONENTS: TLComponents = { StylePanel: null, InFrontOfTheCanvas: BoardMediaOverlay, ZoomMenu: BoardZoomMenu }
 type MiroPage = { data?: MiroItem[]; cursor?: string; total?: number; size?: number }
 type MiroProgress = { label: string; detail: string; completed: number; total: number | null; startedAt: number }
@@ -283,7 +285,7 @@ function App() {
 	return (
 		<main className="board-shell board-view">
 			<header className="board-header"><Button className="home-button" variant="ghost" size="icon" type="button" onClick={goHome} aria-label="All boards"><ArrowLeft size={18} /></Button><span className="header-brand-mark"><Sparkles size={15} /></span><div className="current-board"><strong>{activeBoard.name}</strong><span>{BOARD_NAME}</span></div><div className="board-header-actions"><Button variant="outline" size="sm" type="button" onClick={() => setShowMiroImport(true)}><CloudDownload size={16} />Import from Miro</Button><Badge className="save-status"><Check size={13} />Saved locally</Badge><Button variant="ghost" size="icon" type="button" aria-label="Board backup" onClick={() => { setBackupMessage(''); setShowBackup(true) }}><Download size={18} /></Button></div></header>
-			<div className="canvas-workspace" style={{ '--board-background': activeBoard.settings?.background ?? '#f8fafc' } as React.CSSProperties}><div className="canvas-area"><Tldraw key={activeBoard.persistenceKey} persistenceKey={activeBoard.persistenceKey} licenseKey={licenseKey} maxAssetSize={MAX_MEDIA_SIZE} components={BOARD_COMPONENTS} onMount={mountEditor} /></div><BoardInspector editor={editorRef.current} board={activeBoard} onSettings={updateBoardSettings} /></div>
+			<div className="canvas-workspace" style={{ '--board-background': activeBoard.settings?.background ?? '#f8fafc' } as React.CSSProperties}><div className="canvas-area"><Tldraw key={activeBoard.persistenceKey} persistenceKey={activeBoard.persistenceKey} licenseKey={licenseKey} maxAssetSize={MAX_MEDIA_SIZE} components={BOARD_COMPONENTS} shapeUtils={BOARD_SHAPE_UTILS} onMount={mountEditor} /></div><BoardInspector editor={editorRef.current} board={activeBoard} onSettings={updateBoardSettings} /></div>
 			<Dialog open={showBackup} onOpenChange={(open) => {
 				if (!backupBusy) {
 					setShowBackup(open)

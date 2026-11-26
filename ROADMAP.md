@@ -4,7 +4,7 @@
 **Working name:** Board  
 **Goal:** Reliable single-user FigJam-style creative canvas, with early high-fidelity Miro migration.
 
-**Current release:** Board v0.6.0 adds portable board backups and restoration as a separate local board.
+**Current release:** Board v0.6.1 fixes playback of animated images while preserving paused-on-open behavior. Verified in Chromium with a 13 MB GIF.
 
 Durable product and engineering choices are recorded in `DECISIONS.md`. Repository continuation instructions are in `AGENTS.md`.
 
