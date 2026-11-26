@@ -4,7 +4,7 @@
 **Working name:** Board  
 **Goal:** Reliable single-user FigJam-style creative canvas, with early high-fidelity Miro migration.
 
-**Current release:** Board v0.6.1 fixes playback of animated images while preserving paused-on-open behavior. Verified in Chromium with a 13 MB GIF.
+**Current release:** Board v0.6.2 removes the Properties sidebar so the canvas uses the full workspace.
 
 Durable product and engineering choices are recorded in `DECISIONS.md`. Repository continuation instructions are in `AGENTS.md`.
 
@@ -126,7 +126,7 @@ The project briefly used an Excalidraw prototype, then returned to tldraw 5.6.2 
 
 - [x] Set interaction/UI direction from real usage friction and iterative user feedback.
 - [x] Introduce compact, restrained toolbar and navigation in a shared shadcn-style visual system.
-- [x] Move styling and canvas settings into a Board-owned properties panel rather than tldraw's permanent style panel.
+- [x] Remove the permanent Properties sidebar and give the canvas the full workspace width.
 - [ ] Support accessible focus, keyboard navigation, readable controls, and clear state.
 - [ ] Test pasted images, selections, transforms, arrows, undo, persistence, and Miro imports after each UI change.
 - [ ] Test on target desktop browser(s).

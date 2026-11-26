@@ -33,6 +33,8 @@ Project continuity is intentionally stored in the repository rather than relying
 
 Board v0.6.1 plays animated images from their original media and displays a static frame while paused.
 
+Board v0.6.2 removes the Properties sidebar and expands the canvas to fill the workspace. Existing boards still load their saved canvas settings.
+
 ## Portable backups
 
 Open a board and select **Board backup → Download backup**. The dated `.board` file contains the editable canvas, its settings, and the original bytes of locally stored or embedded media. Save it in a private folder such as Dropbox. From **Home → Restore backup**, select the file to create a separate board in the current browser. Each transfer uses the file you select.

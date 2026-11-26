@@ -4,7 +4,6 @@ import { importMiroItems, type MiroImportProgress, type MiroItem } from './miroI
 import { exportBoardBackup, restoreBoardBackup } from './boardBackup'
 import { BOARD_NAME } from './version'
 import { createBoardMeta, loadBoards, saveBoards, type BoardMeta } from './boards'
-import { BoardInspector } from './BoardInspector'
 import { BoardImageShapeUtil } from './BoardImageShape'
 import { BoardMediaOverlay } from './BoardMediaOverlay'
 import { BoardZoomMenu } from './BoardZoomMenu'
@@ -37,7 +36,6 @@ function getMiroBoardId(value: string) {
 
 function App() {
 	const editorRef = useRef<Editor | null>(null)
-	const editorListenerRef = useRef<null | (() => void)>(null)
 	const [, setUiRevision] = useState(0)
 	const [licenseKey, setLicenseKey] = useState(() => localStorage.getItem(LICENSE_STORAGE_KEY) ?? '')
 	const [licenseDraft, setLicenseDraft] = useState('')
@@ -74,8 +72,6 @@ function App() {
 	}
 
 	const goHome = () => {
-		editorListenerRef.current?.()
-		editorListenerRef.current = null
 		setActiveBoardId(null)
 		localStorage.removeItem(ACTIVE_BOARD_STORAGE_KEY)
 		editorRef.current = null
@@ -86,16 +82,7 @@ function App() {
 		setMiroProgress(null)
 	}
 
-	const updateBoardSettings = (settings: NonNullable<BoardMeta['settings']>) => {
-		if (!activeBoard) return
-		const next = boards.map((board) => board.id === activeBoard.id ? { ...board, settings, updatedAt: new Date().toISOString() } : board)
-		commitBoards(next)
-		editorRef.current?.updateDocumentSettings({ gridSize: settings.gridSize })
-		editorRef.current?.updateInstanceState({ isGridMode: settings.gridEnabled })
-	}
-
 	const mountEditor = (editor: Editor) => {
-		editorListenerRef.current?.()
 		editorRef.current = editor
 		const settings = activeBoard?.settings ?? { background: '#f8fafc', gridEnabled: true, gridSize: 20 }
 		editor.updateDocumentSettings({ name: activeBoard?.name ?? BOARD_NAME, gridSize: settings.gridSize })
@@ -103,7 +90,6 @@ function App() {
 		editor.updateInstanceState({ isGridMode: settings.gridEnabled })
 		const media = editor.getCurrentPageShapes().filter((shape) => shape.type === 'image' || shape.type === 'video')
 		editor.updateShapes(media.map((shape) => ({ id: shape.id, type: shape.type, props: shape.type === 'video' ? { playing: false, autoplay: false } : { playing: false } })) as never)
-		editorListenerRef.current = editor.store.listen(() => setUiRevision((value) => value + 1))
 		setUiRevision((value) => value + 1)
 	}
 
@@ -285,7 +271,7 @@ function App() {
 	return (
 		<main className="board-shell board-view">
 			<header className="board-header"><Button className="home-button" variant="ghost" size="icon" type="button" onClick={goHome} aria-label="All boards"><ArrowLeft size={18} /></Button><span className="header-brand-mark"><Sparkles size={15} /></span><div className="current-board"><strong>{activeBoard.name}</strong><span>{BOARD_NAME}</span></div><div className="board-header-actions"><Button variant="outline" size="sm" type="button" onClick={() => setShowMiroImport(true)}><CloudDownload size={16} />Import from Miro</Button><Badge className="save-status"><Check size={13} />Saved locally</Badge><Button variant="ghost" size="icon" type="button" aria-label="Board backup" onClick={() => { setBackupMessage(''); setShowBackup(true) }}><Download size={18} /></Button></div></header>
-			<div className="canvas-workspace" style={{ '--board-background': activeBoard.settings?.background ?? '#f8fafc' } as React.CSSProperties}><div className="canvas-area"><Tldraw key={activeBoard.persistenceKey} persistenceKey={activeBoard.persistenceKey} licenseKey={licenseKey} maxAssetSize={MAX_MEDIA_SIZE} components={BOARD_COMPONENTS} shapeUtils={BOARD_SHAPE_UTILS} onMount={mountEditor} /></div><BoardInspector editor={editorRef.current} board={activeBoard} onSettings={updateBoardSettings} /></div>
+			<div className="canvas-workspace" style={{ '--board-background': activeBoard.settings?.background ?? '#f8fafc' } as React.CSSProperties}><div className="canvas-area"><Tldraw key={activeBoard.persistenceKey} persistenceKey={activeBoard.persistenceKey} licenseKey={licenseKey} maxAssetSize={MAX_MEDIA_SIZE} components={BOARD_COMPONENTS} shapeUtils={BOARD_SHAPE_UTILS} onMount={mountEditor} /></div></div>
 			<Dialog open={showBackup} onOpenChange={(open) => {
 				if (!backupBusy) {
 					setShowBackup(open)
