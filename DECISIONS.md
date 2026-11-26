@@ -24,13 +24,13 @@ This file records decisions that future work must preserve unless Rafael explici
 - Browser-local does not mean a normal Windows folder. Clearing browser/site data can remove boards.
 - Portable backup and restore, including assets, remains the highest-priority storage gap.
 - The application limit is 100 MB per media file. Do not lower it silently.
-- The tldraw license key is entered at runtime and kept browser-local.
+- The tldraw license key is entered at runtime, encrypted in the private Site workspace, and cached locally.
 - Miro access tokens are runtime-only, read-only, and must never be committed, logged, or persisted by Board.
 - Never commit credentials, tokens, user board data, imported media, or private Miro exports.
 
 - Portable backups use a versioned `.board` file with a tldraw document, board settings, and media bytes. Restore writes a new local board before adding it to Home. The same file can be carried between devices through private storage.
 
-- Dropbox workspace sync is opt-in through the existing owner-only Site sign-in. The Site stores the Dropbox refresh token encrypted server-side. The App Folder holds revision-checked documents and original media by content hash. Local boards and portable backups remain available.
+- Workspace synchronization uses the owner-only Site sign-in and private R2 storage. Board documents are revision-checked and original media is stored separately by content hash. Local boards and portable backups remain available.
 
 ## Media behavior
 

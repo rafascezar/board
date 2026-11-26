@@ -41,20 +41,11 @@ Board v0.6.3 shows the version beside the product name on Home and in the canvas
 
 Open a board and select **Board backup → Download backup**. The dated `.board` file contains the editable canvas, its settings, and the original bytes of locally stored or embedded media. Save it in a private folder such as Dropbox. From **Home → Restore backup**, select the file to create a separate board in the current browser. Each transfer uses the file you select.
 
-## Dropbox workspace sync
+## Cloud workspace sync
 
-Board v0.8.2 sends explicit form-encoded OAuth requests and surfaces authorization errors on return from Dropbox.
-Board v0.8.3 applies the Dropbox request handling to file sync and displays sync failures in Home and the canvas.
+Board v0.9.0 uses the private Site sign-in for workspace synchronization. Open the new release in the original desktop browser to transfer the existing tldraw license and upload local boards. Other devices retrieve the license and boards after signing in with the same Site account.
 
-Connect Dropbox once under **Dropbox → Connect Dropbox** using the App Key from the existing scoped App Folder app. The previous pilot key is prefilled on the browser that set it. Authorize the app again to grant persistent access. The OAuth redirect is `https://board-pessoal.orafacezar.chatgpt.site/`. The app uses `files.metadata.read`, `files.content.read`, and `files.content.write`.
-
-The same private Site sign-in loads the connection on other devices. The first sync uploads existing local boards from the active browser. New and edited boards sync automatically while the app is open. Home lists Dropbox boards and downloads each board and its media when opened. Local edits survive revision conflicts and can be opened alongside the remote version. Removing a local board leaves its Dropbox copy available.
-
-The Sites Worker requires the private R2 binding `BUCKET` and a secret `BOARD_SYNC_ENCRYPTION_KEY` containing a base64-encoded 32-byte key. The server stores the Dropbox refresh token encrypted under the signed-in Site user ID. Board documents and media stay in the Dropbox App Folder and browser. Never rotate the encryption key without migrating the encrypted connections.
-
-Board v0.8.4 uses Dropbox’s documented GET download and query arguments for content requests.
-
-Board v0.8.5 streams downloads through server-side Dropbox temporary links and keeps uploads running when a remote board cannot be read.
+The Sites Worker stores revision-checked board documents and content-addressed media in its private R2 binding, `BUCKET`. The existing `BOARD_SYNC_ENCRYPTION_KEY` secret encrypts the workspace license at rest. Local browser copies and portable backups remain available. Dropbox-only copies can be migrated by restoring an existing portable backup on the desktop.
 
 ## Requirements
 
@@ -91,7 +82,7 @@ Dependency versions are pinned in `package.json` and fully resolved in `package-
 
 ## Licensing
 
-The project uses a tldraw hobby/evaluation license supplied by the user at runtime. The key is stored only in that browser and is not committed to source. The tldraw dependency is pinned in `package.json`; review its current upstream terms before future major upgrades.
+The project uses a tldraw hobby/evaluation license supplied by the user at runtime. The license is encrypted in the signed-in Site workspace and cached in the browser. It is never committed to source. The tldraw dependency is pinned in `package.json`; review its current upstream terms before future major upgrades.
 
 ## Source baseline
 

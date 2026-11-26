@@ -1,0 +1,79 @@
+import type { Editor } from 'tldraw'
+import { collectBoardBackup, restoreBoardParts, type BackupManifest } from './boardBackup'
+import type { BoardMeta } from './boards'
+
+const base = '/api/workspace/'
+const boardPath = (id: string) => base + 'boards/' + id
+const mediaPath = (hash: string) => base + 'media/' + hash
+const validHash = /^[a-f0-9]{64}$/
+const blockSize = 4 * 1024 * 1024
+export type CloudBoard = { id: string; rev: string; name: string }
+
+async function requireSuccess(response: Response) {
+	if (response.ok) return response
+	const data = await response.json().catch(() => null)
+	throw new Error(typeof data?.error === 'string' ? data.error : `Board cloud sync failed (HTTP ${response.status}).`)
+}
+
+export async function getCloudLicense(): Promise<string | null> {
+	const response = await requireSuccess(await fetch(base + 'license'))
+	return (await response.json()).license
+}
+
+export async function saveCloudLicense(license: string): Promise<string> {
+	const response = await requireSuccess(await fetch(base + 'license', {
+		method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ license }),
+	}))
+	return (await response.json()).license
+}
+
+async function contentHash(blob: Blob) {
+	const hashes = new Uint8Array(Math.ceil(blob.size / blockSize) * 32)
+	for (let offset = 0; offset < blob.size; offset += blockSize) {
+		const bytes = await blob.slice(offset, offset + blockSize).arrayBuffer()
+		hashes.set(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), offset / blockSize * 32)
+	}
+	const digest = await crypto.subtle.digest('SHA-256', hashes)
+	return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+}
+
+export async function listCloudBoards(): Promise<CloudBoard[]> {
+	const response = await requireSuccess(await fetch(base + 'boards'))
+	return (await response.json()).boards
+}
+
+export async function pushCloudBoard(editor: Editor | null, board: BoardMeta): Promise<NonNullable<BoardMeta['cloud']>> {
+	const id = board.cloud?.id ?? board.cloudId ?? board.id
+	const { manifest, parts } = await collectBoardBackup(editor, board)
+	const hashes: string[] = []
+	for (const part of parts) {
+		const hash = await contentHash(part)
+		const existing = await fetch(mediaPath(hash), { method: 'HEAD' })
+		if (existing.status === 404) {
+			await requireSuccess(await fetch(mediaPath(hash), { method: 'PUT', body: part }))
+		} else await requireSuccess(existing)
+		hashes.push(hash)
+	}
+	const response = await requireSuccess(await fetch(boardPath(id), {
+		method: 'PUT', headers: board.cloud ? { 'If-Match': JSON.stringify(board.cloud.rev) } : undefined,
+		body: JSON.stringify({ manifest, hashes }),
+	}))
+	return { id, rev: (await response.json()).rev }
+}
+
+export async function pullCloudBoard(remote: CloudBoard): Promise<BoardMeta> {
+	const response = await requireSuccess(await fetch(boardPath(remote.id)))
+	const rev = response.headers.get('ETag')?.replace(/^"|"$/g, '')
+	const { manifest, hashes } = await response.json() as { manifest?: BackupManifest; hashes?: string[] }
+	if (!rev || !Array.isArray(hashes) || hashes.length !== manifest?.media?.length ||
+		!hashes.every(hash => typeof hash === 'string' && validHash.test(hash))) {
+		throw new Error('This cloud board has incomplete media information.')
+	}
+	const local = await restoreBoardParts(manifest, async (entry, index) => {
+		const file = await requireSuccess(await fetch(mediaPath(hashes[index])))
+		const media = await file.blob()
+		if (media.size !== entry.size || await contentHash(media) !== hashes[index]) throw new Error('Cloud media could not be verified.')
+		return media
+	})
+	return { ...local, cloudDirty: null, cloud: { id: remote.id, rev } }
+}

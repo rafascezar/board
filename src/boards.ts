@@ -7,8 +7,9 @@ export type BoardMeta = {
 	persistenceKey: string
 	createdAt: string
 	updatedAt: string
-	dropboxDirty?: string | null
-	dropbox?: { id: string; rev: string; accountId: string }
+	cloudDirty?: string | null
+	cloudId?: string
+	cloud?: { id: string; rev: string }
 	settings?: {
 		background: string
 		gridEnabled: boolean
