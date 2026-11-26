@@ -665,3 +665,5 @@ button { -webkit-tap-highlight-color: transparent; }
 	z-index: 500;
 	margin: 0;
 }
+
+.board-sync-progress { max-width: 74rem; margin: 0 auto 1rem; color: #52525b; font-size: .875rem; }

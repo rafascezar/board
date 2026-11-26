@@ -7,6 +7,8 @@ const boardPath = (id: string) => base + 'boards/' + id
 const mediaPath = (hash: string) => base + 'media/' + hash
 const validHash = /^[a-f0-9]{64}$/
 const blockSize = 4 * 1024 * 1024
+const confirmedMedia = new Map<string, Promise<void>>()
+const mediaConcurrency = 3
 export type CloudBoard = { id: string; rev: string; name: string }
 
 async function requireSuccess(response: Response) {
@@ -42,18 +44,50 @@ export async function listCloudBoards(): Promise<CloudBoard[]> {
 	return (await response.json()).boards
 }
 
-export async function pushCloudBoard(editor: Editor | null, board: BoardMeta): Promise<NonNullable<BoardMeta['cloud']>> {
-	const id = board.cloud?.id ?? board.cloudId ?? board.id
-	const { manifest, parts } = await collectBoardBackup(editor, board)
-	const hashes: string[] = []
-	for (const part of parts) {
-		const hash = await contentHash(part)
+function ensureCloudMedia(hash: string, part: Blob) {
+	const known = confirmedMedia.get(hash)
+	if (known) return known
+	const pending = (async () => {
 		const existing = await fetch(mediaPath(hash), { method: 'HEAD' })
 		if (existing.status === 404) {
 			await requireSuccess(await fetch(mediaPath(hash), { method: 'PUT', body: part }))
 		} else await requireSuccess(existing)
-		hashes.push(hash)
+	})().catch((error: unknown) => {
+		confirmedMedia.delete(hash)
+		throw error
+	})
+	confirmedMedia.set(hash, pending)
+	return pending
+}
+
+export async function pushCloudBoard(
+	editor: Editor | null,
+	board: BoardMeta,
+	onMediaProgress?: (completed: number, total: number) => void,
+): Promise<NonNullable<BoardMeta['cloud']>> {
+	const id = board.cloud?.id ?? board.cloudId ?? board.id
+	const { manifest, parts } = await collectBoardBackup(editor, board)
+	const hashes: string[] = new Array(parts.length)
+	let completed = 0
+	let next = 0
+	let failure: unknown
+	onMediaProgress?.(0, parts.length)
+	const transfer = async () => {
+		while (next < parts.length && !failure) {
+			const index = next++
+			try {
+				const part = parts[index]
+				const hash = await contentHash(part)
+				await ensureCloudMedia(hash, part)
+				hashes[index] = hash
+				onMediaProgress?.(++completed, parts.length)
+			} catch (error) {
+				failure = error ?? new Error('Media sync failed.')
+			}
+		}
 	}
+	await Promise.all(Array.from({ length: Math.min(mediaConcurrency, parts.length) }, transfer))
+	if (failure) throw failure
 	const response = await requireSuccess(await fetch(boardPath(id), {
 		method: 'PUT', headers: board.cloud ? { 'If-Match': JSON.stringify(board.cloud.rev) } : undefined,
 		body: JSON.stringify({ manifest, hashes }),

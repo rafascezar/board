@@ -4,7 +4,7 @@
 **Working name:** Board  
 **Goal:** Reliable single-user FigJam-style creative canvas, with early high-fidelity Miro migration.
 
-**Current release:** Board v0.9.0 replaces Dropbox sync with private Sites R2 storage and transfers the tldraw license across devices through the Site account. Live iPhone validation is pending.
+**Current release:** Board v0.9.1 adds bounded concurrent transfers and progress for R2 uploads. The owner confirmed the R2 sync flow works on iPhone in v0.9.0.
 
 Durable product and engineering choices are recorded in `DECISIONS.md`. Repository continuation instructions are in `AGENTS.md`.
 

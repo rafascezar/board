@@ -45,6 +45,7 @@ function App() {
 	const [cloudBoards, setCloudBoards] = useState<CloudBoard[]>([])
 	const [cloudStatus, setCloudStatus] = useState('')
 	const [cloudBusy, setCloudBusy] = useState(false)
+	const [cloudProgress, setCloudProgress] = useState('')
 	const cloudBusyRef = useRef(false)
 	const syncWorkspaceRef = useRef<() => Promise<void>>(async () => {})
 	const syncTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -110,6 +111,7 @@ function App() {
 		} finally {
 			cloudBusyRef.current = false
 			setCloudBusy(false)
+			setCloudProgress('')
 		}
 	}
 
@@ -133,7 +135,10 @@ function App() {
 					const source = board.id === 'primary' && !board.cloud && !board.cloudId
 						? { ...board, cloudId: crypto.randomUUID() } : board
 					if (source !== board) saveBoards(loadBoards().map(item => item.id === board.id ? { ...item, cloudId: source.cloudId } : item))
-					const link = await pushCloudBoard(mounted, source)
+					setCloudProgress(`Preparing ${board.name}…`)
+					const link = await pushCloudBoard(mounted, source, (completed, total) => {
+						setCloudProgress(completed < total ? `${board.name} · Media ${completed}/${total}` : `Saving ${board.name}…`)
+					})
 					const index = remote.findIndex((item) => item.id === link.id)
 					const summary = { ...link, name: board.name }
 					if (index < 0) remote.push(summary)
@@ -210,7 +215,7 @@ function App() {
 		<DialogTitle>Cloud workspace sync</DialogTitle>
 		<DialogDescription>Boards and media sync across devices signed into this Board account.</DialogDescription>
 		<Button type="button" disabled={cloudBusy || !cloudReady} onClick={() => void syncWorkspaceRef.current()}>Sync workspace now</Button>
-		<p role="status">{cloudBusy ? 'Working with Cloud…' : cloudStatus}</p>
+		<p role="status">{cloudBusy ? cloudProgress || 'Checking cloud workspace…' : cloudStatus}</p>
 	</DialogContent></Dialog>
 
 	const openBoard = (id: string) => {
@@ -428,6 +433,7 @@ function App() {
 				</div></header>
 				{backupMessage && <p role="status">{backupMessage}</p>}
 				{syncNotice}
+				{cloudProgress && <p className="board-sync-progress" role="status">{cloudProgress}</p>}
 				<div className="home-section-heading"><div><h2>Recent</h2><span>{boards.length} {boards.length === 1 ? 'board' : 'boards'}</span></div></div>
 				<section className="board-grid" aria-label="Your boards">
 					{boards.map((board, index) => <article className="board-card" key={board.id}>

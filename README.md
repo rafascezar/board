@@ -47,6 +47,8 @@ Board v0.9.0 uses the private Site sign-in for workspace synchronization. Open t
 
 The Sites Worker stores revision-checked board documents and content-addressed media in its private R2 binding, `BUCKET`. The existing `BOARD_SYNC_ENCRYPTION_KEY` secret encrypts the workspace license at rest. Local browser copies and portable backups remain available. Dropbox-only copies can be migrated by restoring an existing portable backup on the desktop.
 
+Board v0.9.1 transfers up to three media files in parallel and shows progress while syncing.
+
 ## Requirements
 
 - Node.js 24 (the baseline was verified with `v24.22.3`)
