@@ -81,8 +81,10 @@ function App() {
 			if (!active) return
 			setDropboxAccount(connection.accountId)
 			if (connection.appKey) setDropboxKey(connection.appKey)
-		}).catch(() => {
-			if (active) setDropboxStatus('Dropbox account storage or authorization is unavailable.')
+		}).catch((error: unknown) => {
+			if (!active) return
+			setDropboxStatus(error instanceof Error ? error.message : 'Dropbox authorization failed.')
+			setShowDropbox(true)
 		})
 		return () => { active = false }
 	}, [])

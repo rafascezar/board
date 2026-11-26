@@ -4,7 +4,7 @@
 **Working name:** Board  
 **Goal:** Reliable single-user FigJam-style creative canvas, with early high-fidelity Miro migration.
 
-**Current release:** Board v0.8.1 expands Dropbox sync to the workspace and stores one authorization per private Site sign-in. Live multi-device validation is pending.
+**Current release:** Board v0.8.2 expands Dropbox sync to the workspace and stores one authorization per private Site sign-in. Live multi-device validation is pending.
 
 Durable product and engineering choices are recorded in `DECISIONS.md`. Repository continuation instructions are in `AGENTS.md`.
 

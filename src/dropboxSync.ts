@@ -32,6 +32,7 @@ async function oauth(endpoint: string, params: object) {
 }
 
 export async function connectDropbox(key: string) {
+	localStorage.setItem('board.dropbox.app-key', key)
 	const { authorize } = await oauth('connect', { key })
 	location.assign(authorize)
 }

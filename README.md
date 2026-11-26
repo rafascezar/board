@@ -43,6 +43,8 @@ Open a board and select **Board backup → Download backup**. The dated `.board`
 
 ## Dropbox workspace sync
 
+Board v0.8.2 sends explicit form-encoded OAuth requests and surfaces authorization errors on return from Dropbox.
+
 Connect Dropbox once under **Dropbox → Connect Dropbox** using the App Key from the existing scoped App Folder app. The previous pilot key is prefilled on the browser that set it. Authorize the app again to grant persistent access. The OAuth redirect is `https://board-pessoal.orafacezar.chatgpt.site/`. The app uses `files.metadata.read`, `files.content.read`, and `files.content.write`.
 
 The same private Site sign-in loads the connection on other devices. The first sync uploads existing local boards from the active browser. New and edited boards sync automatically while the app is open. Home lists Dropbox boards and downloads each board and its media when opened. Local edits survive revision conflicts and can be opened alongside the remote version. Removing a local board leaves its Dropbox copy available.

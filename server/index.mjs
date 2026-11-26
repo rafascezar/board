@@ -11,7 +11,10 @@ const json = (value, status = 200) => Response.json(value, { status, headers: { 
 const url64 = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 const random = () => url64(crypto.getRandomValues(new Uint8Array(32)))
 const tokenRequest = (params) => fetch('https://api.dropboxapi.com/oauth2/token', {
-	method: 'POST', body: new URLSearchParams(params), redirect: 'error',
+	method: 'POST',
+	headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+	body: new URLSearchParams(params).toString(),
+	redirect: 'manual',
 })
 
 async function encryptionKey(env) {
@@ -46,6 +49,22 @@ async function accessToken(connection, cacheKey) {
 }
 
 async function api(request, env, url) {
+	if (url.pathname === PREFIX + 'health' && request.method === 'GET') {
+		if (!env.BUCKET || !env.BOARD_SYNC_ENCRYPTION_KEY) return json({ storage: 'unavailable' }, 503)
+		const key = 'dropbox/health/' + random()
+		let storage = 'unavailable'
+		let oauth = 'unreachable'
+		try {
+			await putPrivate(env, key, { healthy: true })
+			if ((await getPrivate(env, key))?.healthy) storage = 'ok'
+			await env.BUCKET.delete(key)
+		} catch { /* Only return a coarse health status. */ }
+		try {
+			const response = await tokenRequest({ grant_type: 'authorization_code', code: 'invalid', client_id: 'invalid' })
+			oauth = String(response.status)
+		} catch { /* No request details or credentials in the result. */ }
+		return json({ storage, oauth })
+	}
 	const user = request.headers.get('oai-authenticated-user-id')
 	if (!user || !ID.test(user)) return json({ error: 'Sign into Board first.' }, 401)
 	if (!env.BUCKET || !env.BOARD_SYNC_ENCRYPTION_KEY) return json({ error: 'Dropbox account storage is unavailable.' }, 503)
@@ -75,18 +94,31 @@ async function api(request, env, url) {
 	if (endpoint === 'finish') {
 		const { code, state } = await request.json()
 		const pendingKey = 'dropbox/pending/' + user
-		const pending = await getPrivate(env, pendingKey)
+		let pending
+		try { pending = await getPrivate(env, pendingKey) }
+		catch { return json({ error: 'Board could not read the pending Dropbox authorization.' }, 502) }
 		if (!pending || pending.state !== state || pending.expires < Date.now() || typeof code !== 'string') {
 			return json({ error: 'Dropbox authorization expired or could not be verified.' }, 400)
 		}
-		const response = await tokenRequest({ code, client_id: pending.key, code_verifier: pending.verifier, grant_type: 'authorization_code', redirect_uri: redirectUri })
-		if (!response.ok) return json({ error: 'Dropbox authorization failed. Connect again.' }, 400)
-		const value = await response.json()
+		let response
+		try {
+			response = await tokenRequest({ code, client_id: pending.key, code_verifier: pending.verifier, grant_type: 'authorization_code', redirect_uri: redirectUri })
+		} catch {
+			return json({ error: 'The Board server could not reach Dropbox to finish authorization.' }, 502)
+		}
+		if (!response.ok) return json({ error: `Dropbox rejected authorization (HTTP ${response.status}). Connect again.` }, 400)
+		let value
+		try { value = await response.json() }
+		catch { return json({ error: 'Dropbox returned an unreadable authorization response.' }, 502) }
 		if (typeof value.refresh_token !== 'string' || typeof value.account_id !== 'string') {
 			return json({ error: 'Dropbox did not grant persistent access. Connect again.' }, 400)
 		}
-		await putPrivate(env, connectionKey, { appKey: pending.key, accountId: value.account_id, refreshToken: value.refresh_token })
-		await env.BUCKET.delete(pendingKey)
+		try {
+			await putPrivate(env, connectionKey, { appKey: pending.key, accountId: value.account_id, refreshToken: value.refresh_token })
+		} catch {
+			return json({ error: 'Dropbox authorized Board, but Board could not save the connection.' }, 502)
+		}
+		try { await env.BUCKET.delete(pendingKey) } catch { /* The single-use code has already been redeemed. */ }
 		return json({ accountId: value.account_id })
 	}
 
