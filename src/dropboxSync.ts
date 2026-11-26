@@ -2,85 +2,67 @@ import type { Editor } from 'tldraw'
 import { collectBoardBackup, restoreBoardParts, type BackupManifest } from './boardBackup'
 import type { BoardMeta } from './boards'
 
-const AUTH_FLOW = 'board.dropbox.oauth'
-const APP_KEY = 'board.dropbox.app-key'
-const SESSION = 'board.dropbox.session'
 const BLOCK_SIZE = 4 * 1024 * 1024
 export type DropboxBoard = { id: string; rev: string; name: string }
 type DropboxFile = { '.tag': string; name: string; rev: string; content_hash?: string }
-type Session = { access_token: string; expires_at: number; accountId: string }
 
-const redirectUri = () => location.origin + location.pathname
+const base = '/api/dropbox/'
 const hex = (bytes: ArrayBuffer) => Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('')
+export const dropboxAppKey = () => localStorage.getItem('board.dropbox.app-key') ?? ''
 
-export function dropboxAppKey() {
-	return localStorage.getItem(APP_KEY) ?? ''
+export async function getDropboxConnection(): Promise<{ accountId: string | null; appKey: string | null }> {
+	const response = await fetch(base + 'status')
+	if (!response.ok || !response.headers.get('Content-Type')?.includes('application/json')) {
+		throw new Error('Dropbox account storage is unavailable.')
+	}
+	const connection = await response.json()
+	if (connection.accountId) localStorage.removeItem('board.dropbox.app-key')
+	sessionStorage.removeItem('board.dropbox.session')
+	sessionStorage.removeItem('board.dropbox.oauth')
+	return connection
 }
 
-function currentSession() {
-	const session = JSON.parse(sessionStorage.getItem(SESSION) ?? 'null') as Session | null
-	return session && session.expires_at > Date.now() ? session : null
-}
-
-export const isDropboxConnected = () => !!currentSession()
-
-export function disconnectDropbox() {
-	sessionStorage.removeItem(SESSION)
+async function oauth(endpoint: string, params: object) {
+	const response = await fetch(base + endpoint, {
+		method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(params),
+	})
+	const data = await response.json()
+	if (!response.ok) throw new Error(data.error ?? 'Dropbox authorization failed.')
+	return data
 }
 
 export async function connectDropbox(key: string) {
-	const verifier = hex(crypto.getRandomValues(new Uint8Array(32)).buffer)
-	const state = crypto.randomUUID()
-	const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))
-	const challenge = btoa(String.fromCharCode(...new Uint8Array(digest))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-	localStorage.setItem(APP_KEY, key)
-	sessionStorage.setItem(AUTH_FLOW, JSON.stringify({ verifier, state, key }))
-	const params = new URLSearchParams({
-		client_id: key, response_type: 'code', code_challenge: challenge, code_challenge_method: 'S256',
-		state, redirect_uri: redirectUri(), scope: 'files.metadata.read files.content.read files.content.write',
-	})
-	location.assign('https://www.dropbox.com/oauth2/authorize?' + params)
+	const { authorize } = await oauth('connect', { key })
+	location.assign(authorize)
 }
 
 export async function finishDropboxConnection() {
-	const stored = sessionStorage.getItem(AUTH_FLOW)
 	const callback = new URL(location.href)
-	if (!stored || (!callback.searchParams.has('code') && !callback.searchParams.has('error'))) return false
-	const { verifier, state, key } = JSON.parse(stored) as { verifier: string; state: string; key: string }
 	const code = callback.searchParams.get('code')
-	const returnedState = callback.searchParams.get('state')
+	if (!code && !callback.searchParams.has('error')) return
+	const state = callback.searchParams.get('state')
 	for (const param of ['code', 'state', 'error', 'error_description']) callback.searchParams.delete(param)
 	history.replaceState(null, '', callback)
-	sessionStorage.removeItem(AUTH_FLOW)
-	if (!code || returnedState !== state) throw new Error('Dropbox authorization was cancelled or could not be verified.')
-	const response = await fetch('https://api.dropboxapi.com/oauth2/token', {
-		method: 'POST',
-		body: new URLSearchParams({ code, client_id: key, code_verifier: verifier, grant_type: 'authorization_code', redirect_uri: redirectUri() }),
-	})
-	if (!response.ok) throw new Error('Dropbox authorization expired. Connect again.')
-	const { access_token, expires_in, account_id } = await response.json()
-	if (typeof access_token !== 'string' || typeof account_id !== 'string' || !Number.isFinite(expires_in)) throw new Error('Dropbox returned an invalid session.')
-	sessionStorage.setItem(SESSION, JSON.stringify({ access_token, accountId: account_id, expires_at: Date.now() + expires_in * 1000 }))
-	return true
+	if (!code || !state) throw new Error('Dropbox authorization was cancelled.')
+	await oauth('finish', { code, state })
+}
+
+let initialization: ReturnType<typeof getDropboxConnection> | undefined
+
+export function initializeDropbox() {
+	initialization ??= finishDropboxConnection().then(getDropboxConnection)
+	return initialization
 }
 
 async function request(route: string, args: object, body?: Blob) {
-	const token = currentSession()?.access_token
-	if (!token) throw new Error('Connect Dropbox to continue.')
-	const content = route === 'download' || route === 'upload'
-	const headers = new Headers({ Authorization: 'Bearer ' + token })
-	if (content) headers.set('Dropbox-API-Arg', JSON.stringify(args))
-	if (body || !content) headers.set('Content-Type', body ? 'application/octet-stream' : 'application/json')
-	const host = content ? 'content.dropboxapi.com' : 'api.dropboxapi.com'
-	return await fetch(`https://${host}/2/files/${route}`, {
-		method: 'POST', headers, body: body ?? (content ? undefined : JSON.stringify(args)),
+	return await fetch(base + 'files/' + route, {
+		method: 'POST', headers: { 'Board-Dropbox-Args': JSON.stringify(args) }, body,
 	})
 }
 
 async function requireSuccess(response: Response) {
 	if (response.ok) return response
 	if (response.status === 401) {
-		disconnectDropbox()
 		throw new Error('Dropbox session expired. Connect again.')
 	}
 	if (response.status === 429) throw new Error('Dropbox is busy. Try again shortly.')
@@ -121,11 +103,9 @@ export async function listDropboxBoards(): Promise<DropboxBoard[]> {
 	return boards
 }
 
-export async function pushDropboxBoard(editor: Editor, board: BoardMeta): Promise<NonNullable<BoardMeta['dropbox']>> {
-	const accountId = currentSession()?.accountId
-	if (!accountId) throw new Error('Connect Dropbox to continue.')
+export async function pushDropboxBoard(editor: Editor | null, board: BoardMeta, accountId: string): Promise<NonNullable<BoardMeta['dropbox']>> {
 	if (board.dropbox && board.dropbox.accountId !== accountId) throw new Error('Connect the Dropbox account linked to this board.')
-	const id = board.dropbox?.id ?? crypto.randomUUID()
+	const id = board.dropbox?.id ?? (validId.test(board.id) ? board.id : crypto.randomUUID())
 	const { manifest, parts } = await collectBoardBackup(editor, board)
 	const hashes: string[] = []
 	for (const part of parts) {
@@ -153,9 +133,7 @@ export async function pushDropboxBoard(editor: Editor, board: BoardMeta): Promis
 	return { id, rev: file.rev, accountId }
 }
 
-export async function pullDropboxBoard(remote: DropboxBoard): Promise<BoardMeta> {
-	const accountId = currentSession()?.accountId
-	if (!accountId) throw new Error('Connect Dropbox to continue.')
+export async function pullDropboxBoard(remote: DropboxBoard, accountId: string): Promise<BoardMeta> {
 	const response = await requireSuccess(await request('download', { path: documentPath(remote.id) }))
 	const revision = JSON.parse(response.headers.get('Dropbox-API-Result') ?? 'null') as DropboxFile | null
 	const { manifest, hashes } = await response.json() as { manifest?: BackupManifest; hashes?: string[] }
@@ -170,5 +148,5 @@ export async function pullDropboxBoard(remote: DropboxBoard): Promise<BoardMeta>
 		if (media.size !== entry.size || await contentHash(media) !== hash) throw new Error('Dropbox media could not be verified.')
 		return media
 	})
-	return { ...local, dropbox: { id: remote.id, rev: revision.rev, accountId } }
+	return { ...local, dropboxDirty: null, dropbox: { id: remote.id, rev: revision.rev, accountId } }
 }

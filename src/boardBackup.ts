@@ -1,9 +1,10 @@
-import { createTLStore, loadSnapshot, type Editor, type TLAssetId, type TLStoreSnapshot } from 'tldraw'
+import { createTLStore, loadSnapshot, type Editor, type TLAssetId, type TLRecord, type TLStoreSnapshot } from 'tldraw'
 import { createBoardMeta, type BoardMeta } from './boards'
 
 const FORMAT = 'board-backup'
 const VERSION = 1
 const HEADER_SIZE = 4
+const NO_LOCAL_DOCUMENT = 'No local document database.'
 
 type MediaEntry = { id: string; size: number; type: string }
 export type BackupManifest = {
@@ -22,6 +23,7 @@ function openBoardDatabase(key: string, create = false): Promise<IDBDatabase> {
 		const request = indexedDB.open('TLDRAW_DOCUMENT_v2' + key, 4)
 		request.onupgradeneeded = (event) => {
 			if (!create || event.oldVersion !== 0) {
+				if (!create && event.oldVersion === 0) reject(new Error(NO_LOCAL_DOCUMENT))
 				request.transaction?.abort()
 				return
 			}
@@ -42,8 +44,46 @@ function readLocalMedia(db: IDBDatabase, id: string): Promise<Blob | undefined> 
 	})
 }
 
-export async function collectBoardBackup(editor: Editor, board: BoardMeta) {
-	const document = editor.store.getStoreSnapshot()
+function readStoredDocument(db: IDBDatabase): Promise<TLStoreSnapshot> {
+	return new Promise((resolve, reject) => {
+		const tx = db.transaction(['records', 'schema'])
+		const records = tx.objectStore('records').getAll()
+		const schema = tx.objectStore('schema').get('schema')
+		tx.onabort = () => reject(tx.error)
+		tx.oncomplete = () => {
+			const store = createTLStore()
+			try {
+				loadSnapshot(store, {
+					schema: schema.result ?? store.schema.serialize(),
+					store: Object.fromEntries((records.result as TLRecord[]).map((record) => [record.id, record])),
+				})
+				resolve(store.getStoreSnapshot())
+			} catch (error) { reject(error) }
+		}
+	})
+}
+
+function emptyDocument() {
+	const store = createTLStore()
+	loadSnapshot(store, store.getStoreSnapshot())
+	return store.getStoreSnapshot()
+}
+
+export async function collectBoardBackup(editor: Editor | null, board: BoardMeta) {
+	let document: TLStoreSnapshot
+	if (editor) document = editor.store.getStoreSnapshot()
+	else {
+		let db: IDBDatabase | undefined
+		try {
+			db = await openBoardDatabase(board.persistenceKey)
+			document = await readStoredDocument(db)
+		} catch (error) {
+			if (!(error instanceof Error) || error.message !== NO_LOCAL_DOCUMENT) throw error
+			document = emptyDocument()
+		} finally {
+			db?.close()
+		}
+	}
 	const manifest: BackupManifest = {
 		format: FORMAT, version: VERSION, name: board.name,
 		settings: board.settings ?? { background: '#f8fafc', gridEnabled: true, gridSize: 20 },

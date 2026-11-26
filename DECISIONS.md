@@ -30,7 +30,7 @@ This file records decisions that future work must preserve unless Rafael explici
 
 - Portable backups use a versioned `.board` file with a tldraw document, board settings, and media bytes. Restore writes a new local board before adding it to Home. The same file can be carried between devices through private storage.
 
-- The Dropbox pilot is opt-in and uses an App Folder. It publishes revision-checked document snapshots and stores original media separately by content hash. Local boards and portable backups remain available.
+- Dropbox workspace sync is opt-in through the existing owner-only Site sign-in. The Site stores the Dropbox refresh token encrypted server-side. The App Folder holds revision-checked documents and original media by content hash. Local boards and portable backups remain available.
 
 ## Media behavior
 

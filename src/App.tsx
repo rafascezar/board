@@ -3,7 +3,7 @@ import { Tldraw, type Editor, type TLComponents } from 'tldraw'
 import { importMiroItems, type MiroImportProgress, type MiroItem } from './miroImport'
 import { exportBoardBackup, restoreBoardBackup } from './boardBackup'
 import {
-	connectDropbox, disconnectDropbox, dropboxAppKey, finishDropboxConnection, isDropboxConnected,
+	connectDropbox, dropboxAppKey, initializeDropbox,
 	listDropboxBoards, pullDropboxBoard, pushDropboxBoard, type DropboxBoard,
 } from './dropboxSync'
 import { BOARD_NAME } from './version'
@@ -43,12 +43,13 @@ function App() {
 	const [editor, setEditor] = useState<Editor | null>(null)
 	const [showDropbox, setShowDropbox] = useState(false)
 	const [dropboxKey, setDropboxKey] = useState(dropboxAppKey)
-	const [dropboxConnected, setDropboxConnected] = useState(isDropboxConnected)
+	const [dropboxAccount, setDropboxAccount] = useState<string | null>(null)
 	const [dropboxBoards, setDropboxBoards] = useState<DropboxBoard[]>([])
 	const [dropboxStatus, setDropboxStatus] = useState('')
 	const [dropboxBusy, setDropboxBusy] = useState(false)
 	const dropboxBusyRef = useRef(false)
-	const syncBoardRef = useRef<() => Promise<boolean>>(async () => false)
+	const syncWorkspaceRef = useRef<() => Promise<void>>(async () => {})
+	const syncTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 	const [licenseKey, setLicenseKey] = useState(() => localStorage.getItem(LICENSE_STORAGE_KEY) ?? '')
 	const [licenseDraft, setLicenseDraft] = useState('')
 	const backupInputRef = useRef<HTMLInputElement>(null)
@@ -75,118 +76,120 @@ function App() {
 	}
 
 	useEffect(() => {
-		void finishDropboxConnection().then((connected) => {
-			if (connected) {
-				setDropboxConnected(true)
-				setShowDropbox(true)
-			}
-		}).catch((error: Error) => {
-			setDropboxStatus(error.message)
-			setShowDropbox(true)
+		let active = true
+		void initializeDropbox().then((connection) => {
+			if (!active) return
+			setDropboxAccount(connection.accountId)
+			if (connection.appKey) setDropboxKey(connection.appKey)
+		}).catch(() => {
+			if (active) setDropboxStatus('Dropbox account storage or authorization is unavailable.')
 		})
+		return () => { active = false }
 	}, [])
 
 	const runDropbox = async (work: () => Promise<void>) => {
-		if (dropboxBusyRef.current) return false
+		if (dropboxBusyRef.current) return
 		dropboxBusyRef.current = true
 		setDropboxBusy(true)
-		setDropboxStatus('')
 		try {
 			await work()
-			return true
 		} catch (error) {
 			setDropboxStatus(error instanceof Error ? error.message : 'Dropbox sync failed.')
-			return false
 		} finally {
 			dropboxBusyRef.current = false
 			setDropboxBusy(false)
-			setDropboxConnected(isDropboxConnected())
 		}
 	}
 
-	const syncDropbox = async () => {
-		if (!activeBoard || !editorRef.current) return false
-		const current = loadBoards().find((board) => board.id === activeBoard.id)
-		const mountedEditor = editorRef.current
-		if (!current) return false
-		return await runDropbox(async () => {
-			const dropbox = await pushDropboxBoard(mountedEditor, current)
-			commitBoards(loadBoards().map((item) => item.id === current.id ? { ...item, dropbox } : item))
-			setDropboxStatus('Synced')
+	syncWorkspaceRef.current = async () => {
+		if (!dropboxAccount) return
+		await runDropbox(async () => {
+			const remote = await listDropboxBoards()
+			const failures: string[] = []
+			for (const board of loadBoards()) {
+				if (board.dropbox && (board.dropbox.accountId !== dropboxAccount || board.dropboxDirty === null)) continue
+				const mounted = localStorage.getItem(ACTIVE_BOARD_STORAGE_KEY) === board.id ? editorRef.current : null
+				// The default placeholder on a new browser should not create a duplicate remote board.
+				if (board.id === 'primary' && !board.dropbox && !mounted &&
+					indexedDB.databases && !(await indexedDB.databases()).some(({ name }) => name === 'TLDRAW_DOCUMENT_v2' + board.persistenceKey)) continue
+				try {
+					const link = await pushDropboxBoard(mounted, board, dropboxAccount)
+					const index = remote.findIndex((item) => item.id === link.id)
+					const summary = { ...link, name: board.name }
+					if (index < 0) remote.push(summary)
+					else remote[index] = summary
+					commitBoards(loadBoards().map((item) => item.id === board.id ? {
+						...item, dropbox: link, dropboxDirty: item.dropboxDirty === board.dropboxDirty ? null : item.dropboxDirty,
+					} : item))
+				} catch (error) {
+					failures.push(board.name + ': ' + (error instanceof Error ? error.message : 'Sync failed.'))
+				}
+			}
+			setDropboxBoards(remote)
+			setDropboxStatus(failures[0] ?? (loadBoards().some((item) => !!item.dropboxDirty) ? 'Changes pending' : 'Synced'))
 		})
 	}
-	syncBoardRef.current = syncDropbox
 
-	const linked = !!activeBoard?.dropbox
-	const dropboxLabel = linked && dropboxConnected
-		? dropboxBusy ? 'Syncing…' : dropboxStatus === 'Synced' ? 'Synced' : 'Dropbox'
-		: 'Dropbox'
+	const scheduleSync = () => {
+		clearTimeout(syncTimer.current)
+		syncTimer.current = setTimeout(() => {
+			if (dropboxBusyRef.current) scheduleSync()
+			else void syncWorkspaceRef.current()
+		}, 2500)
+	}
+
 	useEffect(() => {
-		if (!editor || !linked || !dropboxConnected) return
-		let timer: ReturnType<typeof setTimeout> | undefined
-		let dirty = false
-		let disposed = false
-		const schedule = () => {
-			clearTimeout(timer)
-			timer = setTimeout(async () => {
-				if (dropboxBusyRef.current) {
-					schedule()
-					return
-				}
-				dirty = false
-				await syncBoardRef.current()
-				if (!disposed && dirty) {
-					setDropboxStatus('Changes pending')
-					schedule()
-				}
-			}, 2500)
-		}
-		const stop = editor.store.listen(() => {
-			dirty = true
-			setDropboxStatus('Changes pending')
-			schedule()
-		}, { scope: 'document', source: 'user' })
+		if (!dropboxAccount) return
+		const refresh = () => { void syncWorkspaceRef.current() }
+		refresh()
+		window.addEventListener('focus', refresh)
+		window.addEventListener('online', refresh)
+		const poll = setInterval(() => { if (!document.hidden) refresh() }, 30_000)
 		return () => {
-			disposed = true
-			clearTimeout(timer)
-			stop()
+			window.removeEventListener('focus', refresh)
+			window.removeEventListener('online', refresh)
+			clearInterval(poll)
+			clearTimeout(syncTimer.current)
 		}
-	}, [editor, linked, dropboxConnected])
+	}, [dropboxAccount])
 
+	useEffect(() => {
+		if (!editor || !activeBoardId) return
+		return editor.store.listen(() => {
+			const next = loadBoards().map((item) => item.id === activeBoardId
+				? { ...item, dropboxDirty: crypto.randomUUID() } : item)
+			saveBoards(next)
+			if (dropboxAccount) {
+				setDropboxStatus('Changes pending')
+				scheduleSync()
+			}
+		}, { scope: 'document', source: 'user' })
+	}, [editor, activeBoardId, dropboxAccount])
+
+	const openRemote = (remote: DropboxBoard, existing?: BoardMeta) => {
+		if (!dropboxAccount) return
+		void runDropbox(async () => {
+			const local = await pullDropboxBoard(remote, dropboxAccount)
+			const current = existing ? loadBoards().find((item) => item.id === existing.id) : undefined
+			const replace = current?.dropboxDirty === null
+			commitBoards([local, ...loadBoards().filter((item) => !replace || item.id !== existing?.id)])
+			openBoard(local.id)
+		})
+	}
+
+	const dropboxLabel = dropboxAccount ? (dropboxBusy ? 'Syncing…' : dropboxStatus === 'Synced' ? 'Synced' : 'Dropbox') : 'Dropbox'
 	const dropboxDialog = <Dialog open={showDropbox} onOpenChange={setShowDropbox}><DialogContent className="miro-modal">
-		<DialogTitle>Dropbox sync pilot</DialogTitle>
-		<DialogDescription>Connect your Dropbox App Folder. Open the latest revision from Home on another device.</DialogDescription>
-		{!dropboxConnected ? <>
-			<label>Dropbox App Key<input value={dropboxKey} onChange={(event) => setDropboxKey(event.target.value)} autoComplete="off" spellCheck={false} /></label>
-			<Button type="button" disabled={dropboxBusy || !dropboxKey.trim()} onClick={() => void runDropbox(() => connectDropbox(dropboxKey.trim()))}>Connect Dropbox</Button>
-		</> : <>
-			{activeBoard ? <Button type="button" disabled={dropboxBusy || !editor} onClick={() => void syncDropbox()}>Sync this board</Button> :
-				<Button type="button" disabled={dropboxBusy} onClick={() => void runDropbox(async () => {
-					const list = await listDropboxBoards()
-					setDropboxBoards(list)
-					if (!list.length) setDropboxStatus('No synced boards yet.')
-				})}>Refresh Dropbox boards</Button>}
-			{!activeBoard && dropboxBoards.map((remote) => <Button key={remote.id} variant="outline" type="button" disabled={dropboxBusy} onClick={() => void runDropbox(async () => {
-				const existing = loadBoards().find((item) => item.dropbox?.id === remote.id && item.dropbox.rev === remote.rev)
-				if (existing) {
-					setShowDropbox(false)
-					openBoard(existing.id)
-					return
-				}
-				const restored = await pullDropboxBoard(remote)
-				commitBoards([restored, ...loadBoards()])
-				setShowDropbox(false)
-				setDropboxStatus('')
-				localStorage.setItem(ACTIVE_BOARD_STORAGE_KEY, restored.id)
-				setActiveBoardId(restored.id)
-			})}>{remote.name}</Button>)}
-			<Button variant="ghost" type="button" disabled={dropboxBusy} onClick={() => {
-				disconnectDropbox()
-				setDropboxConnected(false)
-				setDropboxBoards([])
-				setDropboxStatus('')
-			}}>Disconnect this tab</Button>
-		</>}
+		<DialogTitle>Dropbox workspace sync</DialogTitle>
+		<DialogDescription>Connect Dropbox once to sync all boards across devices signed into this Board account.</DialogDescription>
+		{dropboxAccount ?
+			<>
+				<Button type="button" disabled={dropboxBusy} onClick={() => void syncWorkspaceRef.current()}>Sync workspace now</Button>
+				{dropboxKey && <Button variant="outline" type="button" disabled={dropboxBusy} onClick={() => void runDropbox(() => connectDropbox(dropboxKey))}>Reconnect Dropbox</Button>}
+			</> :
+			<>
+				<label>Dropbox App Key<input value={dropboxKey} onChange={(event) => setDropboxKey(event.target.value)} autoComplete="off" spellCheck={false} /></label>
+				<Button type="button" disabled={dropboxBusy || !dropboxKey.trim()} onClick={() => void runDropbox(() => connectDropbox(dropboxKey.trim()))}>Connect Dropbox</Button>
+			</>}
 		<p role="status">{dropboxBusy ? 'Working with Dropbox…' : dropboxStatus}</p>
 	</DialogContent></Dialog>
 
@@ -194,7 +197,7 @@ function App() {
 		if (backupBusy) return
 		setDropboxStatus('')
 		const now = new Date().toISOString()
-		commitBoards(boards.map((board) => board.id === id ? { ...board, updatedAt: now } : board))
+		commitBoards(loadBoards().map((board) => board.id === id ? { ...board, updatedAt: now } : board))
 		localStorage.setItem(ACTIVE_BOARD_STORAGE_KEY, id)
 		setActiveBoardId(id)
 		editorRef.current = null
@@ -203,7 +206,6 @@ function App() {
 
 	const goHome = () => {
 		if (dropboxBusyRef.current) return
-		setDropboxStatus('')
 		setActiveBoardId(null)
 		localStorage.removeItem(ACTIVE_BOARD_STORAGE_KEY)
 		editorRef.current = null
@@ -257,6 +259,7 @@ function App() {
 		try {
 			const board = await restoreBoardBackup(file)
 			commitBoards([board, ...loadBoards()])
+			if (dropboxAccount) scheduleSync()
 			setBackupMessage(`Restored “${board.name}” as a new board.`)
 		} catch (error) {
 			setBackupMessage(error instanceof Error ? error.message : 'Unable to restore this backup.')
@@ -271,7 +274,8 @@ function App() {
 		const name = window.prompt('Name your new board')?.trim()
 		if (!name) return
 		const board = createBoardMeta(name)
-		commitBoards([board, ...boards])
+		commitBoards([board, ...loadBoards()])
+		if (dropboxAccount) scheduleSync()
 		localStorage.setItem(ACTIVE_BOARD_STORAGE_KEY, board.id)
 		setActiveBoardId(board.id)
 	}
@@ -279,12 +283,13 @@ function App() {
 	const renameBoard = (board: BoardMeta) => {
 		const name = window.prompt('Rename board', board.name)?.trim()
 		if (!name || name === board.name) return
-		commitBoards(boards.map((item) => item.id === board.id ? { ...item, name, updatedAt: new Date().toISOString() } : item))
+		commitBoards(loadBoards().map((item) => item.id === board.id ? { ...item, name, dropboxDirty: crypto.randomUUID(), updatedAt: new Date().toISOString() } : item))
+		if (dropboxAccount) scheduleSync()
 	}
 
 	const deleteBoard = (board: BoardMeta) => {
 		if (!window.confirm(`Remove “${board.name}” from Home? Its local data will remain recoverable in this browser.`)) return
-		commitBoards(boards.filter((item) => item.id !== board.id))
+		commitBoards(loadBoards().filter((item) => item.id !== board.id))
 	}
 
 	const saveLicense = () => {
@@ -357,7 +362,7 @@ function App() {
 				startedAt,
 			})
 			const result = await importMiroItems(editor, miroItems, miroToken.trim(), getMiroBoardId(miroBoard), updateProgress)
-			if (activeBoard) commitBoards(boards.map((board) => board.id === activeBoard.id ? { ...board, updatedAt: new Date().toISOString() } : board))
+			if (activeBoard) commitBoards(loadBoards().map((board) => board.id === activeBoard.id ? { ...board, updatedAt: new Date().toISOString() } : board))
 			setMiroStatus('done')
 			setMiroMessage(`Imported ${result.imported} items, including ${result.imagesImported} original images${result.imagePlaceholders ? `; ${result.imagePlaceholders} images became placeholders` : ''}${result.coordinateFallbacks ? `; ${result.coordinateFallbacks} unresolved parent coordinates` : ''}${result.imageFailures.length ? `. First image error: ${result.imageFailures[0]}` : ''}.`)
 		} catch (error) {
@@ -382,7 +387,7 @@ function App() {
 			<aside className="home-sidebar"><div className="home-brand"><span className="brand-mark"><Sparkles size={18} /></span><span>{BOARD_NAME}</span></div><nav><span className="sidebar-link active"><LayoutDashboard size={18} />All boards</span></nav><div className="sidebar-security"><ShieldCheck size={18} /><div><strong>Private workspace</strong><span>Only you can access it</span></div></div></aside>
 			<section className="home-screen">
 				<header className="home-header"><div><span className="home-mobile-brand">{BOARD_NAME}</span><Badge><LockKeyhole size={12} />Local-first</Badge><h1>Your boards</h1><p>Pick up where you left off, or start with a blank canvas.</p></div><div className="home-backup-actions">
-					<Button variant="outline" type="button" onClick={() => setShowDropbox(true)}>Dropbox</Button>
+					<Button variant="outline" type="button" onClick={() => setShowDropbox(true)}>{dropboxLabel}</Button>
 					<input ref={backupInputRef} type="file" accept=".board,application/octet-stream" hidden onChange={(event) => {
 						const file = event.currentTarget.files?.[0]
 						event.currentTarget.value = ''
@@ -395,10 +400,23 @@ function App() {
 				<div className="home-section-heading"><div><h2>Recent</h2><span>{boards.length} {boards.length === 1 ? 'board' : 'boards'}</span></div></div>
 				<section className="board-grid" aria-label="Your boards">
 					{boards.map((board, index) => <article className="board-card" key={board.id}>
-						<button className="board-card-open" type="button" disabled={backupBusy} onClick={() => openBoard(board.id)}><span className={`board-preview preview-${index % 4}`}><span className="preview-grid" /><strong>{board.name.slice(0, 1).toUpperCase()}</strong><span className="preview-chip">Open canvas</span></span><span className="board-card-copy"><strong>{board.name}</strong><small>Edited {new Date(board.updatedAt).toLocaleString()}</small></span></button>
+						<button className="board-card-open" type="button" disabled={backupBusy} onClick={() => {
+							const remote = dropboxBoards.find((item) => board.dropbox?.accountId === dropboxAccount && item.id === board.dropbox?.id && item.rev !== board.dropbox.rev)
+							const current = loadBoards().find((item) => item.id === board.id)
+							if (remote && current?.dropboxDirty === null) openRemote(remote, current)
+							else openBoard(board.id)
+						}}><span className={`board-preview preview-${index % 4}`}><span className="preview-grid" /><strong>{board.name.slice(0, 1).toUpperCase()}</strong><span className="preview-chip">Open canvas</span></span><span className="board-card-copy"><strong>{board.name}</strong><small>Edited {new Date(board.updatedAt).toLocaleString()}</small></span></button>
 						<div className="board-card-actions"><Button variant="ghost" size="sm" type="button" onClick={() => renameBoard(board)}><Pencil size={14} />Rename</Button><Button variant="ghost" size="icon" type="button" onClick={() => deleteBoard(board)} aria-label={`Remove ${board.name}`}><Trash2 size={15} /></Button></div>
 					</article>)}
-					{boards.length === 0 && <div className="empty-home"><span className="empty-icon"><FolderOpen size={26} /></span><h2>No boards yet</h2><p>Create a private canvas for your next idea.</p><Button type="button" disabled={backupBusy} onClick={newBoard}><Plus size={16} />Create board</Button></div>}
+					{dropboxBoards.filter((remote) => !boards.some((board) => board.dropbox?.accountId === dropboxAccount && board.dropbox?.id === remote.id && (board.dropbox.rev === remote.rev || board.dropboxDirty === null))).map((remote) =>
+						<article className="board-card" key={remote.id}>
+							<button className="board-card-open" type="button" disabled={dropboxBusy} onClick={() => openRemote(remote)}>
+								<span className="board-preview preview-0"><span className="preview-grid" /><strong>{remote.name.slice(0, 1).toUpperCase()}</strong></span>
+								<span className="board-card-copy"><strong>{remote.name}</strong><small>Dropbox</small></span>
+							</button>
+						</article>
+					)}
+					{boards.length === 0 && dropboxBoards.length === 0 && <div className="empty-home"><span className="empty-icon"><FolderOpen size={26} /></span><h2>No boards yet</h2><p>Create a private canvas for your next idea.</p><Button type="button" disabled={backupBusy} onClick={newBoard}><Plus size={16} />Create board</Button></div>}
 				</section>
 			</section>
 		</main>
