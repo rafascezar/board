@@ -51,6 +51,8 @@ Board v0.9.1 transfers up to three media files in parallel and shows progress wh
 
 Board v0.9.2 accepts identical saved revisions and offers **Keep both versions** on Home when local and cloud edits differ.
 
+Board v0.9.3 automatically merges edits to different records when a shared revision is available. Conflicting edits to the same record and older conflicts without a shared revision remain protected.
+
 ## Requirements
 
 - Node.js 24 (the baseline was verified with `v24.22.3`)

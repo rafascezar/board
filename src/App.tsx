@@ -126,7 +126,7 @@ function App() {
 				failures.push(error instanceof Error ? error.message : 'Could not list Cloud boards.')
 			}
 			for (const board of loadBoards()) {
-				if (board.cloudConflict || (board.cloud && board.cloudDirty === null)) continue
+				if (board.cloudConflict === 1 || (board.cloud && board.cloudDirty === null && !board.cloudConflict)) continue
 				const mounted = localStorage.getItem(ACTIVE_BOARD_STORAGE_KEY) === board.id ? editorRef.current : null
 				// The default placeholder on a new browser should not create a duplicate remote board.
 				if (board.id === 'primary' && !board.cloud && !mounted &&
@@ -140,15 +140,15 @@ function App() {
 						setCloudProgress(completed < total ? `${board.name} · Media ${completed}/${total}` : `Saving ${board.name}…`)
 					})
 					const index = remote.findIndex((item) => item.id === link.id)
-					const summary = { ...link, name: board.name }
+					const summary = { id: link.id, rev: link.rev, name: link.name }
 					if (index < 0) remote.push(summary)
 					else remote[index] = summary
 					commitBoards(loadBoards().map((item) => item.id === board.id ? {
-						...item, cloud: link, cloudConflict: false, cloudDirty: item.cloudDirty === board.cloudDirty ? null : item.cloudDirty,
+						...item, cloud: { id: link.id, rev: link.localRev ?? link.rev }, cloudConflict: false, cloudDirty: item.cloudDirty === board.cloudDirty ? null : item.cloudDirty,
 					} : item))
 				} catch (error) {
 					if (error instanceof CloudRevisionConflict) {
-						commitBoards(loadBoards().map((item) => item.id === board.id ? { ...item, cloudConflict: true } : item))
+						commitBoards(loadBoards().map((item) => item.id === board.id ? { ...item, cloudConflict: 1 } : item))
 						continue
 					}
 					failures.push(board.name + ': ' + (error instanceof Error ? error.message : 'Sync failed.'))
@@ -184,7 +184,21 @@ function App() {
 
 	useEffect(() => {
 		if (!editor || !activeBoardId) return
-		return editor.store.listen(() => {
+		return editor.store.listen(({ changes }) => {
+			const playbackOnly = !Object.keys(changes.added).length && !Object.keys(changes.removed).length &&
+				Object.values(changes.updated).every(([before, after]) => {
+					if (before.typeName !== 'shape' || after.typeName !== 'shape' ||
+						(before.type !== 'image' && before.type !== 'video') || before.type !== after.type) return false
+					const normalize = (shape: typeof before) => {
+						const props: Record<string, unknown> = { ...shape.props }
+						delete props.playing
+						delete props.autoplay
+						delete props.time
+						return { ...shape, props }
+					}
+					return JSON.stringify(normalize(before)) === JSON.stringify(normalize(after))
+				})
+			if (playbackOnly) return
 			const next = loadBoards().map((item) => item.id === activeBoardId
 				? { ...item, cloudDirty: crypto.randomUUID() } : item)
 			saveBoards(next)

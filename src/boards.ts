@@ -8,7 +8,7 @@ export type BoardMeta = {
 	createdAt: string
 	updatedAt: string
 	cloudDirty?: string | null
-	cloudConflict?: boolean
+	cloudConflict?: boolean | 1
 	cloudId?: string
 	cloud?: { id: string; rev: string }
 	settings?: {

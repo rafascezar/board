@@ -29,6 +29,49 @@ async function licenseRequest(request, env, key) {
 	return saved ? json({ license }) : licenseRequest(new Request(request.url), env, key)
 }
 
+const revisionKey = (key, rev) => key + '/revisions/' + rev
+const validRevision = /^[a-f0-9-]{1,80}$/
+const staleBoard = () => json({ error: 'A newer cloud revision exists. Your edits are still local.' }, 409)
+
+async function storeBoard(bucket, key, raw, revision) {
+	const local = JSON.parse(raw)
+	for (let attempt = 0; attempt < 3; attempt++) {
+		const current = await bucket.get(key)
+		const currentRaw = current ? await current.text() : null
+		let merged = local
+		let localRev
+		if (current && revision !== current.etag) {
+			const remote = JSON.parse(currentRaw)
+			const equivalent = equalValue(comparableBoard(local), comparableBoard(remote))
+			if (equivalent) return json({ rev: current.etag })
+			const base = revision && await bucket.get(revisionKey(key, revision))
+			if (!base) return staleBoard()
+			merged = mergeBoardSnapshots(await base.json(), local, remote)
+			if (!merged) return staleBoard()
+			if (!equalValue(comparableBoard(merged), comparableBoard(local))) {
+				// This is the version still on the editing device. Keep it as the
+				// reference for any edits made before that device loads the merge.
+				const digest = await crypto.subtle.digest('SHA-256', encode.encode(raw))
+				localRev = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+				await bucket.put(revisionKey(key, localRev), raw, { onlyIf: new Headers({ 'If-None-Match': '*' }) })
+			}
+			if (equalValue(comparableBoard(merged), comparableBoard(remote))) {
+				return json({ rev: current.etag, localRev, name: merged.manifest.name })
+			}
+		} else if (!current && revision) {
+			return staleBoard()
+		}
+		if (currentRaw === raw) return json({ rev: current.etag })
+		if (current) await bucket.put(revisionKey(key, current.etag), currentRaw, { onlyIf: new Headers({ 'If-None-Match': '*' }) })
+		const object = await bucket.put(key, merged === local ? raw : JSON.stringify(merged), {
+			onlyIf: new Headers(current ? { 'If-Match': current.httpEtag } : { 'If-None-Match': '*' }),
+			customMetadata: { name: merged.manifest.name.slice(0, 240) },
+		})
+		if (object) return json({ rev: object.etag, localRev, name: merged.manifest.name })
+	}
+	return json({ error: 'Cloud board changed during sync. Try again shortly.' }, 503)
+}
+
 async function api(request, env, url) {
 	const user = request.headers.get('oai-authenticated-user-id')
 	if (!user || !ID.test(user)) return json({ error: 'Sign into Board to sync.' }, 401)
@@ -65,27 +108,19 @@ async function api(request, env, url) {
 		return new Response(object?.body ?? null, { status: object ? 200 : 404, headers })
 	}
 	if (!request.body) return json({ error: 'The workspace upload is empty.' }, 400)
-	const match = request.headers.get('If-Match')
-	const onlyIf = new Headers(match && kind === 'boards' ? { 'If-Match': match } : { 'If-None-Match': '*' })
-	let customMetadata
-	let data = request.body
-	if (kind === 'boards') {
-		const raw = await request.text()
-		const { manifest, hashes } = JSON.parse(raw)
-		if (manifest?.format !== 'board-backup' || typeof manifest.name !== 'string' || !manifest.name.trim() ||
-			!Array.isArray(hashes) || !Array.isArray(manifest.media) || hashes.length !== manifest.media.length ||
-			!hashes.every(hash => typeof hash === 'string' && MEDIA.test(hash))) return json({ error: 'Invalid workspace board.' }, 400)
-		customMetadata = { name: manifest.name.slice(0, 240) }
-		data = raw
+	if (kind === 'media') {
+		await env.BUCKET.put(key, request.body, { onlyIf: new Headers({ 'If-None-Match': '*' }) })
+		return json({ saved: true })
 	}
-	const object = await env.BUCKET.put(key, data, { onlyIf, customMetadata })
-	if (!object) {
-		if (kind === 'media') return json({ exists: true })
-		const current = await env.BUCKET.get(key)
-		if (current && await current.text() === data) return json({ rev: current.etag })
-		return json({ error: 'A newer cloud revision exists. Your edits are still local.' }, 409)
-	}
-	return json({ rev: object.etag })
+	const revision = request.headers.get('If-Match')?.replace(/^"|"$/g, '')
+	if (revision && !validRevision.test(revision)) return json({ error: 'Invalid workspace revision.' }, 400)
+	const raw = await request.text()
+	const { manifest, hashes } = JSON.parse(raw)
+	if (manifest?.format !== 'board-backup' || typeof manifest.name !== 'string' || !manifest.name.trim() ||
+		!manifest.document?.store || !manifest.document.schema ||
+		!Array.isArray(hashes) || !Array.isArray(manifest.media) || hashes.length !== manifest.media.length ||
+		!hashes.every(hash => typeof hash === 'string' && MEDIA.test(hash))) return json({ error: 'Invalid workspace board.' }, 400)
+	return storeBoard(env.BUCKET, key, raw, revision)
 }
 
 export default {

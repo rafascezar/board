@@ -11,4 +11,5 @@ for (const file of await readdir('dist', { recursive: true, withFileTypes: true 
 }
 await mkdir('dist/server', { recursive: true })
 const worker = await readFile('server/index.mjs', 'utf8')
-await writeFile('dist/server/index.js', 'const staticAssets = ' + JSON.stringify(entries) + '\n' + worker)
+const merge = await readFile('server/merge-board.mjs', 'utf8')
+await writeFile('dist/server/index.js', 'const staticAssets = ' + JSON.stringify(entries) + '\n' + merge + '\n' + worker)

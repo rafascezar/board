@@ -66,7 +66,7 @@ export async function pushCloudBoard(
 	editor: Editor | null,
 	board: BoardMeta,
 	onMediaProgress?: (completed: number, total: number) => void,
-): Promise<NonNullable<BoardMeta['cloud']>> {
+): Promise<CloudBoard & { localRev?: string }> {
 	const id = board.cloud?.id ?? board.cloudId ?? board.id
 	const { manifest, parts } = await collectBoardBackup(editor, board)
 	const hashes: string[] = new Array(parts.length)
@@ -96,7 +96,8 @@ export async function pushCloudBoard(
 	})
 	if (response.status === 409) throw new CloudRevisionConflict('A newer cloud revision exists. Your edits are still local.')
 	await requireSuccess(response)
-	return { id, rev: (await response.json()).rev }
+	const { rev, localRev, name } = await response.json()
+	return { id, rev, localRev, name: name ?? board.name }
 }
 
 export async function pullCloudBoard(remote: CloudBoard): Promise<BoardMeta> {
