@@ -41,6 +41,14 @@ Board v0.6.3 shows the version beside the product name on Home and in the canvas
 
 Open a board and select **Board backup → Download backup**. The dated `.board` file contains the editable canvas, its settings, and the original bytes of locally stored or embedded media. Save it in a private folder such as Dropbox. From **Home → Restore backup**, select the file to create a separate board in the current browser. Each transfer uses the file you select.
 
+## Dropbox sync pilot
+
+Create a scoped **Dropbox API → App Folder** app in the Dropbox App Console. Enable `files.metadata.read`, `files.content.read`, and `files.content.write`. Register the exact redirect URI `https://board-pessoal.orafacezar.chatgpt.site/` under OAuth 2 settings. In Board, open **Dropbox**, enter the public **App Key**, and authorize the app on Dropbox. The pilot uses OAuth PKCE and a short-lived session in the current tab.
+
+Open a test board and choose **Dropbox → Sync this board**. After the first successful sync, edits are uploaded after a short pause while the editor is open and connected. On another device, open **Home → Dropbox → Refresh Dropbox boards** and choose the board. Dropbox revisions protect newer remote edits from being overwritten. A newer revision opens as a separate local copy so existing local work stays recoverable.
+
+The document and media are transferred separately. Backups still work independently. End-to-end checks with an authorized Dropbox account and Safari on iPhone are pending.
+
 ## Requirements
 
 - Node.js 24 (the baseline was verified with `v24.22.3`)

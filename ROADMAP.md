@@ -4,7 +4,7 @@
 **Working name:** Board  
 **Goal:** Reliable single-user FigJam-style creative canvas, with early high-fidelity Miro migration.
 
-**Current release:** Board v0.6.3 shows the version beside the product name on Home and in the canvas, including on mobile.
+**Current release:** Board v0.7.0 adds an opt-in Dropbox sync pilot for one-device-at-a-time use. Upload, media reuse, restore, and revision conflicts were checked against a simulated Dropbox API. Live Dropbox and iPhone validation are pending.
 
 Durable product and engineering choices are recorded in `DECISIONS.md`. Repository continuation instructions are in `AGENTS.md`.
 

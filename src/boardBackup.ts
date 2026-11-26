@@ -6,7 +6,7 @@ const VERSION = 1
 const HEADER_SIZE = 4
 
 type MediaEntry = { id: string; size: number; type: string }
-type BackupManifest = {
+export type BackupManifest = {
 	format: typeof FORMAT
 	version: typeof VERSION
 	name: string
@@ -42,7 +42,7 @@ function readLocalMedia(db: IDBDatabase, id: string): Promise<Blob | undefined> 
 	})
 }
 
-export async function exportBoardBackup(editor: Editor, board: BoardMeta) {
+export async function collectBoardBackup(editor: Editor, board: BoardMeta) {
 	const document = editor.store.getStoreSnapshot()
 	const manifest: BackupManifest = {
 		format: FORMAT, version: VERSION, name: board.name,
@@ -71,6 +71,11 @@ export async function exportBoardBackup(editor: Editor, board: BoardMeta) {
 		db?.close()
 	}
 
+	return { manifest, parts }
+}
+
+export async function exportBoardBackup(editor: Editor, board: BoardMeta) {
+	const { manifest, parts } = await collectBoardBackup(editor, board)
 	const metadata = new Blob([JSON.stringify(manifest)])
 	if (metadata.size > 0xffffffff) throw new Error('The board document is too large to back up.')
 	const header = new DataView(new ArrayBuffer(HEADER_SIZE))
@@ -84,7 +89,21 @@ export async function restoreBoardBackup(file: File): Promise<BoardMeta> {
 	let offset = HEADER_SIZE + header.getUint32(0)
 	if (offset > file.size) throw new Error('The backup file is incomplete.')
 
-	const manifest = JSON.parse(await file.slice(HEADER_SIZE, offset).text()) as Partial<BackupManifest> | null
+	const manifest: unknown = JSON.parse(await file.slice(HEADER_SIZE, offset).text())
+	const board = await restoreBoardParts(manifest, async (entry) => {
+		const bytes = file.slice(offset, offset + entry.size)
+		offset += entry.size
+		return bytes
+	}, () => offset === file.size)
+	return board
+}
+
+export async function restoreBoardParts(
+	value: unknown,
+	readPart: (entry: MediaEntry, index: number) => Promise<Blob>,
+	isComplete = () => true,
+): Promise<BoardMeta> {
+	const manifest = value as Partial<BackupManifest> | null
 	if (manifest?.format !== FORMAT || manifest.version !== VERSION) {
 		throw new Error('This Board backup format is unsupported.')
 	}
@@ -100,19 +119,19 @@ export async function restoreBoardBackup(file: File): Promise<BoardMeta> {
 	loadSnapshot(store, document)
 	const snapshot = store.getStoreSnapshot()
 	const files = new Map<string, File>()
-	for (const entry of media) {
+	for (const [index, entry] of media.entries()) {
 		if (!entry || typeof entry.id !== 'string' || typeof entry.type !== 'string' ||
-			!Number.isSafeInteger(entry.size) || entry.size <= 0 || entry.size > file.size - offset ||
+			!Number.isSafeInteger(entry.size) || entry.size <= 0 ||
 			files.has(entry.id)) throw new Error('The backup contains invalid media information.')
 		const record = snapshot.store[entry.id as TLAssetId]
 		if (record?.typeName !== 'asset' || record.type === 'bookmark' || record.props.src !== record.id) {
 			throw new Error('The backup contains an unexpected media file.')
 		}
-		const bytes = file.slice(offset, offset + entry.size)
+		const bytes = await readPart(entry, index)
+		if (bytes.size !== entry.size) throw new Error('The backup media is incomplete.')
 		files.set(entry.id, new File([bytes], record.props.name, { type: entry.type }))
-		offset += entry.size
 	}
-	if (offset !== file.size || Object.values(snapshot.store).some((record) =>
+	if (!isComplete() || Object.values(snapshot.store).some((record) =>
 		record.typeName === 'asset' && record.type !== 'bookmark' && !files.has(record.id)
 	)) throw new Error('The backup media is incomplete.')
 
