@@ -255,3 +255,61 @@ pub async fn list_media_stats(app: AppHandle) -> Result<MediaStorageStats, Strin
     .await
     .map_err(|e| format!("Stats task failed: {e}"))?
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use image::{ImageBuffer, Rgb};
+
+    fn make_test_png(w: u32, h: u32, r: u8, g: u8, b: u8) -> Vec<u8> {
+        let img = ImageBuffer::from_fn(w, h, |x, y| {
+            Rgb([
+                r.wrapping_add((x % 64) as u8),
+                g.wrapping_add((y % 64) as u8),
+                b,
+            ])
+        });
+        let mut buf = Cursor::new(Vec::new());
+        img.write_to(&mut buf, image::ImageFormat::Png)
+            .expect("encode test png");
+        buf.into_inner()
+    }
+
+    #[test]
+    fn generates_three_preview_tiers_on_disk() {
+        let temp_root = std::env::temp_dir().join(format!(
+            "board_media_test_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&temp_root);
+        fs::create_dir_all(temp_root.join("originals")).unwrap();
+        fs::create_dir_all(temp_root.join("previews").join("sm")).unwrap();
+        fs::create_dir_all(temp_root.join("previews").join("md")).unwrap();
+        fs::create_dir_all(temp_root.join("previews").join("lg")).unwrap();
+
+        let bytes = make_test_png(1600, 1200, 120, 80, 200);
+        let mut hasher = Sha256::new();
+        hasher.update(&bytes);
+        let hash = hex::encode(hasher.finalize());
+
+        let orig_path = temp_root.join("originals").join(format!("{hash}.png"));
+        fs::write(&orig_path, &bytes).unwrap();
+
+        let (w, h, ok) = write_preview_tiers(&temp_root, &hash, &bytes).unwrap();
+        assert_eq!((w, h), (1600, 1200));
+        assert!(ok);
+        assert!(find_original_path(&temp_root, &hash).is_some());
+
+        for (tier, max_dim) in [("sm", TIER_SM), ("md", TIER_MD), ("lg", TIER_LG)] {
+            let p = temp_root.join("previews").join(tier).join(format!("{hash}.jpg"));
+            assert!(p.exists(), "missing preview tier {tier}");
+            let decoded = image::open(&p).expect("decode generated preview");
+            let (pw, ph) = decoded.dimensions();
+            assert!(pw <= max_dim && ph <= max_dim, "tier {tier} too large: {pw}x{ph}");
+            assert!(pw > 0 && ph > 0);
+        }
+
+        let _ = fs::remove_dir_all(&temp_root);
+    }
+}

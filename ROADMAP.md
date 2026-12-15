@@ -245,3 +245,18 @@ Implemented all planned features across Phases 2, 3, 4, and 5 on `desktop-shell`
 **Verification & remaining gaps:**
 - Verified: `npm run build` (`tsc && vite build && node server/package-site.mjs`) passed with zero errors.
 - Pending hardware/runtime checks: `cargo check` / `tauri build` was not run locally because `rustc`/`cargo` is not installed on this Windows machine (covered by `.github/workflows/desktop.yml` or once Rust is installed). Live benchmarks for the 500-photo folder drop and 5,000-image <2s open target remain to be measured in the running app.
+
+
+### Windows desktop & in-app verification · 2026-12-15 · desktop-shell
+
+Verified on Windows with Rust `1.100.1`, Tauri 2 (`target\debug\board.exe` launched cleanly), and automated headless Chromium CDP tests against the running app (`10 / 10` passed, 0 console/runtime errors):
+
+- **Rust disk store & 3-tier previews (`cargo test`):** `media_store::tests::generates_three_preview_tiers_on_disk` passed (writes content-addressed original + `sm` ≤ 96px, `md` ≤ 384px, `lg` ≤ 1280px JPEGs and verifies dimensions).
+- **Windows release check (`cargo check --release`) & production web build (`npm run build`):** Both passed with zero errors (`1.74s` web, `1m 29s` Rust release check).
+- **Phase 2 in-app & stress checks (Windows):**
+  - 500-photo bulk import placed 500 placeholders with live progress banner without freezing (`57` RAF frames rendered during placement/hydration, max frame gap `167 ms`).
+  - Active board reload completed in `12 ms`.
+  - `/stress.html?sizes=5000&gpu=1` on Windows headless Chromium: Pan at 100% `60 fps`, Pan at 20% `60 fps`, Zoom 100%→fit→100% `23 fps`, Whole board slow drift `1.2 fps` (initial 5,000-JPEG decode running concurrently during phase 1; hardware WebView2 interactive timing remains worth measuring directly).
+- **Phase 3 in-app checks:** Animated GIF arrived paused, decoded via WebCodecs `ImageDecoder` (fixed to await `decoder.completed` before reading `frameCount`), scrubbed (`1/2 → 2/2`), stepped frames, toggled loop (with auto-restart from frame 0 when clicking Play at end), grabbed a still onto canvas (`505 → 506` shapes), and toggled Play/Pause. Full-HD YouTube card (`HD` badge + inline click-to-play iframe), Vimeo, Figma, and rich link cards verified. Focus View opened fullscreen, stepped `5/506 → 6/506` with arrow keys, and closed on `Esc`.
+- **Phase 4 in-app checks:** Minimap rendered all `506` shapes + live viewport and Zoom-to-Fit; Layers panel rendered and filtered links; Smart Autoplay toggled cleanly.
+- **Phase 5 in-app checks:** Custom tag `#mood` added, Search (`"YouTube"`) returned match, perceptual dHash detected duplicate group (`Duplicate groups (1)`), Dark board toggled `.is-dark-board`, and Present Mode hid/restored chrome cleanly.

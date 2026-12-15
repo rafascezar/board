@@ -163,6 +163,11 @@ function AnimatedImage({ shape }: { shape: TLImageShape }) {
 	// Frame-accurate playback loop when decodedFrames are available.
 	useEffect(() => {
 		if (!playing || !decodedFrames || decodedFrames.length <= 1) return
+		if (!loopRef.current && frameIndexRef.current >= decodedFrames.length - 1) {
+			frameIndexRef.current = 0
+			drawFrame(decodedFrames, 0)
+			notify()
+		}
 		let timer: ReturnType<typeof setTimeout> | undefined
 		let cancelled = false
 		const tick = () => {

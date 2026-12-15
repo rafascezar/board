@@ -50,6 +50,7 @@ type WebCodecsImageDecoderCtor = new (init: {
 	data: BufferSource | ReadableStream<Uint8Array>
 	type: string
 }) => {
+	completed: Promise<void>
 	tracks: { ready: Promise<void>; selectedTrack: { frameCount: number } | null }
 	decode: (opts?: { frameIndex?: number }) => Promise<{
 		image: {
@@ -75,6 +76,7 @@ export async function decodeAnimatedFrames(
 		const type = mimeType || res.headers.get('content-type') || 'image/gif'
 		const decoder = new DecoderCtor({ data: buffer, type })
 		await decoder.tracks.ready
+		await decoder.completed.catch(() => undefined)
 		const count = Math.min(decoder.tracks.selectedTrack?.frameCount ?? 0, maxFrames)
 		if (count <= 1) {
 			decoder.close()
