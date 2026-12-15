@@ -105,3 +105,11 @@ The project began from the official tldraw Vite baseline, briefly evaluated Exca
 - Solid, neutral default shapes
 - Portuguese interface
 - Automatic local saving in the versioned Board document format
+
+## Desktop development branch
+
+Use Node, npm and Rust with Tauri 2 platform prerequisites. Run `npm ci` then `npm run app:dev` with port 5173 free. Use `npm run app:build` for packaging. The desktop shell uses local webview storage. Transfer a board with a .board backup. Site sign-in and file-based desktop storage remain pending.
+
+With Vite running, open `/stress.html?sizes=1000,5000,10000&gpu=1` for synthetic JPEG tests or set gpu=0 for the baseline. Record the engine, viewport, image count and each camera phase. The stress page uses temporary data and is excluded from ordinary builds. See ROADMAP.md for measurements.
+
+The desktop branch allows 50,000 shapes per page. Board uses WebGL2 below 50% zoom for 500–21,504 untransformed top-level JPEGs beneath any annotations. Other layouts, unavailable WebGL2 and preview failures use standard rendering. The shape limit describes capacity, not a measured speed guarantee. Local development and Tauri show “Local only” and skip Site sync.

@@ -174,3 +174,37 @@ Consider based on actual use, not enthusiasm alone:
 ---
 
 *Update checkboxes only after verification. This document is a roadmap, not a claim of implementation.*
+
+## Desktop experiment · 2026-12-14 · desktop-shell
+
+Recorded Chromium results on the Intel Mac, in fps, with 10,000 generated JPEGs. These measure the stress page. The slowest v2 frame took about 50 ms.
+
+| Camera move | Stock | GPU v1 | GPU v2 |
+| --- | ---: | ---: | ---: |
+| Whole page | 0.3 | 38 | 60 |
+| Pan at 100% | stalled | 50 | 59 |
+| Pan at 20% | 34 | 60 | 60 |
+| Zoom out and back | 13 | 24 | 58 |
+
+At 5,000 images v1 raised whole-page speed from 0.9 to 43 fps and zoom from 12 to 34. Both 1,000 and 5,000 reached 57–60 fps in v2. The second pass streams medium previews and skips repeated image culling below 50% zoom. Verify WebKit and Windows independently, then test mixed boards, persisted images, bulk import and memory. Existing v0.9.6 tools cover core editing, frames, paused media, backups and Miro import. Surface grouping, alignment and distribution in Board controls.
+
+### Intel Mac follow-up · 2026-12-14
+
+Tauri release-mode stress page at 1440 × 872, 2× scale, 10,000 synthetic JPEGs, GPU v2 at checkpoint e6b0cb3. Generation took 69.4 seconds and placement to first frame took 11.7 seconds.
+
+| Camera move | fps | p95 ms | worst ms |
+| --- | ---: | ---: | ---: |
+| Whole page | 60 | 19 | 44 |
+| Pan at 100% | 52.6 | 25 | 157 |
+| Pan at 20% | 56.3 | 25 | 138 |
+| Zoom out and back | 57.7 | 23 | 135 |
+
+Zoom passed. Close-up stalls need work. Separately, an isolated Chromium Board session accepted 4,001 shapes sharing a test JPEG. Verified visible previews at 20%, native rendering at 100% and fallback after rotation. Undo restored previews. The web build and normal Intel Mac executable build passed. Windows and large mixed-media documents still need testing.
+
+### Page 1 Action plan · Phase 1 in progress
+
+On Mac in Chromium, four scattered rectangles became a 2 × 2 grid with Y. Checked Align left, horizontal stacking and distribution controls, grouping, ungrouping and the snapping toggle through Arrange. The web build passed. Grid cells use the largest selected bounds plus a 24 px gap. Next verify a mixed image drop against the two-keystroke criterion, add columns/gap/fit settings and pink distance guides, and check sections move with their contents. Phase 0 remains open for desktop sync and Windows verification when hardware is available.
+
+### Phase 1 · Mixed drop and grid settings verified
+
+Chromium on Mac accepted one synthetic drop of six differently sized JPEG, PNG and WebP files. All six stayed selected. Y produced three columns and two rows in one keystroke. Arrange → Grid settings applied two columns and 16 px gaps with equal cells, compact cells and proportional width matching for unrotated images. Undo restored positions and sizes after each layout. The app build passed. Next check section movement and add pink guides with distances. Windows validation remains deferred.

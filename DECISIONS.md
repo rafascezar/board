@@ -62,3 +62,9 @@ This file records decisions that future work must preserve unless Rafael explici
 
 Board v0.5.7 is the current release as of November 24, 2026. The canonical live status and remaining work are in `ROADMAP.md`; do not treat this dated sentence as a substitute for checking `package.json` and Git history.
 
+
+## Desktop direction · 2026-12-14
+
+Target Windows and Intel Macs with Tauri 2 and Rust. Keep tldraw for editing, selection, undo, groups, snapping, native records, backups and Miro compatibility. Use WebGL2 for zoomed-out image previews. Chromium passed the 55–60 fps zoom target at 10,000 generated images. Reconsider a custom GPU engine if representative desktop workloads miss that target after tuning. Keep tldraw imports in any migration. Review production licensing before distribution.
+
+Prioritize fast navigation, bulk import and organization for a solo image-heavy workspace with occasional video. Follow with media scrubbing, GIF stepping and link previews. Use portable backups for migration and verify originals before moving to file storage. Desktop authentication remains separate work.

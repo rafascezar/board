@@ -5,6 +5,7 @@ import { exportBoardBackup, restoreBoardBackup } from './boardBackup'
 import { CloudRevisionConflict, getCloudLicense, saveCloudLicense, listCloudBoards, pullCloudBoard, pushCloudBoard, type CloudBoard } from './workspaceSync'
 import { BOARD_NAME } from './version'
 import { createBoardMeta, loadBoards, saveBoards, type BoardMeta } from './boards'
+import { BoardBackground } from './gpuImageLayer'
 import { BoardImageShapeUtil } from './BoardImageShape'
 import { BoardMediaOverlay } from './BoardMediaOverlay'
 import { BoardCanvasControls, BoardPages } from './BoardCanvasControls'
@@ -14,12 +15,19 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from './compone
 import { ArrowLeft, Check, Cloud, CloudDownload, Download, FolderOpen, LayoutDashboard, LockKeyhole, Pencil, Plus, ShieldCheck, Sparkles, Trash2, Upload } from 'lucide-react'
 
 const LICENSE_STORAGE_KEY = 'board.tldraw.license.v1'
+// Local development runs without the Site backend; tldraw needs no key on localhost.
+const LOCAL_DEV_LICENSE = 'local-dev'
+// The Tauri desktop shell also runs without the Site backend for now.
+const IS_DESKTOP = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+const LOCAL_ONLY = import.meta.env.DEV || IS_DESKTOP
 const ACTIVE_BOARD_STORAGE_KEY = 'board.active-board.v1'
 const MAX_MEDIA_SIZE = 100 * 1024 * 1024
 const BOARD_ZOOM_STEPS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 4, 8]
 const BOARD_ZOOM_SPEED = 1.6
 const BOARD_SHAPE_UTILS = [BoardImageShapeUtil]
+const BOARD_OPTIONS = { maxShapesPerPage: 50_000 }
 const BOARD_COMPONENTS: TLComponents = {
+	Background: BoardBackground,
 	StylePanel: null, MenuPanel: null, PageMenu: null, QuickActions: null,
 	ActionsMenu: null, NavigationPanel: null, Toolbar: null,
 	InFrontOfTheCanvas: BoardMediaOverlay,
@@ -53,7 +61,7 @@ function App() {
 	const cloudBusyRef = useRef(false)
 	const syncWorkspaceRef = useRef<() => Promise<void>>(async () => {})
 	const syncTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-	const [licenseKey, setLicenseKey] = useState(() => localStorage.getItem(LICENSE_STORAGE_KEY) ?? '')
+	const [licenseKey, setLicenseKey] = useState(() => localStorage.getItem(LICENSE_STORAGE_KEY) ?? (LOCAL_ONLY ? LOCAL_DEV_LICENSE : ''))
 	const [licenseDraft, setLicenseDraft] = useState('')
 	const backupInputRef = useRef<HTMLInputElement>(null)
 	const [showBackup, setShowBackup] = useState(false)
@@ -79,6 +87,10 @@ function App() {
 	}
 
 	useEffect(() => {
+		if (LOCAL_ONLY) {
+			setLicenseLoading(false)
+			return
+		}
 		let active = true
 		void (async () => {
 			try {
@@ -485,7 +497,7 @@ function App() {
 			<aside className="home-sidebar"><div className="home-brand"><span className="brand-mark"><Sparkles size={18} /></span><span>{BOARD_NAME}</span></div><nav><span className="sidebar-link active"><LayoutDashboard size={18} />All boards</span></nav><div className="sidebar-security"><ShieldCheck size={18} /><div><strong>Private workspace</strong><span>Only you can access it</span></div></div></aside>
 			<section className="home-screen">
 				<header className="home-header"><div><span className="home-mobile-brand">{BOARD_NAME}</span><Badge><LockKeyhole size={12} />Local-first</Badge><h1>Your boards</h1><p>Pick up where you left off, or start with a blank canvas.</p></div><div className="home-backup-actions">
-					<Button variant="outline" type="button" onClick={() => setShowCloud(true)}>{cloudLabel}</Button>
+					{LOCAL_ONLY ? <span>Local only</span> : <Button variant="outline" type="button" onClick={() => setShowCloud(true)}>{cloudLabel}</Button>}
 					<input ref={backupInputRef} type="file" accept=".board,application/octet-stream" hidden onChange={(event) => {
 						const file = event.currentTarget.files?.[0]
 						event.currentTarget.value = ''
@@ -533,9 +545,9 @@ function App() {
 				</div>
 				{editor && <BoardPages editor={editor} />}
 				<div className="board-header-actions">
-					<Button className="whiteboard-sync" variant="ghost" size="sm" type="button" onClick={() => setShowCloud(true)} aria-label="Cloud sync" title={cloudLabel} data-synced={cloudLabel === 'Synced'}>
+					{LOCAL_ONLY ? <span className="whiteboard-sync">Local only</span> : <Button className="whiteboard-sync" variant="ghost" size="sm" type="button" onClick={() => setShowCloud(true)} aria-label="Cloud sync" title={cloudLabel} data-synced={cloudLabel === 'Synced'}>
 						{cloudLabel === 'Synced' ? <Check size={16} /> : <Cloud size={16} />}<span>{cloudLabel}</span>
-					</Button>
+					</Button>}
 					<div className="whiteboard-canvas-actions">
 						<Button className="whiteboard-import" variant="ghost" size="sm" type="button" onClick={() => setShowMiroImport(true)} aria-label="Import from Miro" title="Import from Miro"><CloudDownload size={17} /><span>Import from Miro</span></Button>
 						<Button variant="ghost" size="icon" type="button" aria-label="Board backup" title="Board backup" onClick={() => { setBackupMessage(''); setShowBackup(true) }}><Download size={17} /></Button>
@@ -545,7 +557,7 @@ function App() {
 			<div className="canvas-workspace" style={{ '--board-background': activeBoard.settings?.background === '#f8fafc' ? '#f9f7f2' : activeBoard.settings?.background ?? '#f9f7f2' } as React.CSSProperties}>
 				<div className="canvas-area">
 					{syncNotice}
-					<Tldraw key={activeBoard.persistenceKey} persistenceKey={activeBoard.persistenceKey} licenseKey={licenseKey} maxAssetSize={MAX_MEDIA_SIZE} components={BOARD_COMPONENTS} shapeUtils={BOARD_SHAPE_UTILS} onMount={mountEditor} />
+					<Tldraw key={activeBoard.persistenceKey} persistenceKey={activeBoard.persistenceKey} licenseKey={licenseKey === LOCAL_DEV_LICENSE ? undefined : licenseKey} maxAssetSize={MAX_MEDIA_SIZE} options={BOARD_OPTIONS} components={BOARD_COMPONENTS} shapeUtils={BOARD_SHAPE_UTILS} onMount={mountEditor} />
 					{editor && <BoardCanvasControls editor={editor} />}
 				</div>
 			</div>

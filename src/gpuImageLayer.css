@@ -1,0 +1,13 @@
+/* GPU image layer: the canvas fills the viewport under the shapes. */
+.board-gpu-images {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+}
+
+/* While zoomed out, the GPU layer draws images; skip the DOM images entirely. */
+.tl-container[data-gpu-images='on'] .tl-shape[data-shape-type='image'] {
+	display: none !important;
+}

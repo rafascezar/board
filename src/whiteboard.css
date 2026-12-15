@@ -280,3 +280,56 @@
 	.board-page-trigger { max-width: 3.9rem; font-size: .69rem; }
 	.board-page-trigger svg:first-child { display: none; }
 }
+
+.board-selection-controls .board-arrange {
+	display: flex;
+	gap: .35rem;
+	padding-inline: .55rem;
+	background: #eee7ff;
+	font-size: .8rem;
+	font-weight: 600;
+}
+.board-arrange-menu kbd { margin-left: auto; color: #705e82; }
+.board-arrange-menu [data-radix-collection-item][data-highlighted] { background: #eee7ff; outline: none; }
+@media (max-width: 430px) {
+	.board-selection-controls > span { display: none; }
+}
+
+.board-view span.whiteboard-sync {
+	width: auto;
+	padding: .35rem .55rem;
+	border-radius: .65rem;
+	color: #382b44;
+	font-size: .75rem;
+	white-space: nowrap;
+}
+
+.board-grid-dialog {
+	width: min(24rem, calc(100vw - 2rem));
+	padding: 1.4rem;
+	background: #fffdf7;
+	color: #281b3a;
+	border-radius: 1rem;
+}
+.board-grid-dialog h2 { margin: 0; font-size: 1.2rem; }
+.board-grid-dialog p { margin: .5rem 0 1.25rem; font-size: .86rem; color: #64576e; }
+.board-grid-dialog form { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.board-grid-dialog label { display: grid; gap: .4rem; font-size: .82rem; font-weight: 600; min-width: 0; }
+.board-grid-dialog :is(input,select) {
+	width: 100%;
+	padding: .6rem;
+	background: white;
+	color: inherit;
+	border: 1px solid #d7c8de;
+	border-radius: .55rem;
+	font: inherit;
+}
+.board-grid-dialog label:last-of-type, .board-grid-dialog button[type=submit] { grid-column: 1 / -1; }
+.board-grid-dialog button[type=submit] {
+	background: #39264d;
+	color: white;
+	border-radius: .6rem;
+	padding: .7rem;
+	font-weight: 600;
+	cursor: pointer;
+}
