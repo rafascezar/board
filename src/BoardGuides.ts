@@ -1,0 +1,59 @@
+import { resolveThemes, SnapIndicatorOverlayUtil, type TLSnapIndicatorOverlay } from 'tldraw'
+
+const theme = resolveThemes().default
+const pink = '#e92784'
+export const boardThemes = {
+	default: {
+		...theme,
+		colors: {
+			...theme.colors,
+			light: { ...theme.colors.light, snap: pink },
+			dark: { ...theme.colors.dark, snap: '#ff70b5' },
+		},
+	},
+}
+
+class BoardGuides extends SnapIndicatorOverlayUtil {
+	override render(ctx: CanvasRenderingContext2D, overlays: TLSnapIndicatorOverlay[]) {
+		super.render(ctx, overlays)
+		const zoom = this.editor.getZoomLevel()
+		const placed: { x: number; y: number; width: number }[] = []
+		ctx.save()
+		ctx.scale(1 / zoom, 1 / zoom)
+		ctx.font = '600 11px system-ui'
+		ctx.textAlign = 'center'
+		ctx.textBaseline = 'middle'
+		for (const { props: { line } } of overlays) {
+			if (line.type !== 'gaps') continue
+			const horizontal = line.direction === 'horizontal'
+			const axis = horizontal ? 'x' : 'y'
+			const cross = horizontal ? 'y' : 'x'
+			const edges = line.gaps.flatMap(gap => [gap.startEdge, gap.endEdge])
+			const low = Math.max(...edges.map(edge => edge[0][cross]))
+			const high = Math.min(...edges.map(edge => edge[1][cross]))
+			const center = (low + high) * zoom / 2
+			for (const { startEdge, endEdge } of line.gaps) {
+				const from = startEdge[0][axis]
+				const to = endEdge[0][axis]
+				const distance = Math.round(Math.abs(to - from) * 10) / 10
+				if (!distance) continue
+				const label = distance + ' px'
+				const width = Math.ceil(ctx.measureText(label).width) + 12
+				const middle = (from + to) * zoom / 2
+				const x = horizontal ? middle : center + width / 2 + 8
+				const y = horizontal ? center - 17 : middle
+				if (placed.some(p => Math.abs(p.x - x) < (p.width + width) / 2 + 3 && Math.abs(p.y - y) < 22)) continue
+				placed.push({ x, y, width })
+				ctx.beginPath()
+				ctx.roundRect(x - width / 2, y - 9, width, 18, 5)
+				ctx.fillStyle = '#bd125f'
+				ctx.fill()
+				ctx.fillStyle = '#fff'
+				ctx.fillText(label, x, y)
+			}
+		}
+		ctx.restore()
+	}
+}
+
+export const boardOverlays = [BoardGuides]

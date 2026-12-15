@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Tldraw, type Editor, type TLComponents } from 'tldraw'
+import { boardThemes, boardOverlays } from './BoardGuides'
+import { getUserPreferences, Tldraw, type Editor, type TLComponents } from 'tldraw'
 import { importMiroItems, type MiroImportProgress, type MiroItem } from './miroImport'
 import { exportBoardBackup, restoreBoardBackup } from './boardBackup'
 import { CloudRevisionConflict, getCloudLicense, saveCloudLicense, listCloudBoards, pullCloudBoard, pushCloudBoard, type CloudBoard } from './workspaceSync'
@@ -319,6 +320,7 @@ function App() {
 
 	const mountEditor = (editor: Editor) => {
 		editorRef.current = editor
+		if (getUserPreferences().isSnapMode == null) editor.user.updateUserPreferences({ isSnapMode: true })
 		const settings = activeBoard?.settings ?? { background: '#f8fafc', gridEnabled: true, gridSize: 20 }
 		editor.updateDocumentSettings({ name: activeBoard?.name ?? BOARD_NAME, gridSize: settings.gridSize })
 		editor.setCameraOptions({ zoomSteps: BOARD_ZOOM_STEPS, zoomSpeed: BOARD_ZOOM_SPEED })
@@ -557,7 +559,7 @@ function App() {
 			<div className="canvas-workspace" style={{ '--board-background': activeBoard.settings?.background === '#f8fafc' ? '#f9f7f2' : activeBoard.settings?.background ?? '#f9f7f2' } as React.CSSProperties}>
 				<div className="canvas-area">
 					{syncNotice}
-					<Tldraw key={activeBoard.persistenceKey} persistenceKey={activeBoard.persistenceKey} licenseKey={licenseKey === LOCAL_DEV_LICENSE ? undefined : licenseKey} maxAssetSize={MAX_MEDIA_SIZE} options={BOARD_OPTIONS} components={BOARD_COMPONENTS} shapeUtils={BOARD_SHAPE_UTILS} onMount={mountEditor} />
+					<Tldraw key={activeBoard.persistenceKey} persistenceKey={activeBoard.persistenceKey} licenseKey={licenseKey === LOCAL_DEV_LICENSE ? undefined : licenseKey} maxAssetSize={MAX_MEDIA_SIZE} themes={boardThemes} overlayUtils={boardOverlays} options={BOARD_OPTIONS} components={BOARD_COMPONENTS} shapeUtils={BOARD_SHAPE_UTILS} onMount={mountEditor} />
 					{editor && <BoardCanvasControls editor={editor} />}
 				</div>
 			</div>

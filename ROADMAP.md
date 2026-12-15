@@ -208,3 +208,9 @@ On Mac in Chromium, four scattered rectangles became a 2 × 2 grid with Y. Check
 ### Phase 1 · Mixed drop and grid settings verified
 
 Chromium on Mac accepted one synthetic drop of six differently sized JPEG, PNG and WebP files. All six stayed selected. Y produced three columns and two rows in one keystroke. Arrange → Grid settings applied two columns and 16 px gaps with equal cells, compact cells and proportional width matching for unrotated images. Undo restored positions and sizes after each layout. The app build passed. Next check section movement and add pink guides with distances. Windows validation remains deferred.
+
+### Phase 1 complete · 2026-12-14
+
+In Chrome on Mac, dragging three shapes showed pink alignment lines and two 100 px gap labels. Snapping defaults on when unset. Arrange → Snap to shapes preserves the user's preference. A pointer drag moved a frame, image and note by (100, 60) while an outside image stayed fixed. Undo and redo restored the expected coordinates. The app build passed.
+
+GPU regression check at 20% zoom with 500 shapes sharing a synthetic JPEG confirmed preview activation, page-wide standard rendering when an image entered a frame, and preview restoration on undo. This verifies switching behavior. The earlier 10,000-image fps results apply to the synthetic flat grid. Framed-board throughput, close-up stalls and Windows remain open. Phase 2 starts with folder drops, instant placeholders and progress for 500 photos.
