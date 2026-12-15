@@ -214,3 +214,7 @@ Chromium on Mac accepted one synthetic drop of six differently sized JPEG, PNG a
 In Chrome on Mac, dragging three shapes showed pink alignment lines and two 100 px gap labels. Snapping defaults on when unset. Arrange → Snap to shapes preserves the user's preference. A pointer drag moved a frame, image and note by (100, 60) while an outside image stayed fixed. Undo and redo restored the expected coordinates. The app build passed.
 
 GPU regression check at 20% zoom with 500 shapes sharing a synthetic JPEG confirmed preview activation, page-wide standard rendering when an image entered a frame, and preview restoration on undo. This verifies switching behavior. The earlier 10,000-image fps results apply to the synthetic flat grid. Framed-board throughput, close-up stalls and Windows remain open. Phase 2 starts with folder drops, instant placeholders and progress for 500 photos.
+
+### GPU checklist audit · 2026-12-14
+
+Page 1 now marks verified results individually across the baseline, first GPU pass and engine decision. The mixed-media editing check above 4,000 shapes remains pending. The 4,001-shape run reused a single JPEG, and the mixed-format drop used six files. Framed-board throughput also needs a separate measurement.
