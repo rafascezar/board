@@ -9,10 +9,11 @@ import {
 } from 'lucide-react'
 import { PageRecordType, getIndexAbove, getIndexBelow, getIndexBetween, useValue, type Editor, type TLPage } from 'tldraw'
 import {
-	applyCropPreset, autoLayoutBoard, downloadSelectedOriginals, matchSelectionSize, sortSelection,
+	applyCropPreset, autoLayoutBoard, downloadSelectedOriginals, matchSelectionSize, pushAlignSelection, sortSelection,
 	type CropPreset, type MatchSizeMode, type SortMode,
 } from './boardPowerTools'
 import { getSmartAutoplay, openInFocusView, setSmartAutoplay, subscribeSmartAutoplay } from './BoardMediaOverlay'
+import { smoothResetZoom, smoothStepZoom, smoothZoomToBounds, smoothZoomToFit } from './boardCamera'
 
 const tools = [
 	{ id: 'select', label: 'Select', shortcut: 'V', icon: MousePointer2 },
@@ -78,9 +79,14 @@ export function BoardPages({ editor }: { editor: Editor }) {
 	</Dropdown.Root>
 }
 
+const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent)
+const modKey = isMac ? '⌘' : 'Ctrl+'
+const altKey = isMac ? '⌥' : 'Alt+'
+const shiftKey = isMac ? '⇧' : 'Shift+'
+
 const alignments = [
-	['left', 'Left'], ['center-horizontal', 'Horizontal center'], ['right', 'Right'],
-	['top', 'Top'], ['center-vertical', 'Vertical center'], ['bottom', 'Bottom'],
+	['left', 'Left', `${modKey}←`], ['center-horizontal', 'Horizontal center', ''], ['right', 'Right', `${modKey}→`],
+	['top', 'Top', `${modKey}↑`], ['center-vertical', 'Vertical center', ''], ['bottom', 'Bottom', `${modKey}↓`],
 ] as const
 
 type GridSettings = { columns: number; gap: number; fit: 'original' | 'compact' | 'width' }
@@ -134,31 +140,18 @@ function tidyGrid(editor: Editor, settings: GridSettings) {
 	}))
 }
 
-function ArrangeMenu({ editor }: { editor: Editor }) {
+function ArrangeMenu({ editor, grid, setGrid }: { editor: Editor; grid: GridSettings; setGrid: (next: GridSettings) => void }) {
 	const ids = useValue('arrange selection', () => editor.getSelectedShapeIds(), [editor])
 	const grouped = useValue('selected group', () => editor.getSelectedShapes().some(s => s.type === 'group'), [editor])
 	const snapping = useValue('snapping', () => editor.user.getIsSnapMode(), [editor])
 	const multiple = ids.length > 1
 	const [open, setOpen] = useState(false)
-	const [grid, setGrid] = useState(defaultGrid)
-	useEffect(() => {
-		function onKey(event: KeyboardEvent) {
-			if (!multiple || event.repeat || event.defaultPrevented || event.key !== 'y' ||
-				event.metaKey || event.ctrlKey || event.altKey || editor.getEditingShapeId() ||
-				!editor.getInstanceState().isFocused || !editor.isIn('select.idle') ||
-				(event.target instanceof Element && event.target.closest('input, textarea, [contenteditable], [role="dialog"], [role="menu"]'))) return
-			event.preventDefault()
-			tidyGrid(editor, grid)
-		}
-		window.addEventListener('keydown', onKey)
-		return () => window.removeEventListener('keydown', onKey)
-	}, [editor, multiple, grid])
 
-	function action(label: string, run: () => void, enabled = multiple) {
+	function action(label: string, run: () => void, enabled = multiple, shortcut = '') {
 		return <Dropdown.Item key={label} disabled={!enabled} onSelect={() => {
 			editor.markHistoryStoppingPoint(label)
 			run()
-		}}>{label}</Dropdown.Item>
+		}}>{label}{shortcut && <kbd>{shortcut}</kbd>}</Dropdown.Item>
 	}
 
 	return <><Dropdown.Root modal={false}>
@@ -166,13 +159,19 @@ function ArrangeMenu({ editor }: { editor: Editor }) {
 		<Dropdown.Portal>
 			<Dropdown.Content className="board-control-menu board-arrange-menu" align="end" sideOffset={10}
 				collisionPadding={10} onCloseAutoFocus={event => { event.preventDefault(); editor.focus() }}>
-				<Dropdown.Item disabled={!multiple} onSelect={() => tidyGrid(editor, grid)}>Tidy into grid <kbd>Y</kbd></Dropdown.Item>
+				<Dropdown.Item disabled={!multiple} onSelect={() => tidyGrid(editor, grid)}>Tidy into grid <kbd>Y / {modKey}P</kbd></Dropdown.Item>
 				<Dropdown.Item disabled={!multiple} onSelect={() => setOpen(true)}>Grid settings…</Dropdown.Item>
-				<Dropdown.Item onSelect={() => autoLayoutBoard(editor)}>Auto-layout board</Dropdown.Item>
+				<Dropdown.Item onSelect={() => autoLayoutBoard(editor)}>Auto-layout board <kbd>{modKey}P</kbd></Dropdown.Item>
 				<Dropdown.Separator />
 				<Dropdown.Label>Match size</Dropdown.Label>
-				{([['width', 'Match width'], ['height', 'Match height'], ['both', 'Match both']] as [MatchSizeMode, string][]).map(([mode, label]) => (
-					<Dropdown.Item key={mode} disabled={!multiple} onSelect={() => matchSelectionSize(editor, mode)}>{label}</Dropdown.Item>
+				{([
+					['width', 'Match width', `${modKey}${altKey}←/→`],
+					['height', 'Match height', `${modKey}${altKey}↑/↓`],
+					['both', 'Match both', ''],
+				] as [MatchSizeMode, string, string][]).map(([mode, label, shortcut]) => (
+					<Dropdown.Item key={mode} disabled={!multiple} onSelect={() => matchSelectionSize(editor, mode)}>
+						{label}{shortcut && <kbd>{shortcut}</kbd>}
+					</Dropdown.Item>
 				))}
 				<Dropdown.Separator />
 				<Dropdown.Label>Sort selection</Dropdown.Label>
@@ -183,10 +182,21 @@ function ArrangeMenu({ editor }: { editor: Editor }) {
 				{action('Group', () => editor.groupShapes(ids))}
 				{action('Ungroup', () => editor.ungroupShapes(ids), grouped)}
 				<Dropdown.Separator />
-				{alignments.map(([direction, name]) => action('Align ' + name.toLowerCase(), () => editor.alignShapes(ids, direction)))}
+				{alignments.map(([direction, name, shortcut]) =>
+					direction === 'center-horizontal' || direction === 'center-vertical'
+						? action('Align ' + name.toLowerCase(), () => editor.alignShapes(ids, direction), multiple, shortcut)
+						: <Dropdown.Item key={direction} disabled={!multiple} onSelect={() => pushAlignSelection(editor, direction, grid.gap)}>
+							{'Align ' + name.toLowerCase()}{shortcut && <kbd>{shortcut}</kbd>}
+						</Dropdown.Item>
+				)}
 				<Dropdown.Separator />
 				{(['horizontal', 'vertical'] as const).map(axis => action('Distribute ' + axis + 'ly', () => editor.distributeShapes(ids, axis), ids.length >= 3))}
-				{(['horizontal', 'vertical'] as const).map(axis => action('Stack ' + axis + 'ly', () => editor.stackShapes(ids, axis, 24)))}
+				{(['horizontal', 'vertical'] as const).map(axis => action(
+					'Stack ' + axis + 'ly',
+					() => editor.stackShapes(ids, axis, grid.gap),
+					multiple,
+					axis === 'horizontal' ? `${modKey}${shiftKey}←/→` : `${modKey}${shiftKey}↑/↓`,
+				))}
 				<Dropdown.Separator />
 				<Dropdown.CheckboxItem checked={snapping} onCheckedChange={isSnapMode => editor.user.updateUserPreferences({ isSnapMode })}>
 					Snap to shapes <Dropdown.ItemIndicator><Check size={15} /></Dropdown.ItemIndicator>
@@ -245,6 +255,16 @@ function CropMaskMenu({ editor }: { editor: Editor }) {
 	)
 }
 
+function ZoomReadout({ editor }: { editor: Editor }) {
+	const zoom = useValue('Board zoom', () => editor.getZoomLevel() * 100, [editor])
+	const zoomLabel = zoom < 1 ? zoom.toFixed(1) : Math.floor(zoom)
+	return (
+		<button type="button" className="board-zoom-level" aria-label={`Reset zoom from ${zoomLabel}%`} title="Reset zoom" onClick={() => smoothResetZoom(editor)}>
+			{zoomLabel}%
+		</button>
+	)
+}
+
 export function BoardCanvasControls({
 	editor,
 	showMinimap,
@@ -270,15 +290,82 @@ export function BoardCanvasControls({
 	)
 	const canUndo = useValue('Board can undo', () => editor.canUndo(), [editor])
 	const canRedo = useValue('Board can redo', () => editor.canRedo(), [editor])
-	const zoom = useValue('Board zoom', () => editor.getZoomLevel() * 100, [editor])
 	const [smartAuto, setSmartAuto] = useState(getSmartAutoplay)
-	const zoomLabel = zoom < 1 ? zoom.toFixed(1) : Math.floor(zoom)
+	const [grid, setGrid] = useState(defaultGrid)
 	const selectTool = (id: string) => {
 		editor.setCurrentTool(id)
 		editor.focus()
 	}
 
 	useEffect(() => subscribeSmartAutoplay(() => setSmartAuto(getSmartAutoplay())), [])
+
+	useEffect(() => {
+		function onKey(event: KeyboardEvent) {
+			if (event.repeat || event.defaultPrevented || editor.getEditingShapeId() ||
+				(event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable], [role="dialog"], [role="menu"]'))) return
+
+			const mod = event.ctrlKey || event.metaKey
+			const isZero = event.key === '0' || event.code === 'Digit0' || event.code === 'Numpad0'
+			if (mod && !event.altKey && !event.shiftKey && isZero) {
+				event.preventDefault()
+				event.stopPropagation()
+				const selectionBounds = editor.getSelectionPageBounds()
+				if (selectionBounds) {
+					smoothZoomToBounds(editor, selectionBounds, 72, 260)
+				} else {
+					smoothZoomToFit(editor, 260)
+				}
+				return
+			}
+
+			if (readOnly || !editor.getInstanceState().isFocused || !editor.isIn('select.idle')) return
+
+			const ids = editor.getSelectedShapeIds()
+			const multiple = ids.length > 1
+			const key = event.key.toLowerCase()
+
+			if (!mod && !event.altKey && !event.shiftKey && key === 'y' && multiple) {
+				event.preventDefault()
+				event.stopPropagation()
+				tidyGrid(editor, grid)
+				return
+			}
+
+			if (mod && !event.altKey && !event.shiftKey && key === 'p') {
+				event.preventDefault()
+				event.stopPropagation()
+				if (multiple) tidyGrid(editor, grid)
+				else autoLayoutBoard(editor)
+				return
+			}
+
+			if (!mod || !multiple) return
+			const arrowDir =
+				event.key === 'ArrowLeft' ? 'left' :
+				event.key === 'ArrowRight' ? 'right' :
+				event.key === 'ArrowUp' ? 'top' :
+				event.key === 'ArrowDown' ? 'bottom' : null
+			if (!arrowDir) return
+
+			if (!event.altKey && !event.shiftKey) {
+				event.preventDefault()
+				event.stopPropagation()
+				pushAlignSelection(editor, arrowDir, grid.gap)
+			} else if (event.altKey && !event.shiftKey) {
+				event.preventDefault()
+				event.stopPropagation()
+				matchSelectionSize(editor, arrowDir === 'left' || arrowDir === 'right' ? 'width' : 'height')
+			} else if (event.shiftKey && !event.altKey) {
+				event.preventDefault()
+				event.stopPropagation()
+				const axis = arrowDir === 'left' || arrowDir === 'right' ? 'horizontal' : 'vertical'
+				editor.markHistoryStoppingPoint(`Stack ${axis}ly`)
+				editor.stackShapes(ids, axis, grid.gap)
+			}
+		}
+		window.addEventListener('keydown', onKey, true)
+		return () => window.removeEventListener('keydown', onKey, true)
+	}, [editor, readOnly, grid])
 
 	return <div className="board-canvas-controls">
 		<div className="board-tool-rail" role="toolbar" aria-label="Drawing tools">
@@ -328,7 +415,7 @@ export function BoardCanvasControls({
 		</div>
 		{!readOnly && selection.length > 0 && <div className="board-selection-controls" role="group" aria-label="Selection actions">
 			<span>{selection.length} selected</span>
-			<ArrangeMenu editor={editor} />
+			<ArrangeMenu editor={editor} grid={grid} setGrid={setGrid} />
 			<CropMaskMenu editor={editor} />
 			{selectedMedia.length > 0 && (
 				<button type="button" title="Focus view (Space)" aria-label="Focus view" onClick={() => openInFocusView(selectedMedia[0].id)}>
@@ -363,10 +450,10 @@ export function BoardCanvasControls({
 				<button type="button" aria-label="Toggle minimap" aria-pressed={showMinimap} className={showMinimap ? 'is-active' : ''} title="Minimap (M)" onClick={onToggleMinimap}>
 					<Map size={16} />
 				</button>
-				<button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => editor.zoomOut()}><Minus size={17} /></button>
-				<button type="button" className="board-zoom-level" aria-label={`Reset zoom from ${zoomLabel}%`} title="Reset zoom" onClick={() => editor.resetZoom()}>{zoomLabel}%</button>
-				<button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => editor.zoomIn()}><Plus size={17} /></button>
-				<button type="button" aria-label="Fit board" title="Fit board" onClick={() => editor.zoomToFit({ animation: { duration: 220 } })}><Maximize size={16} /></button>
+				<button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => smoothStepZoom(editor, 'out')}><Minus size={17} /></button>
+				<ZoomReadout editor={editor} />
+				<button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => smoothStepZoom(editor, 'in')}><Plus size={17} /></button>
+				<button type="button" aria-label="Fit board" title={`Fit board (${modKey}0 fits selection)`} onClick={() => smoothZoomToFit(editor, 260)}><Maximize size={16} /></button>
 			</div>
 		</div>
 	</div>

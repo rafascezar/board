@@ -4,7 +4,7 @@
 **Working name:** Board  
 **Goal:** Reliable single-user FigJam-style creative canvas, with early high-fidelity Miro migration.
 
-**Current release:** Board v1.0.0 completes the Phase 3 Must checklist. See the verification notes below.
+**Current release:** Board v1.0.1 refines GIF/MP4 player bar visibility and controls, adds PureRef-style non-overlapping alignment/organization shortcuts, adds FigJam-style Smart Selection gutter spacing and drag-to-swap/reorder across grids and masonry layouts, and upgrades `Ctrl/⌘ + 0` and zoom animations to high-FPS logarithmic camera flights.
 
 Durable product and engineering choices are recorded in `DECISIONS.md`. Repository continuation instructions are in `AGENTS.md`.
 
@@ -309,3 +309,11 @@ Profiled with Chrome traces (headless Chrome 159 through CDP, plus the Onlook El
 - Intel Mac Chrome, isolated profile with generated fixtures: PNG clipboard event created an image and a URL created a Board card. H.264 MOV/MP4 and VP8 WebM opened paused at 0/3 seconds. Each hover rendered a 160 × 90 frame without seeking, a midpoint click reached 1.5 seconds and playback advanced. Right arrow stepped an eight-frame GIF to frame two.
 - After deleting five items and reloading, a manual version recovered all five including three paused videos. The pre-restore version returned to the empty board. Restoring the oldest of 50 snapshots recovered its item and retained exactly 50 versions. Production build passed.
 - Remaining checks: native Mac clipboard and system codec coverage, Phase 2 real desktop 400-photo timing and zoom, and Windows v1.0 verification when hardware is available. Clipboard events were simulated. History is local and separate from portable backup. Duplicate desktop original storage remains a follow-up.
+
+### Board v1.0.1 · Media player, PureRef shortcuts, Smart Selection & smooth camera · 2026-12-15
+
+- Consolidated `desktop-shell` (`v1.0.0`) into `main` as the single active GitHub branch.
+- **GIF/MP4 player bar:** Moved Play/Pause into the scrubber bar (between frame-step controls for GIFs and at the left for videos), removed the floating bottom-right pause overlay when the bar is active, hid the bar until first play, and added gentle hover-only fade while playing. Verified live on Windows Chrome.
+- **PureRef-style shortcuts:** Wired `Ctrl/⌘ + ←/→/↑/↓` to non-overlapping directional push-alignment (`pushAlignSelection`), `Ctrl/⌘ + Alt + Arrow` to width/height normalization, `Ctrl/⌘ + Shift + Arrow` to stacking, and `Ctrl/⌘ + P` to grid tidy / auto-layout. Verified live on Windows Chrome.
+- **FigJam-style Smart Selection (`BoardGutterSpacing.tsx`):** Added draggable pink horizontal and vertical gutter spacing handles (with `Shift` 8 px snapping) and pink center dots (`◉`) for drag-to-swap/reorder with reflow across 1D rows/columns, 2D uniform grids, and multi-column/multi-row masonry layouts. Verified live on Windows Chrome with mixed vertical/horizontal 4-column masonry boards.
+- **Smooth `Ctrl/⌘ + 0` & camera flights (`boardCamera.ts`):** Added Photoshop-style `Ctrl/⌘ + 0` zoom-to-selection / fit-board with logarithmic zoom interpolation, isolated `<ZoomReadout />` from toolbar re-renders, decoupled gutter layout calculation from camera ticks, and switched media overlays to GPU `translate3d` with viewport culling. Verified live on Windows Chrome and `npm run build` passed.

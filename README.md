@@ -43,6 +43,15 @@ Paste an image or a single HTTP(S) link on the canvas. Hover over a video timeli
 
 Open **Version history** beside Backup to save or restore the document. Board keeps up to 50 versions locally, saving changed documents on open, every ten minutes during editing and when the tab is hidden. A restore first saves the current state and resets session undo. History stays in this profile. Export a portable backup before clearing site data or moving devices.
 
+## Board v1.0.1
+
+GIF and MP4 playback controls now keep Play/Pause inside the bottom player bar (removing the floating corner pause button while playing). The player bar appears only after first play, gently reveals on hover while playing, and stays visible when paused for scrubbing and frame stepping.
+
+Image organization and navigation additions:
+- **PureRef-style shortcuts:** `Ctrl/⌘ + ←/→/↑/↓` pushes selected items cleanly toward an edge without overlapping; `Ctrl/⌘ + Alt + ←/→` and `↑/↓` normalize width/height; `Ctrl/⌘ + Shift + ←/→` and `↑/↓` stack horizontally/vertically; `Ctrl/⌘ + P` tidies the selection or auto-layouts the board.
+- **FigJam-style Smart Selection:** Select 2+ items to drag pink horizontal (`|`) and vertical (`—`) gutter handles to adjust spacing uniformly (hold `Shift` for 8 px steps), or drag pink center dots (`◉`) to swap/reorder across rows, columns, grids, and multi-column masonry boards without overlaps.
+- **Smooth `Ctrl/⌘ + 0` camera flight:** Centers and zooms up close on the current selection (or fits the board when nothing is selected) using logarithmic zoom interpolation and reduced per-frame overlay/toolbar work.
+
 ## Portable backups
 
 Open a board and select **Board backup → Download backup**. The dated `.board` file contains the editable canvas, its settings, and the original bytes of locally stored or embedded media. Save it in a private folder such as Dropbox. From **Home → Restore backup**, select the file to create a separate board in the current browser. Each transfer uses the file you select.

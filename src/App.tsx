@@ -11,6 +11,7 @@ import { BoardImageShapeUtil } from './BoardImageShape'
 import { getGifController } from './gifDecoder'
 import { BoardLinkCardShapeUtil, parseLinkEmbed, fetchLinkMetadata } from './BoardLinkCardShape'
 import { BoardMediaOverlay, registerFocusViewHandler } from './BoardMediaOverlay'
+import { BoardGutterSpacing } from './BoardGutterSpacing'
 import { BoardCanvasControls, BoardPages } from './BoardCanvasControls'
 import { BoardMinimap } from './BoardMinimap'
 import { BoardSidePanel, type SidePanelTab } from './BoardPowerPanels'
@@ -62,11 +63,19 @@ function pruneUnusedAssets(editor: Editor, keep: Set<string>) {
 	const unused = assets.filter((id) => !used.has(id))
 	if (unused.length) editor.deleteAssets(unused)
 }
+function BoardCanvasOverlays() {
+	return (
+		<>
+			<BoardMediaOverlay />
+			<BoardGutterSpacing />
+		</>
+	)
+}
 const BOARD_COMPONENTS: TLComponents = {
 	Background: BoardBackground,
 	StylePanel: null, MenuPanel: null, PageMenu: null, QuickActions: null,
 	ActionsMenu: null, NavigationPanel: null, Toolbar: null,
-	InFrontOfTheCanvas: BoardMediaOverlay,
+	InFrontOfTheCanvas: BoardCanvasOverlays,
 }
 type MiroPage = { data?: MiroItem[]; cursor?: string; total?: number; size?: number }
 type MiroProgress = { label: string; detail: string; completed: number; total: number | null; startedAt: number }

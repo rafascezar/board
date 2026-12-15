@@ -10,10 +10,104 @@ import {
 	type TLVideoShape,
 } from 'tldraw'
 import type { GifController } from './gifDecoder'
+import { smoothZoomToFit } from './boardCamera'
 
 export type MatchSizeMode = 'width' | 'height' | 'both'
+export type PushAlignDirection = 'left' | 'right' | 'top' | 'bottom'
 export type CropPreset = 'circle' | 'square' | '16:9' | '4:3' | '4:5' | 'reset'
 export type SortMode = 'name' | 'area' | 'aspect' | 'color' | 'date'
+
+/**
+ * PureRef-style directional alignment: pushes selected shapes toward the chosen edge
+ * while stopping against neighboring shapes along the perpendicular axis so tiles pack
+ * cleanly without mushing on top of each other.
+ */
+export function pushAlignSelection(editor: Editor, direction: PushAlignDirection, gap = 24) {
+	const shapes = editor.getSelectedShapes().filter((s) => !editor.isShapeOrAncestorLocked(s))
+	if (shapes.length < 2 || editor.getIsReadonly()) return
+	const items = shapes
+		.map((shape) => ({ shape, bounds: editor.getShapePageBounds(shape)! }))
+		.filter((item) => Boolean(item.bounds))
+	if (items.length < 2) return
+
+	const eps = 1
+	const placed: Array<{ x: number; y: number; maxX: number; maxY: number }> = []
+	const updates: Array<{ id: TLShape['id']; type: TLShape['type']; x: number; y: number }> = []
+
+	if (direction === 'left' || direction === 'right') {
+		const wall = direction === 'left'
+			? Math.min(...items.map((i) => i.bounds.x))
+			: Math.max(...items.map((i) => i.bounds.maxX))
+		items.sort((a, b) =>
+			direction === 'left'
+				? a.bounds.x - b.bounds.x || a.bounds.y - b.bounds.y
+				: b.bounds.maxX - a.bounds.maxX || a.bounds.y - b.bounds.y,
+		)
+		for (const { shape, bounds } of items) {
+			let targetX: number
+			if (direction === 'left') {
+				targetX = wall
+				for (const p of placed) {
+					if (p.y < bounds.maxY - eps && p.maxY > bounds.y + eps) {
+						targetX = Math.max(targetX, p.maxX + gap)
+					}
+				}
+			} else {
+				let targetMaxX = wall
+				for (const p of placed) {
+					if (p.y < bounds.maxY - eps && p.maxY > bounds.y + eps) {
+						targetMaxX = Math.min(targetMaxX, p.x - gap)
+					}
+				}
+				targetX = targetMaxX - bounds.w
+			}
+			placed.push({ x: targetX, y: bounds.y, maxX: targetX + bounds.w, maxY: bounds.maxY })
+			if (Math.abs(targetX - bounds.x) > 0.01) {
+				const start = editor.getPointInParentSpace(shape, bounds)
+				const end = editor.getPointInParentSpace(shape, { x: targetX, y: bounds.y })
+				updates.push({ id: shape.id, type: shape.type, x: shape.x + end.x - start.x, y: shape.y + end.y - start.y })
+			}
+		}
+	} else {
+		const wall = direction === 'top'
+			? Math.min(...items.map((i) => i.bounds.y))
+			: Math.max(...items.map((i) => i.bounds.maxY))
+		items.sort((a, b) =>
+			direction === 'top'
+				? a.bounds.y - b.bounds.y || a.bounds.x - b.bounds.x
+				: b.bounds.maxY - a.bounds.maxY || a.bounds.x - b.bounds.x,
+		)
+		for (const { shape, bounds } of items) {
+			let targetY: number
+			if (direction === 'top') {
+				targetY = wall
+				for (const p of placed) {
+					if (p.x < bounds.maxX - eps && p.maxX > bounds.x + eps) {
+						targetY = Math.max(targetY, p.maxY + gap)
+					}
+				}
+			} else {
+				let targetMaxY = wall
+				for (const p of placed) {
+					if (p.x < bounds.maxX - eps && p.maxX > bounds.x + eps) {
+						targetMaxY = Math.min(targetMaxY, p.y - gap)
+					}
+				}
+				targetY = targetMaxY - bounds.h
+			}
+			placed.push({ x: bounds.x, y: targetY, maxX: bounds.maxX, maxY: targetY + bounds.h })
+			if (Math.abs(targetY - bounds.y) > 0.01) {
+				const start = editor.getPointInParentSpace(shape, bounds)
+				const end = editor.getPointInParentSpace(shape, { x: bounds.x, y: targetY })
+				updates.push({ id: shape.id, type: shape.type, x: shape.x + end.x - start.x, y: shape.y + end.y - start.y })
+			}
+		}
+	}
+
+	if (!updates.length) return
+	editor.markHistoryStoppingPoint(`Align ${direction}`)
+	editor.updateShapes(updates as never)
+}
 
 /** Match width, height, or both across selected shapes (preserving aspect ratio for images when matching one axis). */
 export function matchSelectionSize(editor: Editor, mode: MatchSizeMode) {
@@ -285,7 +379,7 @@ export function autoLayoutBoard(editor: Editor) {
 	if (!updates.length) return
 	editor.markHistoryStoppingPoint('Auto-layout board')
 	editor.updateShapes(updates as never)
-	editor.zoomToFit({ animation: { duration: 280 } })
+	smoothZoomToFit(editor, 260)
 }
 
 /** Download the original unmodified media file for a single shape. */
