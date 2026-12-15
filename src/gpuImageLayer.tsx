@@ -14,25 +14,30 @@
 // the browser (the desktop app would get them from the Rust pipeline).
 import { useEffect, useRef } from 'react'
 import { atom, computed, react, useEditor, useValue, type Editor, type TLAssetId, type TLImageShape, type TLShapeId } from 'tldraw'
+import { getAssetMediaHash, getCachedPreviewBlob, type PreviewTier } from './desktopMedia'
 import './gpuImageLayer.css'
 
 /** Below this zoom level the GPU layer takes over from DOM images. */
 export const GPU_ZOOM_THRESHOLD = 0.5
 /** From this zoom level up, on-screen images also get medium-size previews. */
 const MEDIUM_FROM_ZOOM = 0.08
+/** From this zoom level up, on-screen images stream large crisp previews. */
+const LARGE_FROM_ZOOM = 0.24
 const ATLAS = 2048
 const MAX_TEXTURE_LAYERS = 16
 
-type Tier = { w: number; h: number; cols: number; perLayer: number; layers: number }
-const SMALL: Tier = tier(64, 48, MAX_TEXTURE_LAYERS) // ~21k previews, up to 256MB GPU
-const MEDIUM: Tier = tier(192, 144, 4) // 560 previews for what's on screen, 64MB GPU
-function tier(w: number, h: number, layers: number): Tier {
+type Tier = { name: PreviewTier; w: number; h: number; cols: number; perLayer: number; layers: number }
+const SMALL: Tier = tier('sm', 64, 48, MAX_TEXTURE_LAYERS) // ~21k previews, up to 256MB GPU
+const MEDIUM: Tier = tier('md', 192, 144, 4) // 560 previews for what's on screen, 64MB GPU
+const LARGE: Tier = tier('lg', 384, 288, 3) // 105 crisp previews for closer zoom, 48MB GPU
+function tier(name: PreviewTier, w: number, h: number, layers: number): Tier {
 	const cols = Math.floor(ATLAS / w)
 	const perLayer = cols * Math.floor(ATLAS / h)
-	return { w, h, cols, perLayer, layers }
+	return { name, w, h, cols, perLayer, layers }
 }
 const SMALL_CONCURRENCY = 12
 const MEDIUM_CONCURRENCY = 6
+const LARGE_CONCURRENCY = 4
 const FLOATS = 8 // x, y, w, h, u, v, layer, loaded
 
 const VERT = `#version 300 es
@@ -126,11 +131,14 @@ class GpuImageRenderer {
 	private u: Record<'camera' | 'viewport' | 'cell', WebGLUniformLocation>
 	private small: Atlas
 	private medium: Atlas
+	private large: Atlas
 	private smallPass: { vao: WebGLVertexArrayObject; buffer: WebGLBuffer }
 	private mediumPass: { vao: WebGLVertexArrayObject; buffer: WebGLBuffer }
+	private largePass: { vao: WebGLVertexArrayObject; buffer: WebGLBuffer }
 	private instances: Instance[] = []
 	private smallData = new Float32Array(0)
 	private mediumData = new Float32Array(MEDIUM.perLayer * MEDIUM.layers * FLOATS)
+	private largeData = new Float32Array(LARGE.perLayer * LARGE.layers * FLOATS)
 	private smallDirty = true
 	private disposed = false
 	private raf = 0
@@ -152,8 +160,10 @@ class GpuImageRenderer {
 		gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW)
 		this.smallPass = this.makePass(corners)
 		this.mediumPass = this.makePass(corners)
+		this.largePass = this.makePass(corners)
 		this.small = new Atlas(gl, SMALL)
 		this.medium = new Atlas(gl, MEDIUM)
+		this.large = new Atlas(gl, LARGE)
 		if (gl.getError() !== gl.NO_ERROR) throw new Error('Preview allocation failed')
 	}
 
@@ -216,9 +226,13 @@ class GpuImageRenderer {
 		data[o + 4] = u; data[o + 5] = v; data[o + 6] = layer; data[o + 7] = loaded ? 1 : 0
 	}
 
-	/** Make previews in the background; medium (on-screen) first. */
+	/** Make previews in the background; large/medium (on-screen) first, then small. */
 	private pump() {
-		for (const [atlas, limit] of [[this.medium, MEDIUM_CONCURRENCY], [this.small, SMALL_CONCURRENCY]] as const) {
+		for (const [atlas, limit] of [
+			[this.large, LARGE_CONCURRENCY],
+			[this.medium, MEDIUM_CONCURRENCY],
+			[this.small, SMALL_CONCURRENCY],
+		] as const) {
 			while (!this.disposed && atlas.loading < limit && atlas.queue.length) {
 				const assetId = atlas.queue.shift()!
 				atlas.queued.delete(assetId)
@@ -231,10 +245,20 @@ class GpuImageRenderer {
 
 	private async load(atlas: Atlas, assetId: TLAssetId) {
 		try {
-			const url = await this.editor.resolveAssetUrl(assetId, { screenScale: atlas === this.medium ? 0.5 : 0.1 })
+			let blob: Blob | null = null
+			const asset = this.editor.getAsset(assetId)
+			const mediaHash = (asset?.meta?.boardMediaHash as string | undefined) || getAssetMediaHash(assetId)
+			if (mediaHash) {
+				blob = await getCachedPreviewBlob(mediaHash, atlas.t.name)
+			}
+			if (!blob) {
+				const scale = atlas === this.large ? 0.85 : atlas === this.medium ? 0.5 : 0.1
+				const url = await this.editor.resolveAssetUrl(assetId, { screenScale: scale })
+				if (this.disposed) return
+				if (!url) throw new Error('Missing image')
+				blob = await (await fetch(url)).blob()
+			}
 			if (this.disposed) return
-			if (!url) throw new Error('Missing image')
-			const blob = await (await fetch(url)).blob()
 			const bitmap = await createImageBitmap(blob, { resizeWidth: atlas.t.w, resizeHeight: atlas.t.h, resizeQuality: 'medium' })
 			const slot = atlas.slots.get(assetId)
 			if (this.disposed || !slot) return bitmap.close()
@@ -297,14 +321,36 @@ class GpuImageRenderer {
 			if (!slot.loaded) { wanted = true; continue }
 			this.writeInstance(this.mediumData, m++, inst, this.medium.uv(slot.index), true)
 		}
+		if (m > 0) {
+			gl.bindVertexArray(this.mediumPass.vao)
+			gl.bindBuffer(gl.ARRAY_BUFFER, this.mediumPass.buffer)
+			gl.bufferData(gl.ARRAY_BUFFER, this.mediumData.subarray(0, m * FLOATS), gl.STREAM_DRAW)
+			gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.medium.texture)
+			gl.uniform2f(this.u.cell, MEDIUM.w / ATLAS, MEDIUM.h / ATLAS)
+			gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, m)
+		}
+
+		// Large crisp previews for closer zoom levels (24%–50%).
+		if (camera.z >= LARGE_FROM_ZOOM) {
+			let l = 0
+			for (const inst of this.instances) {
+				if (inst.x > vp.maxX || inst.y > vp.maxY || inst.x + inst.w < vp.minX || inst.y + inst.h < vp.minY) continue
+				if (l >= this.large.capacity) break
+				const slot = this.large.claim(inst.assetId, this.frame)
+				if (!slot) continue
+				if (!slot.loaded) { wanted = true; continue }
+				this.writeInstance(this.largeData, l++, inst, this.large.uv(slot.index), true)
+			}
+			if (l > 0) {
+				gl.bindVertexArray(this.largePass.vao)
+				gl.bindBuffer(gl.ARRAY_BUFFER, this.largePass.buffer)
+				gl.bufferData(gl.ARRAY_BUFFER, this.largeData.subarray(0, l * FLOATS), gl.STREAM_DRAW)
+				gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.large.texture)
+				gl.uniform2f(this.u.cell, LARGE.w / ATLAS, LARGE.h / ATLAS)
+				gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, l)
+			}
+		}
 		if (wanted) this.pump()
-		if (!m) return
-		gl.bindVertexArray(this.mediumPass.vao)
-		gl.bindBuffer(gl.ARRAY_BUFFER, this.mediumPass.buffer)
-		gl.bufferData(gl.ARRAY_BUFFER, this.mediumData.subarray(0, m * FLOATS), gl.STREAM_DRAW)
-		gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.medium.texture)
-		gl.uniform2f(this.u.cell, MEDIUM.w / ATLAS, MEDIUM.h / ATLAS)
-		gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, m)
 	}
 
 	dispose() {
@@ -366,7 +412,9 @@ export function BoardBackground() {
 			if (foreground || shape.parentId !== page || shape.rotation || shape.opacity !== 1 ||
 				crop || flipX || flipY || !assetId) return false
 			const asset = editor.getAsset(assetId)
-			if (asset?.type !== 'image' || asset.props.isAnimated || asset.props.mimeType !== 'image/jpeg') return false
+			const mime = asset?.type === 'image' ? asset.props.mimeType : ''
+			const supportedRaster = mime === 'image/jpeg' || mime === 'image/png' || mime === 'image/webp'
+			if (asset?.type !== 'image' || asset.props.isAnimated || !supportedRaster) return false
 			images++
 		}
 		return images >= 500 && images <= SMALL.perLayer * SMALL.layers

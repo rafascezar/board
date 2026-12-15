@@ -1,0 +1,261 @@
+// Unified media storage and 3-size preview cache.
+// In the Tauri desktop app, originals are persisted to disk under app_data_dir/media/originals/
+// and 3 preview tiers (sm: 96px, md: 384px, lg: 1280px) are generated in Rust.
+// In the browser, previews are cached in IndexedDB (`board.previews.v1`) so reopening large boards is fast.
+
+export type PreviewTier = 'sm' | 'md' | 'lg'
+
+export type StoredMediaMeta = {
+	hash: string
+	mimeType: string
+	width: number
+	height: number
+	byteSize: number
+	originalPath?: string
+	hasPreviews: boolean
+}
+
+type TauriInternals = {
+	invoke: <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>
+}
+
+export function isDesktopApp(): boolean {
+	return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+}
+
+function getTauriInvoke(): TauriInternals['invoke'] | null {
+	if (!isDesktopApp()) return null
+	const internals = (window as unknown as { __TAURI_INTERNALS__?: TauriInternals }).__TAURI_INTERNALS__
+	return internals?.invoke ?? null
+}
+
+/** Pick the right preview tier for the current canvas zoom level. */
+export function previewTierForZoom(zoom: number): PreviewTier | 'original' {
+	if (zoom < 0.14) return 'sm'
+	if (zoom < 0.45) return 'md'
+	if (zoom < 0.95) return 'lg'
+	return 'original'
+}
+
+const PREVIEW_DB_NAME = 'board.previews.v1'
+const PREVIEW_STORE = 'tiers'
+const TIER_MAX_DIM: Record<PreviewTier, number> = { sm: 96, md: 384, lg: 1280 }
+
+let dbPromise: Promise<IDBDatabase | null> | null = null
+
+function openPreviewDb(): Promise<IDBDatabase | null> {
+	if (typeof indexedDB === 'undefined') return Promise.resolve(null)
+	if (dbPromise) return dbPromise
+	dbPromise = new Promise((resolve) => {
+		const req = indexedDB.open(PREVIEW_DB_NAME, 1)
+		req.onupgradeneeded = () => {
+			const db = req.result
+			if (!db.objectStoreNames.contains(PREVIEW_STORE)) {
+				db.createObjectStore(PREVIEW_STORE)
+			}
+		}
+		req.onsuccess = () => resolve(req.result)
+		req.onerror = () => resolve(null)
+	})
+	return dbPromise
+}
+
+async function idbGet(key: string): Promise<Blob | null> {
+	const db = await openPreviewDb()
+	if (!db) return null
+	return new Promise((resolve) => {
+		const tx = db.transaction(PREVIEW_STORE, 'readonly')
+		const req = tx.objectStore(PREVIEW_STORE).get(key)
+		req.onsuccess = () => resolve(req.result instanceof Blob ? req.result : null)
+		req.onerror = () => resolve(null)
+	})
+}
+
+async function idbPut(key: string, value: Blob): Promise<void> {
+	const db = await openPreviewDb()
+	if (!db) return
+	await new Promise<void>((resolve) => {
+		const tx = db.transaction(PREVIEW_STORE, 'readwrite')
+		tx.objectStore(PREVIEW_STORE).put(value, key)
+		tx.oncomplete = () => resolve()
+		tx.onerror = () => resolve()
+	})
+}
+
+async function sha256Hex(buffer: ArrayBuffer): Promise<string> {
+	if (typeof crypto !== 'undefined' && crypto.subtle) {
+		const digest = await crypto.subtle.digest('SHA-256', buffer)
+		return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')
+	}
+	// Fallback non-cryptographic hash for insecure contexts
+	const bytes = new Uint8Array(buffer)
+	let h1 = 0x811c9dc5
+	let h2 = 0x01000193
+	for (let i = 0; i < bytes.length; i += Math.max(1, Math.floor(bytes.length / 4096))) {
+		h1 = Math.imul(h1 ^ bytes[i], 0x01000193)
+		h2 = Math.imul(h2 ^ bytes[i], 0x85ebca6b)
+	}
+	return (h1 >>> 0).toString(16).padStart(8, '0') + (h2 >>> 0).toString(16).padStart(8, '0') + bytes.length.toString(16)
+}
+
+async function makeBrowserPreviewBlob(source: Blob, maxDim: number, quality: number): Promise<Blob | null> {
+	try {
+		const bitmap = await createImageBitmap(source)
+		const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height, 1))
+		const w = Math.max(1, Math.round(bitmap.width * scale))
+		const h = Math.max(1, Math.round(bitmap.height * scale))
+		if (typeof OffscreenCanvas !== 'undefined') {
+			const canvas = new OffscreenCanvas(w, h)
+			const ctx = canvas.getContext('2d')
+			if (!ctx) { bitmap.close(); return null }
+			ctx.drawImage(bitmap, 0, 0, w, h)
+			bitmap.close()
+			return await canvas.convertToBlob({ type: 'image/jpeg', quality })
+		}
+		const canvas = document.createElement('canvas')
+		canvas.width = w
+		canvas.height = h
+		const ctx = canvas.getContext('2d')
+		if (!ctx) { bitmap.close(); return null }
+		ctx.drawImage(bitmap, 0, 0, w, h)
+		bitmap.close()
+		return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality))
+	} catch {
+		return null
+	}
+}
+
+const memoryHashByAssetId = new Map<string, string>()
+
+export function registerAssetMediaHash(assetId: string, hash: string) {
+	memoryHashByAssetId.set(assetId, hash)
+}
+
+export function getAssetMediaHash(assetId: string): string | undefined {
+	return memoryHashByAssetId.get(assetId)
+}
+
+/**
+ * Persist original media bytes to disk (in Tauri) and pre-generate 3 preview tiers.
+ * In web mode, generates and caches the 3 preview tiers in IndexedDB.
+ */
+export async function storeMediaAndGeneratePreviews(
+	file: Blob,
+	mimeType: string,
+): Promise<StoredMediaMeta | null> {
+	const buffer = await file.arrayBuffer()
+	const invoke = getTauriInvoke()
+	if (invoke) {
+		try {
+			const res = await invoke<{
+				hash: string
+				mime_type: string
+				width: number
+				height: number
+				byte_size: number
+				original_path: string
+				has_previews: boolean
+			}>('store_media_bytes', {
+				mimeType,
+				bytes: Array.from(new Uint8Array(buffer)),
+			})
+			return {
+				hash: res.hash,
+				mimeType: res.mime_type,
+				width: res.width,
+				height: res.height,
+				byteSize: res.byte_size,
+				originalPath: res.original_path,
+				hasPreviews: res.has_previews,
+			}
+		} catch (error) {
+			console.warn('Desktop media store failed, using browser fallback:', error)
+		}
+	}
+
+	const hash = await sha256Hex(buffer)
+	const isRaster = mimeType.startsWith('image/') && mimeType !== 'image/svg+xml'
+	let width = 0
+	let height = 0
+	let hasPreviews = false
+	if (isRaster) {
+		try {
+			const bmp = await createImageBitmap(file)
+			width = bmp.width
+			height = bmp.height
+			bmp.close()
+			const existingSm = await idbGet(`${hash}:sm`)
+			if (!existingSm) {
+				const [sm, md, lg] = await Promise.all([
+					makeBrowserPreviewBlob(file, TIER_MAX_DIM.sm, 0.72),
+					makeBrowserPreviewBlob(file, TIER_MAX_DIM.md, 0.8),
+					makeBrowserPreviewBlob(file, TIER_MAX_DIM.lg, 0.85),
+				])
+				await Promise.all([
+					sm ? idbPut(`${hash}:sm`, sm) : Promise.resolve(),
+					md ? idbPut(`${hash}:md`, md) : Promise.resolve(),
+					lg ? idbPut(`${hash}:lg`, lg) : Promise.resolve(),
+				])
+			}
+			hasPreviews = true
+		} catch {
+			hasPreviews = false
+		}
+	}
+	return {
+		hash,
+		mimeType,
+		width,
+		height,
+		byteSize: buffer.byteLength,
+		hasPreviews,
+	}
+}
+
+/**
+ * Retrieve a cached preview Blob for a given media hash and tier (sm | md | lg).
+ * Uses Rust disk cache in Tauri, or IndexedDB cache in the browser.
+ */
+export async function getCachedPreviewBlob(
+	hash: string,
+	tier: PreviewTier,
+): Promise<Blob | null> {
+	const invoke = getTauriInvoke()
+	if (invoke) {
+		try {
+			const res = await invoke<{ data_url: string }>('get_media_preview', { hash, tier })
+			if (res?.data_url) {
+				return await (await fetch(res.data_url)).blob()
+			}
+		} catch {
+			// Fall through to IndexedDB / standard resolution
+		}
+	}
+	return idbGet(`${hash}:${tier}`)
+}
+
+export async function getDesktopMediaStats(): Promise<{
+	originalCount: number
+	previewCount: number
+	totalBytes: number
+	rootDir: string
+} | null> {
+	const invoke = getTauriInvoke()
+	if (!invoke) return null
+	try {
+		const res = await invoke<{
+			original_count: number
+			preview_count: number
+			total_bytes: number
+			root_dir: string
+		}>('list_media_stats')
+		return {
+			originalCount: res.original_count,
+			previewCount: res.preview_count,
+			totalBytes: res.total_bytes,
+			rootDir: res.root_dir,
+		}
+	} catch {
+		return null
+	}
+}

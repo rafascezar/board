@@ -2,11 +2,16 @@ import { useEffect, useRef, useState } from 'react'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './components/ui/dialog'
 import * as Dropdown from '@radix-ui/react-dropdown-menu'
 import {
-	ArrowDown, ArrowUp, ArrowUpRight, Check, ChevronDown, Copy, Eraser, Frame, Hand,
-	ImagePlus, Layers3, Maximize, Minus, MousePointer2, Pencil, Plus, Redo2, Square,
-	StickyNote, Trash2, Type, Undo2,
+	ArrowDown, ArrowUp, ArrowUpRight, Check, ChevronDown, Copy, Crop, Download, Eraser, FolderUp, Frame, Hand,
+	ImagePlus, Layers3, Link2, Map, Maximize, Maximize2, Minus, MousePointer2, Pencil, PlayCircle, Plus, Redo2,
+	Square, StickyNote, Trash2, Type, Undo2,
 } from 'lucide-react'
 import { PageRecordType, getIndexAbove, getIndexBelow, getIndexBetween, useValue, type Editor, type TLPage } from 'tldraw'
+import {
+	applyCropPreset, autoLayoutBoard, downloadSelectedOriginals, matchSelectionSize, sortSelection,
+	type CropPreset, type MatchSizeMode, type SortMode,
+} from './boardPowerTools'
+import { getSmartAutoplay, openInFocusView, setSmartAutoplay, subscribeSmartAutoplay } from './BoardMediaOverlay'
 
 const tools = [
 	{ id: 'select', label: 'Select', shortcut: 'V', icon: MousePointer2 },
@@ -162,6 +167,18 @@ function ArrangeMenu({ editor }: { editor: Editor }) {
 				collisionPadding={10} onCloseAutoFocus={event => { event.preventDefault(); editor.focus() }}>
 				<Dropdown.Item disabled={!multiple} onSelect={() => tidyGrid(editor, grid)}>Tidy into grid <kbd>Y</kbd></Dropdown.Item>
 				<Dropdown.Item disabled={!multiple} onSelect={() => setOpen(true)}>Grid settings…</Dropdown.Item>
+				<Dropdown.Item onSelect={() => autoLayoutBoard(editor)}>Auto-layout board</Dropdown.Item>
+				<Dropdown.Separator />
+				<Dropdown.Label>Match size</Dropdown.Label>
+				{([['width', 'Match width'], ['height', 'Match height'], ['both', 'Match both']] as [MatchSizeMode, string][]).map(([mode, label]) => (
+					<Dropdown.Item key={mode} disabled={!multiple} onSelect={() => matchSelectionSize(editor, mode)}>{label}</Dropdown.Item>
+				))}
+				<Dropdown.Separator />
+				<Dropdown.Label>Sort selection</Dropdown.Label>
+				{([['name', 'Sort by name'], ['area', 'Sort by size'], ['aspect', 'Sort by aspect ratio'], ['color', 'Sort by color'], ['date', 'Sort by import date']] as [SortMode, string][]).map(([mode, label]) => (
+					<Dropdown.Item key={mode} disabled={!multiple} onSelect={() => void sortSelection(editor, mode, grid.gap)}>{label}</Dropdown.Item>
+				))}
+				<Dropdown.Separator />
 				{action('Group', () => editor.groupShapes(ids))}
 				{action('Ungroup', () => editor.ungroupShapes(ids), grouped)}
 				<Dropdown.Separator />
@@ -201,19 +218,66 @@ function ArrangeMenu({ editor }: { editor: Editor }) {
 	</Dialog></>
 }
 
-export function BoardCanvasControls({ editor }: { editor: Editor }) {
+function CropMaskMenu({ editor }: { editor: Editor }) {
+	const hasImage = useValue('selected images', () => editor.getSelectedShapes().some((s) => s.type === 'image'), [editor])
+	if (!hasImage) return null
+	const presets: Array<[CropPreset, string]> = [
+		['circle', 'Toggle circle mask'],
+		['square', 'Crop 1:1 square'],
+		['16:9', 'Crop 16:9 wide'],
+		['4:3', 'Crop 4:3 classic'],
+		['4:5', 'Crop 4:5 portrait'],
+		['reset', 'Reset crop & mask'],
+	]
+	return (
+		<Dropdown.Root modal={false}>
+			<Dropdown.Trigger className="board-arrange" title="Crop and mask"><Crop size={14} /> Crop</Dropdown.Trigger>
+			<Dropdown.Portal>
+				<Dropdown.Content className="board-control-menu" align="end" sideOffset={10} collisionPadding={10}>
+					<Dropdown.Label>Crop & Mask</Dropdown.Label>
+					{presets.map(([preset, label]) => (
+						<Dropdown.Item key={preset} onSelect={() => applyCropPreset(editor, preset)}>{label}</Dropdown.Item>
+					))}
+				</Dropdown.Content>
+			</Dropdown.Portal>
+		</Dropdown.Root>
+	)
+}
+
+export function BoardCanvasControls({
+	editor,
+	showMinimap,
+	onToggleMinimap,
+	onOpenCloudImport,
+	onImportFolderFiles,
+}: {
+	editor: Editor
+	showMinimap: boolean
+	onToggleMinimap: () => void
+	onOpenCloudImport: () => void
+	onImportFolderFiles: (files: File[], label: string) => void
+}) {
 	const input = useRef<HTMLInputElement>(null)
+	const folderInput = useRef<HTMLInputElement>(null)
 	const activeTool = useValue('active Board tool', () => editor.getCurrentToolId(), [editor])
 	const readOnly = useValue('Board read only', () => editor.getIsReadonly(), [editor])
 	const selection = useValue('Board selection', () => editor.getSelectedShapeIds(), [editor])
+	const selectedMedia = useValue(
+		'Board selected media',
+		() => editor.getSelectedShapes().filter((s) => s.type === 'image' || s.type === 'video' || s.type === 'board-link'),
+		[editor],
+	)
 	const canUndo = useValue('Board can undo', () => editor.canUndo(), [editor])
 	const canRedo = useValue('Board can redo', () => editor.canRedo(), [editor])
 	const zoom = useValue('Board zoom', () => editor.getZoomLevel() * 100, [editor])
+	const [smartAuto, setSmartAuto] = useState(getSmartAutoplay)
 	const zoomLabel = zoom < 1 ? zoom.toFixed(1) : Math.floor(zoom)
 	const selectTool = (id: string) => {
 		editor.setCurrentTool(id)
 		editor.focus()
 	}
+
+	useEffect(() => subscribeSmartAutoplay(() => setSmartAuto(getSmartAutoplay())), [])
 
 	return <div className="board-canvas-controls">
 		<div className="board-tool-rail" role="toolbar" aria-label="Drawing tools">
@@ -226,18 +290,55 @@ export function BoardCanvasControls({ editor }: { editor: Editor }) {
 				<input ref={input} type="file" accept="image/*,video/*" multiple hidden onChange={event => {
 					const files = Array.from(event.currentTarget.files ?? [])
 					event.currentTarget.value = ''
-					if (files.length) void editor.putExternalContent({ type: 'files', files, point: editor.getViewportPageBounds().center })
-						.catch(error => window.alert(error instanceof Error ? error.message : 'Could not insert media.'))
+					if (files.length >= 8) {
+						onImportFolderFiles(files, `${files.length} files`)
+					} else if (files.length) {
+						void editor.putExternalContent({ type: 'files', files, point: editor.getViewportPageBounds().center })
+							.catch(error => window.alert(error instanceof Error ? error.message : 'Could not insert media.'))
+					}
 					editor.focus()
 				}} />
-				<button type="button" className="board-tool" data-tool="media" aria-label="Add media" title="Add media" onClick={() => input.current?.click()}>
+				<input
+					ref={folderInput}
+					type="file"
+					multiple
+					hidden
+					{...({ webkitdirectory: '', directory: '' } as Record<string, string>)}
+					onChange={(event) => {
+						const files = Array.from(event.currentTarget.files ?? [])
+						event.currentTarget.value = ''
+						if (files.length) {
+							const folderName = files[0]?.webkitRelativePath?.split('/')[0] || `${files.length} files`
+							onImportFolderFiles(files, folderName)
+						}
+						editor.focus()
+					}}
+				/>
+				<button type="button" className="board-tool" data-tool="media" aria-label="Add media" title="Add media files" onClick={() => input.current?.click()}>
 					<ImagePlus size={19} strokeWidth={1.8} /><span>Media</span>
+				</button>
+				<button type="button" className="board-tool" data-tool="folder" aria-label="Import folder" title="Import whole folder" onClick={() => folderInput.current?.click()}>
+					<FolderUp size={19} strokeWidth={1.8} /><span>Folder</span>
+				</button>
+				<button type="button" className="board-tool" data-tool="link" aria-label="Add link or embed" title="Add link, YouTube, Figma, or cloud URL" onClick={onOpenCloudImport}>
+					<Link2 size={19} strokeWidth={1.8} /><span>Link</span>
 				</button>
 			</>}
 		</div>
 		{!readOnly && selection.length > 0 && <div className="board-selection-controls" role="group" aria-label="Selection actions">
 			<span>{selection.length} selected</span>
 			<ArrangeMenu editor={editor} />
+			<CropMaskMenu editor={editor} />
+			{selectedMedia.length > 0 && (
+				<button type="button" title="Focus view (Space)" aria-label="Focus view" onClick={() => openInFocusView(selectedMedia[0].id)}>
+					<Maximize2 size={16} />
+				</button>
+			)}
+			{selectedMedia.some((s) => s.type === 'image' || s.type === 'video') && (
+				<button type="button" title="Download original file(s)" aria-label="Download originals" onClick={() => void downloadSelectedOriginals(editor)}>
+					<Download size={16} />
+				</button>
+			)}
 			<button type="button" title="Duplicate selection" aria-label="Duplicate selection" onClick={() => { editor.duplicateShapes(selection, { x: 16, y: 16 }); editor.focus() }}><Copy size={17} /></button>
 			<button type="button" title="Delete selection" aria-label="Delete selection" onClick={() => { editor.deleteShapes(selection); editor.focus() }}><Trash2 size={17} /></button>
 		</div>}
@@ -247,10 +348,16 @@ export function BoardCanvasControls({ editor }: { editor: Editor }) {
 				<button type="button" aria-label="Redo" title="Redo" disabled={!canRedo} onClick={() => { editor.redo(); editor.focus() }}><Redo2 size={17} /></button>
 			</div>}
 			<div className="board-camera">
+				<button type="button" aria-label="Toggle smart autoplay" aria-pressed={smartAuto} className={smartAuto ? 'is-active' : ''} title={smartAuto ? 'Smart autoplay: ON' : 'Smart autoplay: OFF'} onClick={() => setSmartAutoplay(!smartAuto)}>
+					<PlayCircle size={16} />
+				</button>
+				<button type="button" aria-label="Toggle minimap" aria-pressed={showMinimap} className={showMinimap ? 'is-active' : ''} title="Minimap (M)" onClick={onToggleMinimap}>
+					<Map size={16} />
+				</button>
 				<button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => editor.zoomOut()}><Minus size={17} /></button>
 				<button type="button" className="board-zoom-level" aria-label={`Reset zoom from ${zoomLabel}%`} title="Reset zoom" onClick={() => editor.resetZoom()}>{zoomLabel}%</button>
 				<button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => editor.zoomIn()}><Plus size={17} /></button>
-				<button type="button" aria-label="Fit board" title="Fit board" onClick={() => editor.zoomToFit()}><Maximize size={16} /></button>
+				<button type="button" aria-label="Fit board" title="Fit board" onClick={() => editor.zoomToFit({ animation: { duration: 220 } })}><Maximize size={16} /></button>
 			</div>
 		</div>
 	</div>

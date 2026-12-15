@@ -218,3 +218,30 @@ GPU regression check at 20% zoom with 500 shapes sharing a synthetic JPEG confir
 ### GPU checklist audit · 2026-12-14
 
 Page 1 now marks verified results individually across the baseline, first GPU pass and engine decision. The mixed-media editing check above 4,000 shapes remains pending. The 4,001-shape run reused a single JPEG, and the mixed-format drop used six files. Framed-board throughput also needs a separate measurement.
+
+
+### Phases 2–5 implementation pass · 2026-12-14 · desktop-shell
+
+Implemented all planned features across Phases 2, 3, 4, and 5 on `desktop-shell` and verified clean TypeScript checking and production bundling (`npm run build` → `tsc && vite build && node server/package-site.mjs` passed in 1.78s):
+
+- **Phase 2 (Tons of images in):**
+  - Whole-folder drag-and-drop (`webkitGetAsEntry` recursive traversal) and folder picker (`src/folderImport.ts`) with batched instant placeholders, neat grid placement, bounded concurrent hydration, and a non-blocking cancelable progress bar.
+  - 3-tier Rust preview pipeline (`sm: 96px`, `md: 384px`, `lg: 1280px`) and content-addressed disk media store under `app_data_dir/media/` (`src-tauri/src/media_store.rs`), bridged via `src/desktopMedia.ts` with IndexedDB 3-tier fallback in web mode.
+  - Upgraded WebGL2 `src/gpuImageLayer.tsx` to 3 zoom-aware texture atlases (`SMALL`, `MEDIUM`, `LARGE`) supporting JPEG, PNG, and WebP previews.
+- **Phase 3 (GIF, MP4 & links):**
+  - Frame-accurate WebCodecs `ImageDecoder` GIF controller (`src/gifDecoder.ts`, `src/BoardImageShape.tsx`) with frame stepping (`-1f`/`+1f`), timeline scrub bar, and loop toggle.
+  - Scrub bar under MP4 videos and GIFs on top of Board's paused-on-open play/pause controls (`src/BoardMediaOverlay.tsx`).
+  - Rich link cards and full-HD YouTube cards (`maxresdefault.jpg` with `hqdefault.jpg` fallback) that play inline on click (`src/BoardLinkCardShape.tsx`).
+  - Fullscreen Focus View lightbox (`src/FocusView.tsx`, shortcut `Space`) with Left/Right arrow navigation, zoom toggle, download original, and grab-a-still.
+- **Phase 4 (Power tools):**
+  - Layers panel (`src/BoardPowerPanels.tsx`) with type filtering, lock/unlock, and z-order front/back controls.
+  - Interactive floating Minimap (`src/BoardMinimap.tsx`, shortcut `M`) with click/drag panning and zoom-to-fit.
+  - Match size (width/height/both), Crop & Mask presets (circle mask, 1:1, 16:9, 4:3, 4:5, reset), Sort selection (name, size, aspect ratio, color, import date), and one-click Auto-layout board (`src/boardPowerTools.ts`).
+  - Opt-in Smart Autoplay toggle, additional embeds (Vimeo, Figma, Loom, Spotify, SoundCloud), and Download Originals.
+- **Phase 5 (Delight):**
+  - Custom tags and instant board search (`Ctrl+K` / `Cmd+K`), 100% offline auto-tagging (orientation, resolution, dominant color, transparency, format), and perceptual dHash visual similarity & duplicate detection (`src/boardDelight.ts`, `src/BoardPowerPanels.tsx`).
+  - Dark board theme toggle persisted per board, fullscreen Present Mode stepping through frames/pages (`src/PresentMode.tsx`), Cloud URL imports for Dropbox/Google Drive/direct media & embeds (`src/CloudImportDialog.tsx`), and Grab-a-still for MP4s and GIFs.
+
+**Verification & remaining gaps:**
+- Verified: `npm run build` (`tsc && vite build && node server/package-site.mjs`) passed with zero errors.
+- Pending hardware/runtime checks: `cargo check` / `tauri build` was not run locally because `rustc`/`cargo` is not installed on this Windows machine (covered by `.github/workflows/desktop.yml` or once Rust is installed). Live benchmarks for the 500-photo folder drop and 5,000-image <2s open target remain to be measured in the running app.

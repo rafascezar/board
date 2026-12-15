@@ -1,6 +1,13 @@
+mod media_store;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   tauri::Builder::default()
+    .invoke_handler(tauri::generate_handler![
+      media_store::store_media_bytes,
+      media_store::get_media_preview,
+      media_store::list_media_stats,
+    ])
     .setup(|app| {
       if cfg!(debug_assertions) {
         app.handle().plugin(
