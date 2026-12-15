@@ -15,6 +15,7 @@ export type BoardMeta = {
 		background: string
 		gridEnabled: boolean
 		gridSize: number
+		darkMode?: boolean
 	}
 }
 

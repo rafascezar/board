@@ -60,5 +60,23 @@ This file records decisions that future work must preserve unless Rafael explici
 
 ## Current verified release
 
-Board v0.5.7 is the current release as of November 24, 2026. The canonical live status and remaining work are in `ROADMAP.md`; do not treat this dated sentence as a substitute for checking `package.json` and Git history.
+Board v1.0.0 is the current release as of December 15, 2026. The canonical live status and remaining work are in `ROADMAP.md`; do not treat this dated sentence as a substitute for checking `package.json` and Git history.
 
+
+## Desktop direction · 2026-12-14
+
+Target Windows and Intel Macs with Tauri 2 and Rust. Keep tldraw for editing, selection, undo, groups, snapping, native records, backups and Miro compatibility. Use WebGL2 for zoomed-out image previews. Chromium passed the 55–60 fps zoom target at 10,000 generated images. Reconsider a custom GPU engine if representative desktop workloads miss that target after tuning. Keep tldraw imports in any migration. Review production licensing before distribution.
+
+Prioritize fast navigation, bulk import and organization for a solo image-heavy workspace with occasional video. Follow with media scrubbing, GIF stepping and link previews. Use portable backups for migration and verify originals before moving to file storage. Desktop authentication remains separate work.
+
+
+## Media storage, custom link cards, and offline intelligence · 2026-12-14
+
+- Desktop media originals are stored content-addressed by SHA-256 under `app_data_dir/media/originals/` with 3 pre-generated JPEG preview tiers (`sm: 96px`, `md: 384px`, `lg: 1280px`) in `app_data_dir/media/previews/`; web mode uses an equivalent IndexedDB preview cache (`board.previews.v1`).
+- Rich link cards and click-to-play embeds (YouTube HD, Vimeo, Figma, Loom, Spotify, SoundCloud) use a custom tldraw `board-link` shape registered via `TLGlobalShapePropsMap`, keeping documents serializable and editable without external paid APIs.
+- Auto-tagging and visual similarity/duplicate detection run 100% offline on-device (color/orientation/resolution heuristics and 64-bit perceptual dHash) with zero external AI/API calls.
+- Smart Autoplay is opt-in and off by default, preserving the durable rule that GIFs and MP4s arrive paused on open and refresh.
+
+## Local history · 2026-12-15
+
+Keep the newest 50 document versions per board in local IndexedDB. Save the current state before restoring, retain referenced originals during cleanup, and reopen media paused. Versions are local to this profile and separate from cloud revisions and portable backups.

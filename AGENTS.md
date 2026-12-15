@@ -24,3 +24,9 @@ Then inspect `package.json`, Git status, recent commits, and the relevant source
 
 A future chat can resume with: “Open the Board repository. Read `PROJECT_BRIEF.md`, `DECISIONS.md`, `ROADMAP.md`, `README.md`, and `AGENTS.md`, then inspect Git status and continue from the current release.”
 
+
+## Onlook progress tracking
+
+In the Onlook workspace, always check Page 1 → Action plan (../plan.html) before choosing work. Compare the phase and its completion criteria with ROADMAP.md and the running app. After verification, update both records and report the current phase and remaining checks. Windows testing can wait for access while independent Mac work proceeds.
+
+After every verified milestone, commit and publish code and progress notes to the active development branch on GitHub. Verify the remote branch and disclose any gap. The configured rafascezar/board repository was public on 2026-12-14. Exclude secrets, local paths, private documents, user media and test artifacts.

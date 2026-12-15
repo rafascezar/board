@@ -1,26 +1,69 @@
 import { useEffect, useRef, useState } from 'react'
-import { Tldraw, type Editor, type TLComponents } from 'tldraw'
+import { boardThemes, boardOverlays } from './BoardGuides'
+import { createShapeId, getUserPreferences, Tldraw, type Editor, type TLAssetId, type TLComponents, type TLShapeId } from 'tldraw'
 import { importMiroItems, type MiroImportProgress, type MiroItem } from './miroImport'
 import { exportBoardBackup, restoreBoardBackup } from './boardBackup'
 import { CloudRevisionConflict, getCloudLicense, saveCloudLicense, listCloudBoards, pullCloudBoard, pushCloudBoard, type CloudBoard } from './workspaceSync'
 import { BOARD_NAME } from './version'
 import { createBoardMeta, loadBoards, saveBoards, type BoardMeta } from './boards'
+import { BoardBackground } from './gpuImageLayer'
 import { BoardImageShapeUtil } from './BoardImageShape'
-import { BoardMediaOverlay } from './BoardMediaOverlay'
+import { getGifController } from './gifDecoder'
+import { BoardLinkCardShapeUtil, parseLinkEmbed, fetchLinkMetadata } from './BoardLinkCardShape'
+import { BoardMediaOverlay, registerFocusViewHandler } from './BoardMediaOverlay'
 import { BoardCanvasControls, BoardPages } from './BoardCanvasControls'
+import { BoardMinimap } from './BoardMinimap'
+import { BoardSidePanel, type SidePanelTab } from './BoardPowerPanels'
+import { FocusView } from './FocusView'
+import { PresentMode } from './PresentMode'
+import { CloudImportDialog } from './CloudImportDialog'
+import {
+	dataTransferHasFolderOrBulkMedia,
+	extractMediaFromDataTransfer,
+	findUnfinishedImports,
+	hydratePlaceholders,
+	importMediaFilesWithPlaceholders,
+	matchFilesToPlaceholders,
+	type FolderImportProgress,
+} from './folderImport'
+import { UnfinishedImportBar } from './UnfinishedImportBar'
+import { getVersionAssetIds, saveVersion } from './boardVersions'
+import { VersionHistoryDialog, useAutoVersions } from './VersionHistory'
 import { Badge } from './components/ui/badge'
 import { Button } from './components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './components/ui/dialog'
-import { ArrowLeft, Check, Cloud, CloudDownload, Download, FolderOpen, LayoutDashboard, LockKeyhole, Pencil, Plus, ShieldCheck, Sparkles, Trash2, Upload } from 'lucide-react'
+import { ArrowLeft, Check, Cloud, CloudDownload, Download, FolderOpen, History, Layers, LayoutDashboard, LockKeyhole, Moon, Pencil, Plus, Presentation, Search, ShieldCheck, Sparkles, Sun, Trash2, Upload, X } from 'lucide-react'
 
 const LICENSE_STORAGE_KEY = 'board.tldraw.license.v1'
+// Local development runs without the Site backend; tldraw needs no key on localhost.
+const LOCAL_DEV_LICENSE = 'local-dev'
+// The Tauri desktop shell also runs without the Site backend for now.
+const IS_DESKTOP = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+const LOCAL_ONLY = import.meta.env.DEV || IS_DESKTOP
 const ACTIVE_BOARD_STORAGE_KEY = 'board.active-board.v1'
-const IS_LOCAL_DEV = import.meta.env.DEV
 const MAX_MEDIA_SIZE = 100 * 1024 * 1024
 const BOARD_ZOOM_STEPS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 4, 8]
 const BOARD_ZOOM_SPEED = 1.6
-const BOARD_SHAPE_UTILS = [BoardImageShapeUtil]
+const BOARD_SHAPE_UTILS = [BoardImageShapeUtil, BoardLinkCardShapeUtil]
+const BOARD_OPTIONS = { maxShapesPerPage: 50_000 }
+// Passed at mount (not only in onMount) so tldraw sizes its pattern tiles once for Board's zoom range.
+const BOARD_CAMERA_OPTIONS = { zoomSteps: BOARD_ZOOM_STEPS, zoomSpeed: BOARD_ZOOM_SPEED }
+
+// tldraw never deletes an asset when its last shape goes (undo needs it), so every deleted photo stayed in
+// the saved board and in backups. Undo history doesn't survive a reload, so on open nothing can bring
+// those assets back — except a saved version, so assets a version still uses are kept.
+function pruneUnusedAssets(editor: Editor, keep: Set<string>) {
+	const used = new Set<unknown>(keep)
+	const assets: TLAssetId[] = []
+	for (const record of editor.store.allRecords()) {
+		if (record.typeName === 'shape') used.add((record.props as { assetId?: unknown }).assetId)
+		else if (record.typeName === 'asset') assets.push(record.id)
+	}
+	const unused = assets.filter((id) => !used.has(id))
+	if (unused.length) editor.deleteAssets(unused)
+}
 const BOARD_COMPONENTS: TLComponents = {
+	Background: BoardBackground,
 	StylePanel: null, MenuPanel: null, PageMenu: null, QuickActions: null,
 	ActionsMenu: null, NavigationPanel: null, Toolbar: null,
 	InFrontOfTheCanvas: BoardMediaOverlay,
@@ -45,7 +88,7 @@ function App() {
 	const [editor, setEditor] = useState<Editor | null>(null)
 	const [showCloud, setShowCloud] = useState(false)
 	const [cloudReady, setCloudReady] = useState(false)
-	const [licenseLoading, setLicenseLoading] = useState(!IS_LOCAL_DEV)
+	const [licenseLoading, setLicenseLoading] = useState(true)
 	const [licenseError, setLicenseError] = useState('')
 	const [cloudBoards, setCloudBoards] = useState<CloudBoard[]>([])
 	const [cloudStatus, setCloudStatus] = useState('')
@@ -54,10 +97,11 @@ function App() {
 	const cloudBusyRef = useRef(false)
 	const syncWorkspaceRef = useRef<() => Promise<void>>(async () => {})
 	const syncTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-	const [licenseKey, setLicenseKey] = useState(() => localStorage.getItem(LICENSE_STORAGE_KEY) ?? '')
+	const [licenseKey, setLicenseKey] = useState(() => localStorage.getItem(LICENSE_STORAGE_KEY) ?? (LOCAL_ONLY ? LOCAL_DEV_LICENSE : ''))
 	const [licenseDraft, setLicenseDraft] = useState('')
 	const backupInputRef = useRef<HTMLInputElement>(null)
 	const [showBackup, setShowBackup] = useState(false)
+	const [showVersions, setShowVersions] = useState(false)
 	const [backupBusy, setBackupBusy] = useState(false)
 	const [backupMessage, setBackupMessage] = useState('')
 	const [showMiroImport, setShowMiroImport] = useState(false)
@@ -74,13 +118,26 @@ function App() {
 	})
 	const activeBoard = boards.find((board) => board.id === activeBoardId)
 
+	// Phases 2-5 workspace state
+	const [folderProgress, setFolderProgress] = useState<FolderImportProgress | null>(null)
+	const folderAbortRef = useRef<AbortController | null>(null)
+	const [focusShapeId, setFocusShapeId] = useState<TLShapeId | null>(null)
+	const [presentMode, setPresentMode] = useState(false)
+	const [showMinimap, setShowMinimap] = useState(false)
+	const [sidePanelTab, setSidePanelTab] = useState<SidePanelTab | null>(null)
+	const [showCloudImport, setShowCloudImport] = useState(false)
+	const darkBoard = Boolean(activeBoard?.settings?.darkMode)
+
 	const commitBoards = (next: BoardMeta[]) => {
 		saveBoards(next)
 		setBoards(next)
 	}
 
 	useEffect(() => {
-		if (IS_LOCAL_DEV) return
+		if (LOCAL_ONLY) {
+			setLicenseLoading(false)
+			return
+		}
 		let active = true
 		void (async () => {
 			try {
@@ -280,7 +337,7 @@ function App() {
 		<DialogTitle>Cloud workspace sync</DialogTitle>
 		<DialogDescription>Boards and media sync across devices signed into this Board account.</DialogDescription>
 		<Button type="button" disabled={cloudBusy || !cloudReady} onClick={() => void syncWorkspaceRef.current()}>Sync workspace now</Button>
-		<p role="status">{cloudBusy ? cloudProgress || 'Checking cloud workspace…' : cloudStatus || (IS_LOCAL_DEV ? 'Local development mode. Cloud sync is available on the deployed Site.' : '')}</p>
+		<p role="status">{cloudBusy ? cloudProgress || 'Checking cloud workspace…' : cloudStatus}</p>
 	</DialogContent></Dialog>
 
 	const openBoard = (id: string) => {
@@ -309,13 +366,156 @@ function App() {
 
 	const mountEditor = (editor: Editor) => {
 		editorRef.current = editor
+		if (getUserPreferences().isSnapMode == null) editor.user.updateUserPreferences({ isSnapMode: true })
 		const settings = activeBoard?.settings ?? { background: '#f8fafc', gridEnabled: true, gridSize: 20 }
 		editor.updateDocumentSettings({ name: activeBoard?.name ?? BOARD_NAME, gridSize: settings.gridSize })
 		editor.setCameraOptions({ zoomSteps: BOARD_ZOOM_STEPS, zoomSpeed: BOARD_ZOOM_SPEED })
 		editor.updateInstanceState({ isGridMode: settings.gridEnabled })
 		const media = editor.getCurrentPageShapes().filter((shape) => shape.type === 'image' || shape.type === 'video')
 		editor.updateShapes(media.map((shape) => ({ id: shape.id, type: shape.type, props: shape.type === 'video' ? { playing: false, autoplay: false } : { playing: false } })) as never)
+		const boardId = activeBoard?.id
+		if (boardId) {
+			// Clean up first (keeping what older versions need), then record the board as opened.
+			void getVersionAssetIds(boardId)
+				.catch(() => null)
+				.then((keep) => {
+					if (editorRef.current !== editor) return
+					if (keep) pruneUnusedAssets(editor, keep)
+					return saveVersion(editor, boardId, 'opened')
+				})
+				.catch((error: unknown) => console.warn('Could not save a board version:', error))
+		}
+		editor.user.updateUserPreferences({ colorScheme: activeBoard?.settings?.darkMode ? 'dark' : 'light' })
 		setEditor(editor)
+	}
+
+	// Register Focus View handler + global shortcuts (Ctrl/Cmd+K search, M minimap, Space focus view).
+	useEffect(() => {
+		registerFocusViewHandler((id) => setFocusShapeId(id))
+		return () => registerFocusViewHandler(null)
+	}, [])
+
+	useEffect(() => {
+		if (!editor) return
+		editor.user.updateUserPreferences({ colorScheme: darkBoard ? 'dark' : 'light' })
+	}, [editor, darkBoard])
+
+	useAutoVersions(editor, activeBoard?.id)
+
+	useEffect(() => {
+		if (!editor || presentMode || focusShapeId) return
+		const onPaste = (event: ClipboardEvent) => {
+			if (editor.getIsReadonly() || editor.getEditingShapeId() || event.defaultPrevented ||
+				(event.target instanceof Element && event.target.closest('input,textarea,[contenteditable],[role="dialog"]'))) return
+			const data = event.clipboardData
+			if (!data || data.files.length || data.getData('text/html').includes('<tldraw')) return
+			const text = data.getData('text/plain').trim()
+			if (!/^https?:\/\/\S+$/i.test(text) || !URL.canParse(text)) return
+			event.preventDefault()
+			event.stopPropagation()
+			const { defaultW: w, defaultH: h, ...link } = parseLinkEmbed(text)
+			const center = editor.getViewportPageBounds().center
+			const id = createShapeId()
+			editor.markHistoryStoppingPoint('Paste link')
+			editor.createShape({ id, type: 'board-link', x: center.x - w / 2, y: center.y - h / 2,
+				props: { ...link, w, h, description: '' } }).select(id)
+			void fetchLinkMetadata(link.url, link.provider).then(meta => {
+				if (editorRef.current !== editor || !editor.getShape(id)) return
+				const props = Object.fromEntries(Object.entries(meta).filter(([, value]) => value))
+				editor.run(() => { editor.updateShape({ id, type: 'board-link', props }) }, { history: 'ignore' })
+			})
+		}
+		const onArrow = (event: KeyboardEvent) => {
+			if (!['ArrowLeft', 'ArrowRight'].includes(event.key) || event.altKey || event.shiftKey || event.ctrlKey || event.metaKey ||
+				editor.getEditingShapeId() || (event.target instanceof Element && event.target.closest('input,textarea,[contenteditable],[role="dialog"],[role="menu"]'))) return
+			const shape = editor.getOnlySelectedShape()
+			const gif = shape && getGifController(shape.id)
+			if (!gif) return
+			event.preventDefault()
+			event.stopPropagation()
+			gif.step(event.key === 'ArrowLeft' ? -1 : 1)
+		}
+		window.addEventListener('paste', onPaste, true)
+		window.addEventListener('keydown', onArrow, true)
+		return () => {
+			window.removeEventListener('paste', onPaste, true)
+			window.removeEventListener('keydown', onArrow, true)
+		}
+	}, [editor, presentMode, focusShapeId])
+
+	useEffect(() => {
+		if (!editor || !activeBoard) return
+		const onKey = (e: KeyboardEvent) => {
+			if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+				e.preventDefault()
+				setSidePanelTab((cur) => (cur === 'search' ? null : 'search'))
+				return
+			}
+			const inField = e.target instanceof Element && e.target.closest('input, textarea, [contenteditable], [role="dialog"], [role="menu"]')
+			if (inField || editor.getEditingShapeId() || presentMode || focusShapeId) return
+			if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'm') {
+				e.preventDefault()
+				setShowMinimap((m) => !m)
+			} else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key === ' ') {
+				const selected = editor.getSelectedShapes().find((s) => s.type === 'image' || s.type === 'video' || s.type === 'board-link')
+				if (selected && editor.isIn('select.idle')) {
+					e.preventDefault()
+					setFocusShapeId(selected.id)
+				}
+			}
+		}
+		window.addEventListener('keydown', onKey)
+		return () => window.removeEventListener('keydown', onKey)
+	}, [editor, activeBoard, presentMode, focusShapeId])
+
+	const toggleDarkBoard = () => {
+		if (!activeBoard) return
+		const nextDark = !darkBoard
+		commitBoards(loadBoards().map((b) => b.id === activeBoard.id ? {
+			...b,
+			settings: { background: b.settings?.background ?? '#f9f7f2', gridEnabled: b.settings?.gridEnabled ?? true, gridSize: b.settings?.gridSize ?? 20, darkMode: nextDark },
+		} : b))
+	}
+
+	const runFolderImport = async (files: File[], label: string, point?: { x: number; y: number }) => {
+		const ed = editorRef.current
+		if (!ed || !files.length) return
+		folderAbortRef.current?.abort()
+		const abort = new AbortController()
+		folderAbortRef.current = abort
+		const onProgress = (progress: FolderImportProgress) => setFolderProgress(progress)
+		// Files that belong to placeholders from an unfinished import fill them in place; the rest import as new.
+		const { matched, unmatched } = matchFilesToPlaceholders(ed, findUnfinishedImports(ed), files)
+		if (matched.length) {
+			ed.markHistoryStoppingPoint('Finish import')
+			await hydratePlaceholders(ed, matched, unmatched.length ? `${matched.length} unfinished files` : label, onProgress, abort.signal)
+		}
+		if (unmatched.length && !abort.signal.aborted) {
+			const origin = point ?? ed.getViewportPageBounds().center
+			await importMediaFilesWithPlaceholders(ed, unmatched, origin, label, onProgress, abort.signal)
+		}
+		setTimeout(() => {
+			setFolderProgress((cur) => (cur && cur.completed >= cur.total ? null : cur))
+		}, 1800)
+	}
+
+	const handleCanvasDropCapture = (event: React.DragEvent<HTMLDivElement>) => {
+		if (!editorRef.current || editorRef.current.getIsReadonly()) return
+		// While placeholders wait for their files, any file drop goes through the folder import so it can fill them.
+		const resuming = event.dataTransfer.types.includes('Files') && findUnfinishedImports(editorRef.current).length > 0
+		if (!resuming && !dataTransferHasFolderOrBulkMedia(event.dataTransfer)) return
+		event.preventDefault()
+		event.stopPropagation()
+		const dropPoint = editorRef.current.screenToPage({ x: event.clientX, y: event.clientY })
+		const dt = event.dataTransfer
+		setFolderProgress({ label: 'Scanning folder…', completed: 0, total: 1, failed: 0, phase: 'scanning', cancelled: false })
+		void extractMediaFromDataTransfer(dt).then(({ entries, folderName }) => {
+			if (!entries.length) {
+				setFolderProgress(null)
+				return
+			}
+			void runFolderImport(entries.map((e) => e.file), folderName, dropPoint)
+		})
 	}
 
 	const downloadBackup = async () => {
@@ -470,7 +670,7 @@ function App() {
 	}
 
 	if (licenseLoading && !licenseKey) return <main className="license-screen"><p role="status">Opening {BOARD_NAME}…</p></main>
-	if (!licenseKey && !IS_LOCAL_DEV) return (
+	if (!licenseKey) return (
 		<main className="license-screen"><section className="license-card">
 			<div className="brand-mark"><Sparkles size={20} /></div><p className="eyebrow">{BOARD_NAME} setup</p><h1>Activate {BOARD_NAME}</h1>
 			<p>If this account is new, add your tldraw license once. To transfer an existing license, open Board on the computer where it is already saved.</p>
@@ -487,7 +687,7 @@ function App() {
 			<aside className="home-sidebar"><div className="home-brand"><span className="brand-mark"><Sparkles size={18} /></span><span>{BOARD_NAME}</span></div><nav><span className="sidebar-link active"><LayoutDashboard size={18} />All boards</span></nav><div className="sidebar-security"><ShieldCheck size={18} /><div><strong>Private workspace</strong><span>Only you can access it</span></div></div></aside>
 			<section className="home-screen">
 				<header className="home-header"><div><span className="home-mobile-brand">{BOARD_NAME}</span><Badge><LockKeyhole size={12} />Local-first</Badge><h1>Your boards</h1><p>Pick up where you left off, or start with a blank canvas.</p></div><div className="home-backup-actions">
-					<Button variant="outline" type="button" onClick={() => setShowCloud(true)}>{cloudLabel}</Button>
+					{LOCAL_ONLY ? <span>Local only</span> : <Button variant="outline" type="button" onClick={() => setShowCloud(true)}>{cloudLabel}</Button>}
 					<input ref={backupInputRef} type="file" accept=".board,application/octet-stream" hidden onChange={(event) => {
 						const file = event.currentTarget.files?.[0]
 						event.currentTarget.value = ''
@@ -526,31 +726,74 @@ function App() {
 	)
 
 	return (
-		<main className="board-shell board-view">
+		<main className={`board-shell board-view ${darkBoard ? 'is-dark-board' : ''} ${presentMode ? 'is-present-mode' : ''}`}>
 			{cloudDialog}
-			<header className="board-header">
+			{!presentMode && <header className="board-header">
 				<div className="whiteboard-title">
 					<Button className="home-button" variant="ghost" size="icon" type="button" onClick={goHome} aria-label="All boards" title="All boards"><ArrowLeft size={19} /></Button>
 					<div className="current-board"><strong>{activeBoard.name}</strong><span>{BOARD_NAME}</span></div>
 				</div>
 				{editor && <BoardPages editor={editor} />}
 				<div className="board-header-actions">
-					<Button className="whiteboard-sync" variant="ghost" size="sm" type="button" onClick={() => setShowCloud(true)} aria-label="Cloud sync" title={cloudLabel} data-synced={cloudLabel === 'Synced'}>
+					{LOCAL_ONLY ? <span className="whiteboard-sync">Local only</span> : <Button className="whiteboard-sync" variant="ghost" size="sm" type="button" onClick={() => setShowCloud(true)} aria-label="Cloud sync" title={cloudLabel} data-synced={cloudLabel === 'Synced'}>
 						{cloudLabel === 'Synced' ? <Check size={16} /> : <Cloud size={16} />}<span>{cloudLabel}</span>
-					</Button>
+					</Button>}
 					<div className="whiteboard-canvas-actions">
+						<Button variant="ghost" size="icon" type="button" aria-label="Search and tags" title="Search & tags (Ctrl+K)" onClick={() => setSidePanelTab((t) => (t === 'search' ? null : 'search'))}><Search size={17} /></Button>
+						<Button variant="ghost" size="icon" type="button" aria-label="Layers panel" title="Layers & Similar" onClick={() => setSidePanelTab((t) => (t === 'layers' ? null : 'layers'))}><Layers size={17} /></Button>
+						<Button variant="ghost" size="icon" type="button" aria-label="Present mode" title="Present mode" onClick={() => setPresentMode(true)}><Presentation size={17} /></Button>
+						<Button variant="ghost" size="icon" type="button" aria-label={darkBoard ? 'Light board' : 'Dark board'} title={darkBoard ? 'Switch to light board' : 'Switch to dark board'} onClick={toggleDarkBoard}>{darkBoard ? <Sun size={17} /> : <Moon size={17} />}</Button>
 						<Button className="whiteboard-import" variant="ghost" size="sm" type="button" onClick={() => setShowMiroImport(true)} aria-label="Import from Miro" title="Import from Miro"><CloudDownload size={17} /><span>Import from Miro</span></Button>
+						<Button variant="ghost" size="icon" type="button" aria-label="Version history" title="Version history" onClick={() => setShowVersions(true)}><History size={17} /></Button>
 						<Button variant="ghost" size="icon" type="button" aria-label="Board backup" title="Board backup" onClick={() => { setBackupMessage(''); setShowBackup(true) }}><Download size={17} /></Button>
 					</div>
 				</div>
-			</header>
-			<div className="canvas-workspace" style={{ '--board-background': activeBoard.settings?.background === '#f8fafc' ? '#f9f7f2' : activeBoard.settings?.background ?? '#f9f7f2' } as React.CSSProperties}>
-				<div className="canvas-area">
+			</header>}
+			<div className="canvas-workspace" style={{ '--board-background': darkBoard ? '#14111c' : activeBoard.settings?.background === '#f8fafc' ? '#f9f7f2' : activeBoard.settings?.background ?? '#f9f7f2' } as React.CSSProperties}>
+				<div className="canvas-area" onDropCapture={handleCanvasDropCapture}>
 					{syncNotice}
-					<Tldraw key={activeBoard.persistenceKey} persistenceKey={activeBoard.persistenceKey} licenseKey={licenseKey || undefined} maxAssetSize={MAX_MEDIA_SIZE} components={BOARD_COMPONENTS} shapeUtils={BOARD_SHAPE_UTILS} onMount={mountEditor} />
-					{editor && <BoardCanvasControls editor={editor} />}
+					{folderProgress && (
+						<div className="board-folder-progress" role="status" aria-live="polite">
+							<div className="board-folder-progress-top">
+								<strong>
+									{folderProgress.phase === 'scanning'
+										? 'Scanning folder…'
+										: folderProgress.phase === 'placing'
+											? `Placing ${folderProgress.total} placeholders…`
+											: `Importing ${folderProgress.label} · ${folderProgress.completed} / ${folderProgress.total}`}
+								</strong>
+								<button type="button" aria-label="Cancel import" onClick={() => { folderAbortRef.current?.abort(); setFolderProgress(null) }}>
+									<X size={14} />
+								</button>
+							</div>
+							<div className="board-folder-progress-bar">
+								<span style={{ width: `${Math.min(100, Math.round((folderProgress.completed / Math.max(folderProgress.total, 1)) * 100))}%` }} />
+							</div>
+						</div>
+					)}
+					{editor && !folderProgress && !presentMode && (
+						<UnfinishedImportBar editor={editor} onFinish={(files) => void runFolderImport(files, files.length === 1 ? files[0].name : `${files.length} files`)} />
+					)}
+					<Tldraw key={activeBoard.persistenceKey} persistenceKey={activeBoard.persistenceKey} licenseKey={licenseKey === LOCAL_DEV_LICENSE ? undefined : licenseKey} maxAssetSize={MAX_MEDIA_SIZE} themes={boardThemes} overlayUtils={boardOverlays} options={BOARD_OPTIONS} cameraOptions={BOARD_CAMERA_OPTIONS} components={BOARD_COMPONENTS} shapeUtils={BOARD_SHAPE_UTILS} onMount={mountEditor} />
+					{editor && !presentMode && (
+						<BoardCanvasControls
+							editor={editor}
+							showMinimap={showMinimap}
+							onToggleMinimap={() => setShowMinimap((m) => !m)}
+							onOpenCloudImport={() => setShowCloudImport(true)}
+							onImportFolderFiles={(files, label) => void runFolderImport(files, label)}
+						/>
+					)}
+					{editor && !presentMode && showMinimap && <BoardMinimap editor={editor} onClose={() => setShowMinimap(false)} />}
+					{editor && !presentMode && sidePanelTab && (
+						<BoardSidePanel editor={editor} tab={sidePanelTab} onTabChange={setSidePanelTab} onClose={() => setSidePanelTab(null)} />
+					)}
+					{editor && presentMode && <PresentMode editor={editor} onExit={() => setPresentMode(false)} />}
+					{editor && focusShapeId && <FocusView editor={editor} initialShapeId={focusShapeId} onClose={() => setFocusShapeId(null)} />}
 				</div>
 			</div>
+			{editor && <CloudImportDialog editor={editor} open={showCloudImport} onOpenChange={setShowCloudImport} />}
+			<VersionHistoryDialog editor={editor} boardId={activeBoard.id} open={showVersions} onOpenChange={setShowVersions} />
 			<Dialog open={showBackup} onOpenChange={(open) => {
 				if (!backupBusy) {
 					setShowBackup(open)

@@ -37,6 +37,12 @@ Board v0.6.2 removes the Properties sidebar and expands the canvas to fill the w
 
 Board v0.6.3 shows the version beside the product name on Home and in the canvas, including on mobile.
 
+## Board v1.0.0
+
+Paste an image or a single HTTP(S) link on the canvas. Hover over a video timeline to preview a frame without seeking. Playback of MP4, MOV and WebM depends on the system decoder. Select a GIF and press Left or Right to step frames.
+
+Open **Version history** beside Backup to save or restore the document. Board keeps up to 50 versions locally, saving changed documents on open, every ten minutes during editing and when the tab is hidden. A restore first saves the current state and resets session undo. History stays in this profile. Export a portable backup before clearing site data or moving devices.
+
 ## Portable backups
 
 Open a board and select **Board backup → Download backup**. The dated `.board` file contains the editable canvas, its settings, and the original bytes of locally stored or embedded media. Save it in a private folder such as Dropbox. From **Home → Restore backup**, select the file to create a separate board in the current browser. Each transfer uses the file you select.
@@ -105,3 +111,11 @@ The project began from the official tldraw Vite baseline, briefly evaluated Exca
 - Solid, neutral default shapes
 - Portuguese interface
 - Automatic local saving in the versioned Board document format
+
+## Desktop development branch
+
+Use Node, npm and Rust with Tauri 2 platform prerequisites. Run `npm ci` then `npm run app:dev` with port 5173 free. Use `npm run app:build` for packaging. The desktop shell uses local webview storage. Transfer a board with a .board backup. Site sign-in and file-based desktop storage remain pending.
+
+With Vite running, open `/stress.html?sizes=1000,5000,10000&gpu=1` for synthetic JPEG tests or set gpu=0 for the baseline. Record the engine, viewport, image count and each camera phase. The stress page uses temporary data and is excluded from ordinary builds. See ROADMAP.md for measurements.
+
+The desktop branch allows 50,000 shapes per page. Board uses WebGL2 below 50% zoom for 500–21,504 untransformed top-level JPEGs beneath any annotations. Other layouts, unavailable WebGL2 and preview failures use standard rendering. The shape limit describes capacity, not a measured speed guarantee. Local development and Tauri show “Local only” and skip Site sync.
