@@ -60,7 +60,7 @@ This file records decisions that future work must preserve unless Rafael explici
 
 ## Current verified release
 
-Board v1.0.2 is the current release as of December 15, 2026. The canonical live status and remaining work are in `ROADMAP.md`; do not treat this dated sentence as a substitute for checking `package.json` and Git history.
+Board v1.0.3 is the current release as of December 15, 2026. The canonical live status and remaining work are in `ROADMAP.md`; do not treat this dated sentence as a substitute for checking `package.json` and Git history.
 
 
 ## Desktop direction · 2026-12-14
@@ -80,3 +80,9 @@ Prioritize fast navigation, bulk import and organization for a solo image-heavy 
 ## Local history · 2026-12-15
 
 Keep the newest 50 document versions per board in local IndexedDB. Save the current state before restoring, retain referenced originals during cleanup, and reopen media paused. Versions are local to this profile and separate from cloud revisions and portable backups.
+
+## Untrusted content and cloud conflicts · 2026-12-15
+
+- The desktop webview runs under a content security policy (`src-tauri/tauri.conf.json`): scripts only from the app itself (no inline scripts or `eval`), iframes only from the supported embed players, and no plugins. Add a host to `frame-src` and to `EMBED_HOSTS` in `BoardLinkCardShape.tsx` together when adding an embed provider.
+- Treat every shape prop as untrusted because boards arrive from backups, cloud pulls and pastes. Link cards load only `https` embeds on known player hosts, in a sandboxed iframe, and open only `http(s)` links. Imported HTML (Miro) is parsed with `DOMParser`, never assigned to `innerHTML`.
+- Resolving a cloud conflict never discards local work. The conflicted board stays in Home as "(local copy)" with a new cloud id and syncs as its own board; the latest cloud version is added beside it.

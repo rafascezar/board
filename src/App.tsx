@@ -320,11 +320,16 @@ function App() {
 					const current = registry.find(item => item.id === board.id)
 					if (!current?.cloudConflict || current.cloudDirty !== board.cloudDirty ||
 						localStorage.getItem(ACTIVE_BOARD_STORAGE_KEY) === board.id) continue
-					// Keep the previous IndexedDB document recoverable on this device.
-					localStorage.setItem('board.conflict-archive.' + current.id, JSON.stringify(current))
-					commitBoards(existing
-						? registry.filter(item => item.id !== board.id)
-						: registry.map(item => item.id === board.id ? replacement : item))
+					// Never discard local work: keep the conflicted board in Home as a separate
+					// "(local copy)" with its own new cloud id, so the next sync saves it as a new
+					// cloud board instead of conflicting again, and add the cloud version beside it.
+					const { cloud: _staleLink, ...detached } = current
+					const localCopy: BoardMeta = {
+						...detached, name: `${current.name} (local copy)`, cloudId: crypto.randomUUID(),
+						cloudConflict: false, cloudDirty: crypto.randomUUID(), updatedAt: new Date().toISOString(),
+					}
+					commitBoards(registry.flatMap(item => item.id !== board.id ? [item]
+						: existing ? [localCopy] : [localCopy, replacement]))
 				} catch (error) {
 					failures.push(`${board.name}: ${error instanceof Error ? error.message : 'Could not load the cloud version.'}`)
 				}
@@ -334,7 +339,8 @@ function App() {
 		})
 	}
 	const conflictNotices = conflicts.length > 0 && <div className="board-sync-notice" role="status">
-		<span>Newer cloud versions are available for {conflicts.map(board => board.name).join(', ')}.</span>
+		<span>Newer cloud versions are available for {conflicts.map(board => board.name).join(', ')}.
+			Your edits on this device are kept as a separate “(local copy)” board.</span>
 		<Button type="button" variant="outline" size="sm" disabled={!cloudReady || cloudBusy}
 			onClick={useLatestCloudVersions}>Use latest cloud versions</Button>
 	</div>

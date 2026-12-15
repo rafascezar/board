@@ -61,6 +61,16 @@ Introduces Board's unified **Quiet Swiss Gallery** design system (inspired by Co
 - **Achromatic chrome everywhere:** Harmonized Home, dialogs, Layers/Tags/Similar drawer, Minimap, Rich Link & YouTube cards, Focus View, Present Mode, import progress bars, tldraw popovers, and full Dark Board mode (including Radix portals), reserving magenta (`#e92784`) strictly for spatial guides and Smart Selection handles.
 - **Self-hosted variable typography:** Bundles `@fontsource-variable/dm-sans` (`wght` + `opsz` optical sizing, Regular `400` + Bold `700`) offline for web, desktop, and Site builds, with opaque ClearType-safe chrome surfaces for crisp Windows and macOS rendering.
 
+## Board v1.0.3
+
+Fixes from a full code review, focused on safety and preserving work:
+
+- **Safer embeds and links:** Link cards only play embeds from the supported players (YouTube, Vimeo, Figma, Loom, Spotify, SoundCloud) over `https`, inside a sandboxed frame, and only open `http`/`https` links, even when a board comes from a backup, the cloud or a paste.
+- **Safer Miro import:** Miro text is read from an inert copy of its HTML, so nothing in a Miro board can load or run in Board.
+- **Desktop content security policy:** The desktop app only runs its own scripts and only frames the supported players.
+- **Cloud conflicts keep your work:** Choosing **Use latest cloud versions** keeps your edits on this device as a separate "(local copy)" board, which syncs as its own cloud board, and adds the cloud version beside it.
+- **Site build on Windows:** The packaged Site now serves its scripts, styles and fonts correctly when built on Windows.
+
 ## Portable backups
 
 Open a board and select **Board backup → Download backup**. The dated `.board` file contains the editable canvas, its settings, and the original bytes of locally stored or embedded media. Save it in a private folder such as Dropbox. From **Home → Restore backup**, select the file to create a separate board in the current browser. Each transfer uses the file you select.

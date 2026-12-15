@@ -181,6 +181,41 @@ export function parseLinkEmbed(rawUrl: string): {
 	}
 }
 
+const EMBED_HOSTS = new Set([
+	'www.youtube-nocookie.com',
+	'player.vimeo.com',
+	'www.figma.com',
+	'www.loom.com',
+	'open.spotify.com',
+	'w.soundcloud.com',
+])
+
+/**
+ * Shape props can come from backups, cloud pulls or pasted tldraw content, so never
+ * trust them: only https embeds on the known player hosts may load in an iframe.
+ */
+export function safeEmbedUrl(value: string): string {
+	try {
+		const parsed = new URL(value)
+		return parsed.protocol === 'https:' && EMBED_HOSTS.has(parsed.hostname) ? parsed.href : ''
+	} catch {
+		return ''
+	}
+}
+
+/** Only http(s) links may be opened; anything else (javascript:, data:, file:) is dropped. */
+export function safeLinkUrl(value: string): string {
+	try {
+		const parsed = new URL(value)
+		return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.href : ''
+	} catch {
+		return ''
+	}
+}
+
+/** Third-party players run isolated from the app; they keep scripts, playback and popups. */
+export const EMBED_SANDBOX = 'allow-scripts allow-same-origin allow-presentation allow-popups'
+
 /** Attempt lightweight oEmbed enrichment for YouTube/Vimeo (no API keys required). */
 export async function fetchLinkMetadata(url: string, provider: LinkEmbedProvider): Promise<{
 	title?: string
@@ -263,7 +298,9 @@ export class BoardLinkCardShapeUtil extends BaseBoxShapeUtil<BoardLinkShape> {
 function BoardLinkCardView({ shape }: { shape: BoardLinkShape }) {
 	const [activeEmbed, setActiveEmbed] = useState(false)
 	const [thumbFallback, setThumbFallback] = useState(false)
-	const { url, title, description, siteName, thumbnailUrl, provider, embedUrl, w, h } = shape.props
+	const { title, description, siteName, thumbnailUrl, provider, w, h } = shape.props
+	const url = safeLinkUrl(shape.props.url)
+	const embedUrl = safeEmbedUrl(shape.props.embedUrl)
 	const isEmbeddable = Boolean(embedUrl)
 
 	const resolvedThumb =
@@ -302,6 +339,7 @@ function BoardLinkCardView({ shape }: { shape: BoardLinkShape }) {
 						src={embedUrl}
 						title={title}
 						className="board-link-iframe"
+						sandbox={EMBED_SANDBOX}
 						allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
 						allowFullScreen
 					/>
@@ -355,17 +393,19 @@ function BoardLinkCardView({ shape }: { shape: BoardLinkShape }) {
 							<Globe size={14} />
 						)}
 						<span className="board-link-site">{siteName || provider}</span>
-						<a
-							className="board-link-open"
-							href={url}
-							target="_blank"
-							rel="noreferrer"
-							title="Open in browser"
-							aria-label="Open in browser"
-							onPointerDown={(e) => e.stopPropagation()}
-						>
-							<ExternalLink size={13} />
-						</a>
+						{url && (
+							<a
+								className="board-link-open"
+								href={url}
+								target="_blank"
+								rel="noreferrer"
+								title="Open in browser"
+								aria-label="Open in browser"
+								onPointerDown={(e) => e.stopPropagation()}
+							>
+								<ExternalLink size={13} />
+							</a>
+						)}
 					</div>
 					<strong className="board-link-title">{title || url}</strong>
 					{description && <p className="board-link-desc">{description}</p>}

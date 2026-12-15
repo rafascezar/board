@@ -4,7 +4,7 @@
 **Working name:** Board  
 **Goal:** Reliable single-user FigJam-style creative canvas, with early high-fidelity Miro migration.
 
-**Current release:** Board v1.0.2 unifies the entire interface under the Quiet Swiss Gallery design system (`DESIGN_SYSTEM.md` + `src/designSystem.css`), introduces a strict `40px` floating capsule grid, slim left monochrome tool rail, full Light/Dark Board parity, and offline `DM Sans Variable` typography with Windows ClearType rendering fixes.
+**Current release:** Board v1.0.3 fixes the highest-severity findings of a full code review: link cards and Miro import treat board content as untrusted, the desktop app runs under a content security policy, resolving a cloud conflict keeps local edits as a separate "(local copy)" board, and the Site package builds correctly on Windows.
 
 Durable product and engineering choices are recorded in `DECISIONS.md`. Repository continuation instructions are in `AGENTS.md`.
 
@@ -324,3 +324,15 @@ Profiled with Chrome traces (headless Chrome 159 through CDP, plus the Onlook El
 - Implemented `src/designSystem.css` across all Board surfaces: full-bleed canvas with unified `40px` floating header/selection/camera capsules (`32px` inner buttons), slim `44px` left monochrome icon rail with instant hover tooltips, harmonized Home gallery, Minimap, Rich Link/YouTube cards, Layers/Search/Similar drawer, Focus View, Present Mode, import bars, dialogs, tldraw popovers, and Dark Board portal parity (`html.is-dark-board`).
 - Bundled `@fontsource-variable/dm-sans/standard.css` (`wght` + `opsz` axes, Regular `400` and Bold `700`) offline and updated `server/package-site.mjs` to package `.woff2`/`.woff` assets. Removed `backdrop-filter` and `-webkit-font-smoothing` from text-bearing chrome to preserve Windows ClearType subpixel rendering at `13px`.
 - Verified `npm run build` (`tsc && vite build && node server/package-site.mjs`) passed cleanly.
+
+### Board v1.0.3 · Code review fixes · 2026-12-15
+
+- Reviewed the whole codebase (core state and sync, import/media, canvas UI, Tauri backend and Site worker, CSS). Fixed the five highest-severity findings; the rest are listed below as follow-ups.
+- **Site packaging (`server/package-site.mjs`):** asset keys use forward slashes on every OS (on Windows they were `\assets/...`, so the Site served no JS, CSS or fonts), and the build fails on unknown file types. Verified the keys in `dist/server/index.js`.
+- **Miro import (`miroImport.ts`):** HTML is parsed with `DOMParser` and scripts/styles are removed. Verified in Chrome that `<img onerror>` and `<script>` content did not run and the text was still extracted.
+- **Link cards (`BoardLinkCardShape.tsx`, `FocusView.tsx`):** `safeEmbedUrl`/`safeLinkUrl` allow only `https` embeds on the six player hosts and `http(s)` links, and iframes are sandboxed. Verified `javascript:`, `data:`, unknown-host and `http` embeds are rejected.
+- **Desktop CSP (`tauri.conf.json`):** replaced `csp: null` with a strict policy. Verified the production build under the same header in Chrome: Home and the board editor render with no app violations, while inline scripts, string `eval` and unknown iframe hosts are blocked. Not yet verified inside the Tauri window (no Rust toolchain on the test machine).
+- **Cloud conflicts (`App.tsx`):** "Use latest cloud versions" keeps the local board as "(local copy)" with a new cloud id and adds the cloud version beside it. Verified end to end in Chrome against the real Site worker with an in-memory bucket: conflict, resolve, and both boards synced.
+- `npx tsc --noEmit` and `npm run build` passed.
+
+**Open review follow-ups (not yet fixed):** media play/pause recorded in undo history; a malformed GIF code size can hang the JS decoder; animated-image decode memory and bitmap leaks; data-URL assets from Miro/cloud import and still grabs; cloud pulls fork boards and orphan local versions; link-preview redirects to local addresses and non-atomic media writes in Rust; Focus View arrow keys also nudge the selection; minimap drag drift; side panel covering the minimap; no `prefers-reduced-motion`; weak focus rings; leftover `whiteboard.css` overrides.

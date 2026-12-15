@@ -36,8 +36,10 @@ const safeId = (id: string) => id.replace(/[^a-zA-Z0-9_-]/g, '-')
 const shapeId = (id: string) => createShapeId(`miro-${safeId(id)}`)
 
 const htmlToText = (value = '') => {
-	const container = document.createElement('div')
-	container.innerHTML = value
+	// DOMParser builds an inert document: no images load and no handlers run,
+	// unlike innerHTML on a live element, so untrusted Miro HTML stays text.
+	const container = new DOMParser().parseFromString(value, 'text/html').body
+	container.querySelectorAll('script,style,template').forEach((node) => node.remove())
 	container.querySelectorAll('br').forEach((node) => node.replaceWith('\n'))
 	container.querySelectorAll('p,div,li').forEach((node) => node.append('\n'))
 	return (container.textContent ?? '').replace(/\n{3,}/g, '\n\n').trim()

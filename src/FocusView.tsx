@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { type Editor, type TLImageShape, type TLShape, type TLShapeId, type TLVideoShape } from 'tldraw'
 import { Camera, ChevronLeft, ChevronRight, Download, Maximize2, Minimize2, Tag, X } from 'lucide-react'
 import { downloadShapeOriginal, grabVideoStillToCanvas } from './boardPowerTools'
-import type { BoardLinkShape } from './BoardLinkCardShape'
+import { EMBED_SANDBOX, safeEmbedUrl, safeLinkUrl, type BoardLinkShape } from './BoardLinkCardShape'
 
 type FocusItem = TLImageShape | TLVideoShape | BoardLinkShape
 
@@ -160,11 +160,12 @@ export function FocusView({
 						<video src={resolvedUrl} controls autoPlay={false} loop />
 					)}
 					{current.type === 'board-link' && (
-						current.props.embedUrl ? (
+						safeEmbedUrl(current.props.embedUrl) ? (
 							<iframe
-								src={current.props.embedUrl}
+								src={safeEmbedUrl(current.props.embedUrl)}
 								title={current.props.title}
 								className="board-focus-iframe"
+								sandbox={EMBED_SANDBOX}
 								allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
 								allowFullScreen
 							/>
@@ -172,7 +173,9 @@ export function FocusView({
 							<div className="board-focus-link-card">
 								<h3>{current.props.title}</h3>
 								<p>{current.props.description || current.props.siteName}</p>
-								<a href={current.props.url} target="_blank" rel="noreferrer">{current.props.url}</a>
+								{safeLinkUrl(current.props.url) && (
+									<a href={safeLinkUrl(current.props.url)} target="_blank" rel="noreferrer">{current.props.url}</a>
+								)}
 							</div>
 						)
 					)}
