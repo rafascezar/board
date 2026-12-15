@@ -137,6 +137,12 @@ function App() {
 	const [showCloudImport, setShowCloudImport] = useState(false)
 	const darkBoard = Boolean(activeBoard?.settings?.darkMode)
 
+	useEffect(() => {
+		const isDark = Boolean(activeBoard && darkBoard)
+		document.documentElement.classList.toggle('is-dark-board', isDark)
+		return () => document.documentElement.classList.remove('is-dark-board')
+	}, [activeBoard, darkBoard])
+
 	const commitBoards = (next: BoardMeta[]) => {
 		saveBoards(next)
 		setBoards(next)
@@ -696,7 +702,7 @@ function App() {
 			<aside className="home-sidebar"><div className="home-brand"><span className="brand-mark"><Sparkles size={18} /></span><span>{BOARD_NAME}</span></div><nav><span className="sidebar-link active"><LayoutDashboard size={18} />All boards</span></nav><div className="sidebar-security"><ShieldCheck size={18} /><div><strong>Private workspace</strong><span>Only you can access it</span></div></div></aside>
 			<section className="home-screen">
 				<header className="home-header"><div><span className="home-mobile-brand">{BOARD_NAME}</span><Badge><LockKeyhole size={12} />Local-first</Badge><h1>Your boards</h1><p>Pick up where you left off, or start with a blank canvas.</p></div><div className="home-backup-actions">
-					{LOCAL_ONLY ? <span>Local only</span> : <Button variant="outline" type="button" onClick={() => setShowCloud(true)}>{cloudLabel}</Button>}
+					{LOCAL_ONLY ? <span className="home-local-pill">Local only</span> : <Button variant="outline" type="button" onClick={() => setShowCloud(true)}>{cloudLabel}</Button>}
 					<input ref={backupInputRef} type="file" accept=".board,application/octet-stream" hidden onChange={(event) => {
 						const file = event.currentTarget.files?.[0]
 						event.currentTarget.value = ''
@@ -738,27 +744,29 @@ function App() {
 		<main className={`board-shell board-view ${darkBoard ? 'is-dark-board' : ''} ${presentMode ? 'is-present-mode' : ''}`}>
 			{cloudDialog}
 			{!presentMode && <header className="board-header">
-				<div className="whiteboard-title">
-					<Button className="home-button" variant="ghost" size="icon" type="button" onClick={goHome} aria-label="All boards" title="All boards"><ArrowLeft size={19} /></Button>
-					<div className="current-board"><strong>{activeBoard.name}</strong><span>{BOARD_NAME}</span></div>
+				<div className="board-header-left">
+					<div className="whiteboard-title">
+						<Button className="home-button" variant="ghost" size="icon" type="button" onClick={goHome} aria-label="All boards" title="All boards"><ArrowLeft size={19} /></Button>
+						<div className="current-board"><strong>{activeBoard.name}</strong><span>{BOARD_NAME}</span></div>
+					</div>
+					{editor && <BoardPages editor={editor} />}
 				</div>
-				{editor && <BoardPages editor={editor} />}
 				<div className="board-header-actions">
-					{LOCAL_ONLY ? <span className="whiteboard-sync">Local only</span> : <Button className="whiteboard-sync" variant="ghost" size="sm" type="button" onClick={() => setShowCloud(true)} aria-label="Cloud sync" title={cloudLabel} data-synced={cloudLabel === 'Synced'}>
-						{cloudLabel === 'Synced' ? <Check size={16} /> : <Cloud size={16} />}<span>{cloudLabel}</span>
+					{LOCAL_ONLY ? <span className="whiteboard-sync"><span className="sync-dot" aria-hidden="true" />Local only</span> : <Button className="whiteboard-sync" variant="ghost" size="sm" type="button" onClick={() => setShowCloud(true)} aria-label="Cloud sync" title={cloudLabel} data-synced={cloudLabel === 'Synced'}>
+						{cloudLabel === 'Synced' ? <Check size={15} /> : <Cloud size={15} />}<span>{cloudLabel}</span>
 					</Button>}
 					<div className="whiteboard-canvas-actions">
-						<Button variant="ghost" size="icon" type="button" aria-label="Search and tags" title="Search & tags (Ctrl+K)" onClick={() => setSidePanelTab((t) => (t === 'search' ? null : 'search'))}><Search size={17} /></Button>
-						<Button variant="ghost" size="icon" type="button" aria-label="Layers panel" title="Layers & Similar" onClick={() => setSidePanelTab((t) => (t === 'layers' ? null : 'layers'))}><Layers size={17} /></Button>
-						<Button variant="ghost" size="icon" type="button" aria-label="Present mode" title="Present mode" onClick={() => setPresentMode(true)}><Presentation size={17} /></Button>
-						<Button variant="ghost" size="icon" type="button" aria-label={darkBoard ? 'Light board' : 'Dark board'} title={darkBoard ? 'Switch to light board' : 'Switch to dark board'} onClick={toggleDarkBoard}>{darkBoard ? <Sun size={17} /> : <Moon size={17} />}</Button>
-						<Button className="whiteboard-import" variant="ghost" size="sm" type="button" onClick={() => setShowMiroImport(true)} aria-label="Import from Miro" title="Import from Miro"><CloudDownload size={17} /><span>Import from Miro</span></Button>
-						<Button variant="ghost" size="icon" type="button" aria-label="Version history" title="Version history" onClick={() => setShowVersions(true)}><History size={17} /></Button>
-						<Button variant="ghost" size="icon" type="button" aria-label="Board backup" title="Board backup" onClick={() => { setBackupMessage(''); setShowBackup(true) }}><Download size={17} /></Button>
+						<Button variant="ghost" size="icon" type="button" aria-label="Search and tags" title="Search & tags (Ctrl+K)" onClick={() => setSidePanelTab((t) => (t === 'search' ? null : 'search'))}><Search size={16} /></Button>
+						<Button variant="ghost" size="icon" type="button" aria-label="Layers panel" title="Layers & Similar" onClick={() => setSidePanelTab((t) => (t === 'layers' ? null : 'layers'))}><Layers size={16} /></Button>
+						<Button variant="ghost" size="icon" type="button" aria-label="Present mode" title="Present mode" onClick={() => setPresentMode(true)}><Presentation size={16} /></Button>
+						<Button variant="ghost" size="icon" type="button" aria-label={darkBoard ? 'Light board' : 'Dark board'} title={darkBoard ? 'Switch to light board' : 'Switch to dark board'} onClick={toggleDarkBoard}>{darkBoard ? <Sun size={16} /> : <Moon size={16} />}</Button>
+						<Button className="whiteboard-import" variant="ghost" size="sm" type="button" onClick={() => setShowMiroImport(true)} aria-label="Import from Miro" title="Import from Miro"><CloudDownload size={16} /><span>Import from Miro</span></Button>
+						<Button variant="ghost" size="icon" type="button" aria-label="Version history" title="Version history" onClick={() => setShowVersions(true)}><History size={16} /></Button>
+						<Button variant="ghost" size="icon" type="button" aria-label="Board backup" title="Board backup" onClick={() => { setBackupMessage(''); setShowBackup(true) }}><Download size={16} /></Button>
 					</div>
 				</div>
 			</header>}
-			<div className="canvas-workspace" style={{ '--board-background': darkBoard ? '#14111c' : activeBoard.settings?.background === '#f8fafc' ? '#f9f7f2' : activeBoard.settings?.background ?? '#f9f7f2' } as React.CSSProperties}>
+			<div className="canvas-workspace" style={{ '--board-background': darkBoard ? '#0f0f10' : (!activeBoard.settings?.background || activeBoard.settings.background === '#f8fafc' || activeBoard.settings.background === '#f9f7f2' ? '#f6f6f4' : activeBoard.settings.background) } as React.CSSProperties}>
 				<div className="canvas-area" onDropCapture={handleCanvasDropCapture}>
 					{syncNotice}
 					{folderProgress && (

@@ -370,8 +370,8 @@ export function BoardCanvasControls({
 	return <div className="board-canvas-controls">
 		<div className="board-tool-rail" role="toolbar" aria-label="Drawing tools">
 			{tools.filter(tool => !readOnly || tool.id === 'select' || tool.id === 'hand').map(({ id, label, shortcut, icon: Icon }) =>
-				<button type="button" key={id} className="board-tool" data-tool={id} aria-label={label} aria-pressed={activeTool === id} title={`${label} (${shortcut})`} onClick={() => selectTool(id)}>
-					<Icon size={19} strokeWidth={1.8} /><span>{label}</span>
+				<button type="button" key={id} className="board-tool" data-tool={id} data-tip={`${label} (${shortcut})`} aria-label={label} aria-pressed={activeTool === id} title={`${label} (${shortcut})`} onClick={() => selectTool(id)}>
+					<Icon size={17} strokeWidth={1.7} /><span>{label}</span>
 				</button>
 			)}
 			{!readOnly && <>
@@ -402,14 +402,15 @@ export function BoardCanvasControls({
 						editor.focus()
 					}}
 				/>
-				<button type="button" className="board-tool" data-tool="media" aria-label="Add media" title="Add media files" onClick={() => input.current?.click()}>
-					<ImagePlus size={19} strokeWidth={1.8} /><span>Media</span>
+				<span className="board-tool-divider" aria-hidden="true" />
+				<button type="button" className="board-tool" data-tool="media" data-tip="Add media" aria-label="Add media" title="Add media files" onClick={() => input.current?.click()}>
+					<ImagePlus size={17} strokeWidth={1.7} /><span>Media</span>
 				</button>
-				<button type="button" className="board-tool" data-tool="folder" aria-label="Import folder" title="Import whole folder" onClick={() => folderInput.current?.click()}>
-					<FolderUp size={19} strokeWidth={1.8} /><span>Folder</span>
+				<button type="button" className="board-tool" data-tool="folder" data-tip="Import folder" aria-label="Import folder" title="Import whole folder" onClick={() => folderInput.current?.click()}>
+					<FolderUp size={17} strokeWidth={1.7} /><span>Folder</span>
 				</button>
-				<button type="button" className="board-tool" data-tool="link" aria-label="Add link or embed" title="Add link, YouTube, Figma, or cloud URL" onClick={onOpenCloudImport}>
-					<Link2 size={19} strokeWidth={1.8} /><span>Link</span>
+				<button type="button" className="board-tool" data-tool="link" data-tip="Add link or embed" aria-label="Add link or embed" title="Add link, YouTube, Figma, or cloud URL" onClick={onOpenCloudImport}>
+					<Link2 size={17} strokeWidth={1.7} /><span>Link</span>
 				</button>
 			</>}
 		</div>

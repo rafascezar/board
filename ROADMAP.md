@@ -4,7 +4,7 @@
 **Working name:** Board  
 **Goal:** Reliable single-user FigJam-style creative canvas, with early high-fidelity Miro migration.
 
-**Current release:** Board v1.0.1 refines GIF/MP4 player bar visibility and controls, adds PureRef-style non-overlapping alignment/organization shortcuts, adds FigJam-style Smart Selection gutter spacing and drag-to-swap/reorder across grids and masonry layouts, and upgrades `Ctrl/⌘ + 0` and zoom animations to high-FPS logarithmic camera flights.
+**Current release:** Board v1.0.2 unifies the entire interface under the Quiet Swiss Gallery design system (`DESIGN_SYSTEM.md` + `src/designSystem.css`), introduces a strict `40px` floating capsule grid, slim left monochrome tool rail, full Light/Dark Board parity, and offline `DM Sans Variable` typography with Windows ClearType rendering fixes.
 
 Durable product and engineering choices are recorded in `DECISIONS.md`. Repository continuation instructions are in `AGENTS.md`.
 
@@ -317,3 +317,10 @@ Profiled with Chrome traces (headless Chrome 159 through CDP, plus the Onlook El
 - **PureRef-style shortcuts:** Wired `Ctrl/⌘ + ←/→/↑/↓` to non-overlapping directional push-alignment (`pushAlignSelection`), `Ctrl/⌘ + Alt + Arrow` to width/height normalization, `Ctrl/⌘ + Shift + Arrow` to stacking, and `Ctrl/⌘ + P` to grid tidy / auto-layout. Verified live on Windows Chrome.
 - **FigJam-style Smart Selection (`BoardGutterSpacing.tsx`):** Added draggable pink horizontal and vertical gutter spacing handles (with `Shift` 8 px snapping) and pink center dots (`◉`) for drag-to-swap/reorder with reflow across 1D rows/columns, 2D uniform grids, and multi-column/multi-row masonry layouts. Verified live on Windows Chrome with mixed vertical/horizontal 4-column masonry boards.
 - **Smooth `Ctrl/⌘ + 0` & camera flights (`boardCamera.ts`):** Added Photoshop-style `Ctrl/⌘ + 0` zoom-to-selection / fit-board with logarithmic zoom interpolation, isolated `<ZoomReadout />` from toolbar re-renders, decoupled gutter layout calculation from camera ticks, and switched media overlays to GPU `translate3d` with viewport culling. Verified live on Windows Chrome and `npm run build` passed.
+
+### Board v1.0.2 · Quiet Swiss Gallery design system & typography · 2026-12-15
+
+- Created [DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md) and linked it in `AGENTS.md` and `DECISIONS.md` as the canonical visual reference.
+- Implemented `src/designSystem.css` across all Board surfaces: full-bleed canvas with unified `40px` floating header/selection/camera capsules (`32px` inner buttons), slim `44px` left monochrome icon rail with instant hover tooltips, harmonized Home gallery, Minimap, Rich Link/YouTube cards, Layers/Search/Similar drawer, Focus View, Present Mode, import bars, dialogs, tldraw popovers, and Dark Board portal parity (`html.is-dark-board`).
+- Bundled `@fontsource-variable/dm-sans/standard.css` (`wght` + `opsz` axes, Regular `400` and Bold `700`) offline and updated `server/package-site.mjs` to package `.woff2`/`.woff` assets. Removed `backdrop-filter` and `-webkit-font-smoothing` from text-bearing chrome to preserve Windows ClearType subpixel rendering at `13px`.
+- Verified `npm run build` (`tsc && vite build && node server/package-site.mjs`) passed cleanly.

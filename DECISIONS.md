@@ -13,7 +13,7 @@ This file records decisions that future work must preserve unless Rafael explici
 
 - tldraw is the selected canvas engine. Excalidraw was prototyped and rejected because its visual language and text/shape semantics were a poorer fit.
 - Use tldraw-native records and behavior where practical so saved documents remain compatible and editable.
-- The interface belongs to Board: a restrained shadcn-inspired shell and themed tldraw controls. It may be redesigned, but canvas behavior must not regress.
+- The interface belongs to Board: a quiet Swiss Gallery design system (inspired by Cosmos.so, set in Helvetica / neo-grotesque sans, strictly achromatic chrome with `#e92784` reserved exclusively for spatial guides/handles). See `DESIGN_SYSTEM.md` for tokens, the `40px` chrome pill height grid, and component rules. Canvas behavior must not regress.
 - Text-only objects and labeled shapes are distinct and both are important.
 - Board uses an extended camera range of 0.5%–800% and faster-than-default zoom acceleration for large boards.
 - Stroke width currently maps to tldraw's four native sizes rather than a custom continuous schema.
@@ -60,7 +60,7 @@ This file records decisions that future work must preserve unless Rafael explici
 
 ## Current verified release
 
-Board v1.0.1 is the current release as of December 15, 2026. The canonical live status and remaining work are in `ROADMAP.md`; do not treat this dated sentence as a substitute for checking `package.json` and Git history.
+Board v1.0.2 is the current release as of December 15, 2026. The canonical live status and remaining work are in `ROADMAP.md`; do not treat this dated sentence as a substitute for checking `package.json` and Git history.
 
 
 ## Desktop direction · 2026-12-14

@@ -52,6 +52,15 @@ Image organization and navigation additions:
 - **FigJam-style Smart Selection:** Select 2+ items to drag pink horizontal (`|`) and vertical (`—`) gutter handles to adjust spacing uniformly (hold `Shift` for 8 px steps), or drag pink center dots (`◉`) to swap/reorder across rows, columns, grids, and multi-column masonry boards without overlaps.
 - **Smooth `Ctrl/⌘ + 0` camera flight:** Centers and zooms up close on the current selection (or fits the board when nothing is selected) using logarithmic zoom interpolation and reduced per-frame overlay/toolbar work.
 
+## Board v1.0.2
+
+Introduces Board's unified **Quiet Swiss Gallery** design system (inspired by Cosmos.so) documented in [`DESIGN_SYSTEM.md`](./DESIGN_SYSTEM.md) and implemented end-to-end in `src/designSystem.css`:
+
+- **Full-bleed canvas & `40px` chrome grid:** Every top-bar, selection-bar, and camera/history capsule shares an exact `40px` height with `32px` inner circular buttons and `1px` hairline borders.
+- **Slim left monochrome icon rail:** Single-column `44px` floating tool rail with subtle tool/media divider and instant hover tooltips.
+- **Achromatic chrome everywhere:** Harmonized Home, dialogs, Layers/Tags/Similar drawer, Minimap, Rich Link & YouTube cards, Focus View, Present Mode, import progress bars, tldraw popovers, and full Dark Board mode (including Radix portals), reserving magenta (`#e92784`) strictly for spatial guides and Smart Selection handles.
+- **Self-hosted variable typography:** Bundles `@fontsource-variable/dm-sans` (`wght` + `opsz` optical sizing, Regular `400` + Bold `700`) offline for web, desktop, and Site builds, with opaque ClearType-safe chrome surfaces for crisp Windows and macOS rendering.
+
 ## Portable backups
 
 Open a board and select **Board backup → Download backup**. The dated `.board` file contains the editable canvas, its settings, and the original bytes of locally stored or embedded media. Save it in a private folder such as Dropbox. From **Home → Restore backup**, select the file to create a separate board in the current browser. Each transfer uses the file you select.

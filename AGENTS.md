@@ -4,8 +4,9 @@ Before changing this repository, read these files in order:
 
 1. `PROJECT_BRIEF.md` — product intent and boundaries.
 2. `DECISIONS.md` — durable choices that must be preserved.
-3. `ROADMAP.md` — current verified status and priorities.
-4. `README.md` — setup, release history, storage, and licensing.
+3. `DESIGN_SYSTEM.md` — visual language, tokens, sizing grid, and UI standards.
+4. `ROADMAP.md` — current verified status and priorities.
+5. `README.md` — setup, release history, storage, and licensing.
 
 Then inspect `package.json`, Git status, recent commits, and the relevant source files. The repository and documents are the source of truth; chat history is supplemental.
 

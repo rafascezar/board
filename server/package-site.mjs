@@ -1,7 +1,14 @@
 import { readFile, readdir, mkdir, writeFile } from 'node:fs/promises'
 import { extname } from 'node:path'
 
-const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.ico': 'image/x-icon' }
+const types = {
+	'.html': 'text/html; charset=utf-8',
+	'.css': 'text/css; charset=utf-8',
+	'.js': 'text/javascript; charset=utf-8',
+	'.ico': 'image/x-icon',
+	'.woff2': 'font/woff2',
+	'.woff': 'font/woff',
+}
 const entries = {}
 for (const file of await readdir('dist', { recursive: true, withFileTypes: true })) {
 	if (!file.isFile()) continue
