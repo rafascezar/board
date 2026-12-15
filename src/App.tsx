@@ -15,6 +15,7 @@ import { ArrowLeft, Check, Cloud, CloudDownload, Download, FolderOpen, LayoutDas
 
 const LICENSE_STORAGE_KEY = 'board.tldraw.license.v1'
 const ACTIVE_BOARD_STORAGE_KEY = 'board.active-board.v1'
+const IS_LOCAL_DEV = import.meta.env.DEV
 const MAX_MEDIA_SIZE = 100 * 1024 * 1024
 const BOARD_ZOOM_STEPS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 4, 8]
 const BOARD_ZOOM_SPEED = 1.6
@@ -44,7 +45,7 @@ function App() {
 	const [editor, setEditor] = useState<Editor | null>(null)
 	const [showCloud, setShowCloud] = useState(false)
 	const [cloudReady, setCloudReady] = useState(false)
-	const [licenseLoading, setLicenseLoading] = useState(true)
+	const [licenseLoading, setLicenseLoading] = useState(!IS_LOCAL_DEV)
 	const [licenseError, setLicenseError] = useState('')
 	const [cloudBoards, setCloudBoards] = useState<CloudBoard[]>([])
 	const [cloudStatus, setCloudStatus] = useState('')
@@ -79,6 +80,7 @@ function App() {
 	}
 
 	useEffect(() => {
+		if (IS_LOCAL_DEV) return
 		let active = true
 		void (async () => {
 			try {
@@ -278,7 +280,7 @@ function App() {
 		<DialogTitle>Cloud workspace sync</DialogTitle>
 		<DialogDescription>Boards and media sync across devices signed into this Board account.</DialogDescription>
 		<Button type="button" disabled={cloudBusy || !cloudReady} onClick={() => void syncWorkspaceRef.current()}>Sync workspace now</Button>
-		<p role="status">{cloudBusy ? cloudProgress || 'Checking cloud workspace…' : cloudStatus}</p>
+		<p role="status">{cloudBusy ? cloudProgress || 'Checking cloud workspace…' : cloudStatus || (IS_LOCAL_DEV ? 'Local development mode. Cloud sync is available on the deployed Site.' : '')}</p>
 	</DialogContent></Dialog>
 
 	const openBoard = (id: string) => {
@@ -468,7 +470,7 @@ function App() {
 	}
 
 	if (licenseLoading && !licenseKey) return <main className="license-screen"><p role="status">Opening {BOARD_NAME}…</p></main>
-	if (!licenseKey) return (
+	if (!licenseKey && !IS_LOCAL_DEV) return (
 		<main className="license-screen"><section className="license-card">
 			<div className="brand-mark"><Sparkles size={20} /></div><p className="eyebrow">{BOARD_NAME} setup</p><h1>Activate {BOARD_NAME}</h1>
 			<p>If this account is new, add your tldraw license once. To transfer an existing license, open Board on the computer where it is already saved.</p>
@@ -545,7 +547,7 @@ function App() {
 			<div className="canvas-workspace" style={{ '--board-background': activeBoard.settings?.background === '#f8fafc' ? '#f9f7f2' : activeBoard.settings?.background ?? '#f9f7f2' } as React.CSSProperties}>
 				<div className="canvas-area">
 					{syncNotice}
-					<Tldraw key={activeBoard.persistenceKey} persistenceKey={activeBoard.persistenceKey} licenseKey={licenseKey} maxAssetSize={MAX_MEDIA_SIZE} components={BOARD_COMPONENTS} shapeUtils={BOARD_SHAPE_UTILS} onMount={mountEditor} />
+					<Tldraw key={activeBoard.persistenceKey} persistenceKey={activeBoard.persistenceKey} licenseKey={licenseKey || undefined} maxAssetSize={MAX_MEDIA_SIZE} components={BOARD_COMPONENTS} shapeUtils={BOARD_SHAPE_UTILS} onMount={mountEditor} />
 					{editor && <BoardCanvasControls editor={editor} />}
 				</div>
 			</div>
