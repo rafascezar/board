@@ -1,11 +1,14 @@
 name: Desktop installers
 
 # Builds the Windows (.msi / .exe) and Intel Mac (.dmg) installers.
-# Runs on version tags and on demand; installers are attached to a draft release.
+# Runs on version tags, on demand, and when desktop code changes on main.
+# Tag builds attach installers to a draft release; every run uploads them as artifacts.
 on:
   workflow_dispatch:
   push:
     tags: ['v*']
+    branches: [main]
+    paths: ['src-tauri/**', '.github/workflows/desktop.yml']
 
 jobs:
   build:
@@ -21,8 +24,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -37,6 +40,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
+          # package.json has no "tauri" script (the action's default), so call the CLI directly.
+          tauriScript: npx tauri
           tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
           releaseName: 'Board ${{ github.ref_name }}'
           releaseDraft: true
