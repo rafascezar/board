@@ -1,6 +1,9 @@
 // Frame-accurate GIF/animated-WebP decoder & controller registry.
 // Uses WebCodecs ImageDecoder when available (Chrome/Edge/WebView2) for frame stepping,
-// scrubbing, loop toggle, and grabbing a still frame.
+// scrubbing, loop toggle, and grabbing a still frame. Safari/WebKit (the Mac desktop app)
+// has no ImageDecoder, so GIFs fall back to a JavaScript decoder there.
+
+import { decodeGifFrames } from './gifJsDecoder'
 
 export type DecodedGifFrame = {
 	bitmap: ImageBitmap
@@ -69,7 +72,7 @@ export async function decodeAnimatedFrames(
 	maxFrames = 240,
 ): Promise<DecodedGifFrame[] | null> {
 	const DecoderCtor = (globalThis as unknown as { ImageDecoder?: WebCodecsImageDecoderCtor }).ImageDecoder
-	if (!DecoderCtor) return null
+	if (!DecoderCtor) return decodeGifWithoutWebCodecs(url, mimeType, maxFrames)
 	try {
 		const res = await fetch(url)
 		const buffer = await res.arrayBuffer()
@@ -100,6 +103,28 @@ export async function decodeAnimatedFrames(
 			frames.push({ bitmap, durationMs })
 		}
 		decoder.close()
+		return frames
+	} catch {
+		return null
+	}
+}
+
+async function decodeGifWithoutWebCodecs(url: string, mimeType: string, maxFrames: number): Promise<DecodedGifFrame[] | null> {
+	try {
+		const res = await fetch(url)
+		const type = mimeType || res.headers.get('content-type') || ''
+		if (type && !type.includes('gif')) return null
+		const decoded = decodeGifFrames(await res.arrayBuffer(), maxFrames)
+		if (!decoded || decoded.length <= 1) return null
+		const maxDim = 1280
+		const frames: DecodedGifFrame[] = []
+		for (const { image, durationMs } of decoded) {
+			const scale = Math.min(1, maxDim / Math.max(image.width, image.height, 1))
+			const bitmap = scale < 1
+				? await createImageBitmap(image, { resizeWidth: Math.round(image.width * scale), resizeHeight: Math.round(image.height * scale), resizeQuality: 'medium' })
+				: await createImageBitmap(image)
+			frames.push({ bitmap, durationMs })
+		}
 		return frames
 	} catch {
 		return null

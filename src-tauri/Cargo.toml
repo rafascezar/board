@@ -1,6 +1,6 @@
 [package]
 name = "board"
-version = "0.9.6"
+version = "1.0.0"
 description = "Board desktop app"
 authors = ["Board"]
 license = ""
@@ -27,3 +27,4 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 sha2 = "0.10"
 hex = "0.4"
 base64 = "0.22"
+ureq = "3"

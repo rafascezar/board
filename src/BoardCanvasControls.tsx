@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { withInferredMediaType } from './folderImport'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './components/ui/dialog'
 import * as Dropdown from '@radix-ui/react-dropdown-menu'
 import {
@@ -288,7 +289,7 @@ export function BoardCanvasControls({
 			)}
 			{!readOnly && <>
 				<input ref={input} type="file" accept="image/*,video/*" multiple hidden onChange={event => {
-					const files = Array.from(event.currentTarget.files ?? [])
+					const files = Array.from(event.currentTarget.files ?? [], withInferredMediaType)
 					event.currentTarget.value = ''
 					if (files.length >= 8) {
 						onImportFolderFiles(files, `${files.length} files`)
@@ -339,8 +340,16 @@ export function BoardCanvasControls({
 					<Download size={16} />
 				</button>
 			)}
-			<button type="button" title="Duplicate selection" aria-label="Duplicate selection" onClick={() => { editor.duplicateShapes(selection, { x: 16, y: 16 }); editor.focus() }}><Copy size={17} /></button>
-			<button type="button" title="Delete selection" aria-label="Delete selection" onClick={() => { editor.deleteShapes(selection); editor.focus() }}><Trash2 size={17} /></button>
+			<button type="button" title="Duplicate selection" aria-label="Duplicate selection" onClick={() => {
+				editor.markHistoryStoppingPoint('Duplicate selection')
+				editor.duplicateShapes(selection, { x: 16, y: 16 })
+				editor.focus()
+			}}><Copy size={17} /></button>
+			<button type="button" title="Delete selection" aria-label="Delete selection" onClick={() => {
+				editor.markHistoryStoppingPoint('Delete selection')
+				editor.deleteShapes(selection)
+				editor.focus()
+			}}><Trash2 size={17} /></button>
 		</div>}
 		<div className="board-view-controls" role="group" aria-label="View and history">
 			{!readOnly && <div className="board-history">

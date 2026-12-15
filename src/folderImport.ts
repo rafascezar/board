@@ -5,6 +5,7 @@ import {
 	createShapeId,
 	MediaHelpers,
 	type Editor,
+	type TLAsset,
 	type TLAssetId,
 	type TLImageAsset,
 	type TLShapeId,
@@ -31,7 +32,7 @@ const PLACEHOLDER_CELL_W = 280
 const PLACEHOLDER_CELL_H = 210
 const GRID_GAP = 24
 const PLACEMENT_BATCH_SIZE = 60
-const HYDRATION_CONCURRENCY = 4
+const HYDRATION_CONCURRENCY = 6
 
 // Tiny neutral warm-paper SVG placeholder so 500+ placeholders appear immediately with zero memory spike.
 const PLACEHOLDER_SVG =
@@ -46,7 +47,7 @@ function isSupportedMediaFile(file: File): boolean {
 }
 
 function inferMimeType(file: File): string {
-	if (file.type) return file.type
+	if (file.type && file.type !== 'application/octet-stream') return file.type
 	const name = file.name.toLowerCase()
 	if (name.endsWith('.jpg') || name.endsWith('.jpeg')) return 'image/jpeg'
 	if (name.endsWith('.png')) return 'image/png'
@@ -58,6 +59,13 @@ function inferMimeType(file: File): string {
 	if (name.endsWith('.webm')) return 'video/webm'
 	if (name.endsWith('.mov')) return 'video/quicktime'
 	return 'application/octet-stream'
+}
+
+/** The same file with its MIME type filled in from the extension when the system left it blank (common for .mov and .webm). */
+export function withInferredMediaType(file: File): File {
+	if (file.type && file.type !== 'application/octet-stream') return file
+	const type = inferMimeType(file)
+	return type === 'application/octet-stream' ? file : new File([file], file.name, { type, lastModified: file.lastModified })
 }
 
 type WebkitEntry = {
@@ -110,7 +118,8 @@ export function dataTransferHasFolderOrBulkMedia(dt: DataTransfer | null): boole
 		if (entry?.isDirectory) return true
 	}
 	const mediaCount = items.filter((item) => item.kind === 'file').length
-	return mediaCount >= 8
+	return mediaCount >= 8 || Array.from(dt.files).some(file =>
+		(!file.type || file.type === 'application/octet-stream') && SUPPORTED_VIDEO_EXT.test(file.name))
 }
 
 export async function extractMediaFromDataTransfer(dt: DataTransfer): Promise<{
@@ -120,17 +129,23 @@ export async function extractMediaFromDataTransfer(dt: DataTransfer): Promise<{
 	const items = Array.from(dt.items ?? [])
 	const entries: MediaEntry[] = []
 	let folderName = ''
-	const webkitEntries: WebkitEntry[] = []
+	const webkitEntries: { entry: WebkitEntry; file: File | null }[] = []
 	for (const item of items) {
 		const entry = (item as DataTransferItem & { webkitGetAsEntry?: () => WebkitEntry | null }).webkitGetAsEntry?.()
 		if (entry) {
 			if (entry.isDirectory && !folderName) folderName = entry.name
-			webkitEntries.push(entry)
+			// Grab the plain File now too: the drop's data is gone after the first await, and WebKit
+			// can hand out file entries whose file() fails ("Path does not exist").
+			webkitEntries.push({ entry, file: entry.isFile ? item.getAsFile() : null })
 		}
 	}
 	if (webkitEntries.length) {
-		for (const entry of webkitEntries) {
+		for (const { entry, file } of webkitEntries) {
+			const before = entries.length
 			await walkEntry(entry, entries)
+			if (entries.length === before && file && isSupportedMediaFile(file)) {
+				entries.push({ file, relativePath: file.name })
+			}
 		}
 	} else {
 		for (const file of Array.from(dt.files ?? [])) {
@@ -143,6 +158,8 @@ export async function extractMediaFromDataTransfer(dt: DataTransfer): Promise<{
 	return { entries, folderName: folderName || `${entries.length} files` }
 }
 
+const FLUSH_INTERVAL_MS = 250
+
 function nextFrame(): Promise<void> {
 	return new Promise((resolve) => requestAnimationFrame(() => resolve()))
 }
@@ -154,6 +171,20 @@ function readFileAsDataUrl(file: File): Promise<string> {
 		reader.onerror = () => reject(reader.error ?? new Error('Could not read file'))
 		reader.readAsDataURL(file)
 	})
+}
+
+// Keep originals in tldraw's asset store (a Blob in IndexedDB, referenced as an `asset:` URL), the same
+// place single-file drops use. Inlining them as data URLs put every photo inside the board document as a
+// base64 string, so each save rewrote and each open re-read megabytes of text.
+async function storeOriginal(editor: Editor, assetId: TLAssetId, type: 'image' | 'video', file: File, mimeType: string): Promise<string> {
+	try {
+		const draft = { id: assetId, type, typeName: 'asset', props: { name: file.name, src: null, w: 0, h: 0, mimeType, isAnimated: type === 'video' }, meta: {} } as TLAsset
+		const { src } = await editor.uploadAsset(draft, file)
+		if (src) return src
+	} catch {
+		// No asset store available: fall back to an inline data URL.
+	}
+	return readFileAsDataUrl(file)
 }
 
 async function probeDimensions(file: File, mimeType: string): Promise<{ w: number; h: number }> {
@@ -206,7 +237,7 @@ export async function importMediaFilesWithPlaceholders(
 	onProgress({ label, completed: 0, total, failed: 0, phase: 'placing', cancelled: false })
 	editor.markHistoryStoppingPoint(`Import ${label}`)
 
-	const placed: Array<{ shapeId: TLShapeId; file: File; col: number; row: number }> = []
+	const placed: Array<{ shapeId: TLShapeId; file: File }> = []
 	for (let i = 0; i < total; i += PLACEMENT_BATCH_SIZE) {
 		if (signal.aborted) break
 		const batch = mediaFiles.slice(i, i + PLACEMENT_BATCH_SIZE)
@@ -215,7 +246,7 @@ export async function importMediaFilesWithPlaceholders(
 			const col = index % columns
 			const row = Math.floor(index / columns)
 			const shapeId = createShapeId()
-			placed.push({ shapeId, file, col, row })
+			placed.push({ shapeId, file })
 			return {
 				id: shapeId,
 				type: 'image' as const,
@@ -239,11 +270,76 @@ export async function importMediaFilesWithPlaceholders(
 		await nextFrame()
 	}
 
-	if (placed.length) {
-		editor.select(...placed.map((item) => item.shapeId))
+	return hydratePlaceholders(editor, placed, label, onProgress, signal)
+}
+
+/** Placeholder shapes on the current page whose import never finished (cancelled, failed, or cut off by a reload). */
+export function findUnfinishedImports(editor: Editor): TLShapeId[] {
+	const placeholderAssets = new Set(editor.getAssets().filter((asset) => asset.meta?.boardPlaceholder).map((asset) => asset.id))
+	if (!placeholderAssets.size) return []
+	return editor
+		.getCurrentPageShapes()
+		.filter((shape) => shape.type === 'image' && placeholderAssets.has((shape.props as { assetId?: TLAssetId }).assetId as TLAssetId))
+		.map((shape) => shape.id)
+}
+
+/** Pair files with unfinished placeholders by file name and size (name alone when the size wasn't recorded). */
+export function matchFilesToPlaceholders(editor: Editor, shapeIds: TLShapeId[], files: File[]) {
+	const waiting = new Map<string, TLShapeId[]>()
+	for (const id of shapeIds) {
+		const meta = editor.getShape(id)?.meta
+		const name = typeof meta?.boardFileName === 'string' ? meta.boardFileName : ''
+		if (!name) continue
+		const key = typeof meta?.boardFileSize === 'number' ? `${name}\u0000${meta.boardFileSize}` : name
+		waiting.set(key, [...(waiting.get(key) ?? []), id])
+	}
+	const matched: { shapeId: TLShapeId; file: File }[] = []
+	let unmatched: File[] = []
+	for (const file of files) {
+		const ids = waiting.get(`${file.name}\u0000${file.size}`) ?? waiting.get(file.name)
+		const shapeId = ids?.shift()
+		if (shapeId) matched.push({ shapeId, file })
+		else unmatched.push(file)
+	}
+	// Dropping the same folder again to finish an import: the files that already made it in are skipped,
+	// not imported a second time.
+	if (matched.length && unmatched.length) {
+		const onPage = new Set(
+			editor.getCurrentPageShapes().map((shape) => `${shape.meta?.boardFileName}\u0000${shape.meta?.boardFileSize}`),
+		)
+		unmatched = unmatched.filter((file) => !onPage.has(`${file.name}\u0000${file.size}`))
+	}
+	return { matched, unmatched }
+}
+
+/** Fill existing placeholder shapes with their files, in place. */
+export async function hydratePlaceholders(
+	editor: Editor,
+	placed: { shapeId: TLShapeId; file: File }[],
+	label: string,
+	onProgress: (progress: FolderImportProgress) => void,
+	signal: AbortSignal,
+): Promise<{ imported: number; failed: number }> {
+	const total = placed.length
+	// Hydrate real media in bounded concurrent batches so the UI stays 60fps responsive.
+	// Finished images are applied together every FLUSH_INTERVAL_MS. Each store change re-renders tldraw's
+	// whole shape layer, so batching per file (or even per frame) spent most of a big import re-rendering.
+	const pendingAssets: TLImageAsset[] = []
+	const pendingUpdates: { id: TLShapeId; type: 'image'; props: { assetId: TLAssetId; w: number; h: number; playing: boolean } }[] = []
+	let flushScheduled: Promise<void> | null = null
+	const flushPending = () => {
+		if (!pendingAssets.length && !pendingUpdates.length) return
+		const assets = pendingAssets.splice(0)
+		const updates = pendingUpdates.splice(0).filter((u) => editor.getShape(u.id))
+		editor.run(() => {
+			if (assets.length) editor.createAssets(assets)
+			if (updates.length) editor.updateShapes(updates)
+		})
+	}
+	const scheduleFlush = () => {
+		flushScheduled ??= new Promise<void>((resolve) => setTimeout(resolve, FLUSH_INTERVAL_MS)).then(() => { flushScheduled = null; flushPending() })
 	}
 
-	// Hydrate real media in bounded concurrent batches so the UI stays 60fps responsive.
 	let completed = 0
 	let failed = 0
 	let cursor = 0
@@ -254,9 +350,9 @@ export async function importMediaFilesWithPlaceholders(
 			const mimeType = inferMimeType(item.file)
 			try {
 				if (mimeType.startsWith('video/')) {
-					const dataUrl = await readFileAsDataUrl(item.file)
-					if (signal.aborted) return
 					const assetId = AssetRecordType.createId()
+					const src = await storeOriginal(editor, assetId, 'video', item.file, mimeType)
+					if (signal.aborted) return
 					const stored = await storeMediaAndGeneratePreviews(item.file, mimeType)
 					if (stored?.hash) registerAssetMediaHash(assetId, stored.hash)
 					editor.createAssets([
@@ -266,7 +362,7 @@ export async function importMediaFilesWithPlaceholders(
 							typeName: 'asset',
 							props: {
 								name: item.file.name,
-								src: dataUrl,
+								src,
 								w: 480,
 								h: 270,
 								mimeType,
@@ -297,15 +393,15 @@ export async function importMediaFilesWithPlaceholders(
 						])
 					}
 				} else {
-					const [dataUrl, stored] = await Promise.all([
-						readFileAsDataUrl(item.file),
+					const assetId = AssetRecordType.createId()
+					const [src, stored] = await Promise.all([
+						storeOriginal(editor, assetId, 'image', item.file, mimeType),
 						storeMediaAndGeneratePreviews(item.file, mimeType),
 					])
 					if (signal.aborted) return
 					const dims = stored && stored.width > 0 && stored.height > 0
 						? { w: stored.width, h: stored.height }
 						: await probeDimensions(item.file, mimeType)
-					const assetId = AssetRecordType.createId()
 					if (stored?.hash) registerAssetMediaHash(assetId, stored.hash)
 					const isAnimated = MediaHelpers.isAnimatedImageType(mimeType)
 					const asset: TLImageAsset = {
@@ -314,7 +410,7 @@ export async function importMediaFilesWithPlaceholders(
 						typeName: 'asset',
 						props: {
 							name: item.file.name,
-							src: dataUrl,
+							src,
 							w: dims.w,
 							h: dims.h,
 							mimeType,
@@ -322,18 +418,13 @@ export async function importMediaFilesWithPlaceholders(
 						},
 						meta: stored ? { boardMediaHash: stored.hash, boardOriginalPath: stored.originalPath ?? '' } : {},
 					}
-					editor.createAssets([asset])
 					// Fit inside the neat placeholder cell preserving aspect ratio.
 					const scale = Math.min(PLACEHOLDER_CELL_W / Math.max(dims.w, 1), PLACEHOLDER_CELL_H / Math.max(dims.h, 1))
 					const displayW = Math.max(40, Math.round(dims.w * scale))
 					const displayH = Math.max(40, Math.round(dims.h * scale))
-					if (editor.getShape(item.shapeId)) {
-						editor.updateShape({
-							id: item.shapeId,
-							type: 'image',
-							props: { assetId, w: displayW, h: displayH, playing: false },
-						})
-					}
+					pendingAssets.push(asset)
+					pendingUpdates.push({ id: item.shapeId, type: 'image', props: { assetId, w: displayW, h: displayH, playing: false } })
+					scheduleFlush()
 				}
 			} catch {
 				failed += 1
@@ -352,5 +443,8 @@ export async function importMediaFilesWithPlaceholders(
 	}
 
 	await Promise.all(Array.from({ length: Math.min(HYDRATION_CONCURRENCY, placed.length) }, () => worker()))
+	flushPending()
+	const survivors = placed.map((item) => item.shapeId).filter((id) => editor.getShape(id))
+	if (survivors.length) editor.select(...survivors)
 	return { imported: completed - failed, failed }
 }

@@ -60,7 +60,7 @@ This file records decisions that future work must preserve unless Rafael explici
 
 ## Current verified release
 
-Board v0.5.7 is the current release as of November 24, 2026. The canonical live status and remaining work are in `ROADMAP.md`; do not treat this dated sentence as a substitute for checking `package.json` and Git history.
+Board v1.0.0 is the current release as of December 15, 2026. The canonical live status and remaining work are in `ROADMAP.md`; do not treat this dated sentence as a substitute for checking `package.json` and Git history.
 
 
 ## Desktop direction · 2026-12-14
@@ -76,3 +76,7 @@ Prioritize fast navigation, bulk import and organization for a solo image-heavy 
 - Rich link cards and click-to-play embeds (YouTube HD, Vimeo, Figma, Loom, Spotify, SoundCloud) use a custom tldraw `board-link` shape registered via `TLGlobalShapePropsMap`, keeping documents serializable and editable without external paid APIs.
 - Auto-tagging and visual similarity/duplicate detection run 100% offline on-device (color/orientation/resolution heuristics and 64-bit perceptual dHash) with zero external AI/API calls.
 - Smart Autoplay is opt-in and off by default, preserving the durable rule that GIFs and MP4s arrive paused on open and refresh.
+
+## Local history · 2026-12-15
+
+Keep the newest 50 document versions per board in local IndexedDB. Save the current state before restoring, retain referenced originals during cleanup, and reopen media paused. Versions are local to this profile and separate from cloud revisions and portable backups.

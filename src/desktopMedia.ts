@@ -3,6 +3,8 @@
 // and 3 preview tiers (sm: 96px, md: 384px, lg: 1280px) are generated in Rust.
 // In the browser, previews are cached in IndexedDB (`board.previews.v1`) so reopening large boards is fast.
 
+import { buildPreviewTiers, type PreviewResult } from './previewTiers'
+
 export type PreviewTier = 'sm' | 'md' | 'lg'
 
 export type StoredMediaMeta = {
@@ -16,7 +18,7 @@ export type StoredMediaMeta = {
 }
 
 type TauriInternals = {
-	invoke: <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>
+	invoke: <T>(cmd: string, args?: Record<string, unknown> | ArrayBuffer | Uint8Array, options?: { headers?: Record<string, string> }) => Promise<T>
 }
 
 export function isDesktopApp(): boolean {
@@ -29,6 +31,17 @@ function getTauriInvoke(): TauriInternals['invoke'] | null {
 	return internals?.invoke ?? null
 }
 
+/** Call a desktop-shell command; resolves to null in the browser or on failure. */
+export async function invokeDesktop<T>(cmd: string, args?: Record<string, unknown>): Promise<T | null> {
+	const invoke = getTauriInvoke()
+	if (!invoke) return null
+	try {
+		return await invoke<T>(cmd, args)
+	} catch {
+		return null
+	}
+}
+
 /** Pick the right preview tier for the current canvas zoom level. */
 export function previewTierForZoom(zoom: number): PreviewTier | 'original' {
 	if (zoom < 0.14) return 'sm'
@@ -39,7 +52,6 @@ export function previewTierForZoom(zoom: number): PreviewTier | 'original' {
 
 const PREVIEW_DB_NAME = 'board.previews.v1'
 const PREVIEW_STORE = 'tiers'
-const TIER_MAX_DIM: Record<PreviewTier, number> = { sm: 96, md: 384, lg: 1280 }
 
 let dbPromise: Promise<IDBDatabase | null> | null = null
 
@@ -71,14 +83,16 @@ async function idbGet(key: string): Promise<Blob | null> {
 	})
 }
 
-async function idbPut(key: string, value: Blob): Promise<void> {
+async function idbPutMany(entries: [string, Blob][]): Promise<void> {
 	const db = await openPreviewDb()
-	if (!db) return
+	if (!db || !entries.length) return
 	await new Promise<void>((resolve) => {
 		const tx = db.transaction(PREVIEW_STORE, 'readwrite')
-		tx.objectStore(PREVIEW_STORE).put(value, key)
+		const store = tx.objectStore(PREVIEW_STORE)
+		for (const [key, value] of entries) store.put(value, key)
 		tx.oncomplete = () => resolve()
 		tx.onerror = () => resolve()
+		tx.onabort = () => resolve()
 	})
 }
 
@@ -98,31 +112,56 @@ async function sha256Hex(buffer: ArrayBuffer): Promise<string> {
 	return (h1 >>> 0).toString(16).padStart(8, '0') + (h2 >>> 0).toString(16).padStart(8, '0') + bytes.length.toString(16)
 }
 
-async function makeBrowserPreviewBlob(source: Blob, maxDim: number, quality: number): Promise<Blob | null> {
+// A small pool of preview workers, created on first use. Falls back to the main thread when workers
+// or OffscreenCanvas are unavailable, or a worker fails to start.
+type PreviewJob = { resolve: (result: PreviewResult) => void; reject: (error: Error) => void }
+let previewPool: { workers: Worker[]; jobs: Map<number, PreviewJob>; next: number; seq: number } | null | undefined
+
+function getPreviewPool() {
+	if (previewPool !== undefined) return previewPool
+	previewPool = null
+	if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined') return null
 	try {
-		const bitmap = await createImageBitmap(source)
-		const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height, 1))
-		const w = Math.max(1, Math.round(bitmap.width * scale))
-		const h = Math.max(1, Math.round(bitmap.height * scale))
-		if (typeof OffscreenCanvas !== 'undefined') {
-			const canvas = new OffscreenCanvas(w, h)
-			const ctx = canvas.getContext('2d')
-			if (!ctx) { bitmap.close(); return null }
-			ctx.drawImage(bitmap, 0, 0, w, h)
-			bitmap.close()
-			return await canvas.convertToBlob({ type: 'image/jpeg', quality })
-		}
-		const canvas = document.createElement('canvas')
-		canvas.width = w
-		canvas.height = h
-		const ctx = canvas.getContext('2d')
-		if (!ctx) { bitmap.close(); return null }
-		ctx.drawImage(bitmap, 0, 0, w, h)
-		bitmap.close()
-		return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality))
+		const size = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 1))
+		const jobs = new Map<number, PreviewJob>()
+		const workers = Array.from({ length: size }, () => {
+			const worker = new Worker(new URL('./previewWorker.ts', import.meta.url), { type: 'module' })
+			worker.onmessage = (event: MessageEvent<{ id: number; result?: PreviewResult; error?: string }>) => {
+				const job = jobs.get(event.data.id)
+				jobs.delete(event.data.id)
+				if (event.data.result) job?.resolve(event.data.result)
+				else job?.reject(new Error(event.data.error ?? 'Preview worker failed'))
+			}
+			worker.onerror = () => {
+				// A worker that can't load (e.g. blocked by CSP) disables the pool; queued jobs fall back.
+				previewPool = null
+				for (const job of jobs.values()) job.reject(new Error('Preview worker unavailable'))
+				jobs.clear()
+				workers.forEach((w) => w.terminate())
+			}
+			return worker
+		})
+		previewPool = { workers, jobs, next: 0, seq: 0 }
 	} catch {
-		return null
+		previewPool = null
 	}
+	return previewPool
+}
+
+async function generatePreviews(file: Blob): Promise<PreviewResult> {
+	const pool = getPreviewPool()
+	if (pool) {
+		try {
+			return await new Promise<PreviewResult>((resolve, reject) => {
+				const id = pool.seq++
+				pool.jobs.set(id, { resolve, reject })
+				pool.workers[pool.next++ % pool.workers.length].postMessage({ id, file })
+			})
+		} catch {
+			// Fall through to the main thread.
+		}
+	}
+	return buildPreviewTiers(file)
 }
 
 const memoryHashByAssetId = new Map<string, string>()
@@ -155,10 +194,7 @@ export async function storeMediaAndGeneratePreviews(
 				byte_size: number
 				original_path: string
 				has_previews: boolean
-			}>('store_media_bytes', {
-				mimeType,
-				bytes: Array.from(new Uint8Array(buffer)),
-			})
+			}>('store_media_bytes', buffer, { headers: { 'x-mime-type': mimeType } })
 			return {
 				hash: res.hash,
 				mimeType: res.mime_type,
@@ -180,22 +216,12 @@ export async function storeMediaAndGeneratePreviews(
 	let hasPreviews = false
 	if (isRaster) {
 		try {
-			const bmp = await createImageBitmap(file)
-			width = bmp.width
-			height = bmp.height
-			bmp.close()
-			const existingSm = await idbGet(`${hash}:sm`)
-			if (!existingSm) {
-				const [sm, md, lg] = await Promise.all([
-					makeBrowserPreviewBlob(file, TIER_MAX_DIM.sm, 0.72),
-					makeBrowserPreviewBlob(file, TIER_MAX_DIM.md, 0.8),
-					makeBrowserPreviewBlob(file, TIER_MAX_DIM.lg, 0.85),
-				])
-				await Promise.all([
-					sm ? idbPut(`${hash}:sm`, sm) : Promise.resolve(),
-					md ? idbPut(`${hash}:md`, md) : Promise.resolve(),
-					lg ? idbPut(`${hash}:lg`, lg) : Promise.resolve(),
-				])
+			// Decoding and all three tiers happen in a worker; the size comes from the same decode.
+			const previews = await generatePreviews(file)
+			width = previews.width
+			height = previews.height
+			if (!(await idbGet(`${hash}:sm`))) {
+				await idbPutMany(Object.entries(previews.tiers).map(([tier, blob]) => [`${hash}:${tier}`, blob] as [string, Blob]))
 			}
 			hasPreviews = true
 		} catch {

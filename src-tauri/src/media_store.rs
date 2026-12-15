@@ -102,21 +102,23 @@ fn write_preview_tiers(root: &Path, hash: &str, bytes: &[u8]) -> Result<(u32, u3
         Err(_) => return Ok((0, 0, false)),
     };
     let (w, h) = decoded.dimensions();
+    // Largest tier first, each scaled from the previous one: resizing a 12 MP photo three times
+    // was most of the cost of an import.
+    let mut source = decoded;
     for (tier_name, max_dim, quality) in [
-        ("sm", TIER_SM, 72u8),
-        ("md", TIER_MD, 80u8),
         ("lg", TIER_LG, 85u8),
+        ("md", TIER_MD, 80u8),
+        ("sm", TIER_SM, 72u8),
     ] {
+        let (sw, sh) = source.dimensions();
+        if sw > max_dim || sh > max_dim {
+            source = source.resize(max_dim, max_dim, FilterType::Triangle);
+        }
         let out_path = root.join("previews").join(tier_name).join(format!("{hash}.jpg"));
         if out_path.exists() {
             continue;
         }
-        let resized = if w > max_dim || h > max_dim {
-            decoded.resize(max_dim, max_dim, FilterType::Triangle)
-        } else {
-            decoded.clone()
-        };
-        let rgb = resized.to_rgb8();
+        let rgb = source.to_rgb8();
         let mut buf = Cursor::new(Vec::new());
         let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buf, quality);
         encoder
@@ -127,40 +129,79 @@ fn write_preview_tiers(root: &Path, hash: &str, bytes: &[u8]) -> Result<(u32, u3
     Ok((w, h, true))
 }
 
+fn store_media(root: PathBuf, mime_type: String, bytes: &[u8]) -> Result<StoredMediaResult, String> {
+    let mut hasher = Sha256::new();
+    hasher.update(bytes);
+    let hash = hex::encode(hasher.finalize());
+    let ext = extension_for_mime(&mime_type);
+    let original_path = root.join("originals").join(format!("{hash}.{ext}"));
+    if !original_path.exists() {
+        fs::write(&original_path, bytes).map_err(|e| e.to_string())?;
+    }
+    let is_raster_image = mime_type.starts_with("image/") && mime_type != "image/svg+xml";
+    let (width, height, has_previews) = if is_raster_image {
+        write_preview_tiers(&root, &hash, bytes)?
+    } else {
+        (0, 0, false)
+    };
+    Ok(StoredMediaResult {
+        hash,
+        mime_type,
+        width,
+        height,
+        byte_size: bytes.len(),
+        original_path: original_path.to_string_lossy().to_string(),
+        has_previews,
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoreMediaJson {
+    mime_type: String,
+    bytes: Vec<u8>,
+}
+
+/// Stores one original and its previews. The web side sends the file as a raw binary body with the
+/// MIME type in an `x-mime-type` header; a JSON `{ mimeType, bytes: number[] }` body still works but
+/// costs ~10x the photo size in JSON.
 #[tauri::command]
 pub async fn store_media_bytes(
     app: AppHandle,
-    mime_type: String,
-    bytes: Vec<u8>,
+    request: tauri::ipc::Request<'_>,
 ) -> Result<StoredMediaResult, String> {
     let root = media_root(&app)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut hasher = Sha256::new();
-        hasher.update(&bytes);
-        let hash = hex::encode(hasher.finalize());
-        let ext = extension_for_mime(&mime_type);
-        let original_path = root.join("originals").join(format!("{hash}.{ext}"));
-        if !original_path.exists() {
-            fs::write(&original_path, &bytes).map_err(|e| e.to_string())?;
+    let (mime_type, bytes) = match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) => {
+            let mime_type = request
+                .headers()
+                .get("x-mime-type")
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or("application/octet-stream")
+                .to_string();
+            (mime_type, bytes.clone())
         }
-        let is_raster_image = mime_type.starts_with("image/") && mime_type != "image/svg+xml";
-        let (width, height, has_previews) = if is_raster_image {
-            write_preview_tiers(&root, &hash, &bytes)?
-        } else {
-            (0, 0, false)
-        };
-        Ok(StoredMediaResult {
-            hash,
-            mime_type,
-            width,
-            height,
-            byte_size: bytes.len(),
-            original_path: original_path.to_string_lossy().to_string(),
-            has_previews,
-        })
-    })
-    .await
-    .map_err(|e| format!("Media store task failed: {e}"))?
+        tauri::ipc::InvokeBody::Json(value) => {
+            let parsed: StoreMediaJson =
+                serde_json::from_value(value.clone()).map_err(|e| format!("Invalid media payload: {e}"))?;
+            (parsed.mime_type, parsed.bytes)
+        }
+    };
+    let timing = std::env::var_os("BOARD_TIMING").is_some();
+    let started = std::time::Instant::now();
+    let result = tauri::async_runtime::spawn_blocking(move || store_media(root, mime_type, &bytes))
+        .await
+        .map_err(|e| format!("Media store task failed: {e}"))?;
+    if timing {
+        // Opt-in import timing for profiling the desktop app: BOARD_TIMING=1 Board 2> timing.log
+        let at = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
+        let size = result.as_ref().map(|r| r.byte_size).unwrap_or(0);
+        eprintln!("[board-timing] store_media_bytes at={at} ms={} bytes={size} ok={}", started.elapsed().as_millis(), result.is_ok());
+    }
+    result
 }
 
 #[tauri::command]
@@ -311,5 +352,50 @@ mod tests {
         }
 
         let _ = fs::remove_dir_all(&temp_root);
+    }
+
+    /// Timing check for big imports: `cargo test --release -- --ignored --nocapture timing_12mp`.
+    #[test]
+    #[ignore]
+    fn timing_12mp_store() {
+        use std::time::Instant;
+        let (w, h) = (4032u32, 3024u32);
+        let img = ImageBuffer::from_fn(w, h, |x, y| Rgb([(x * 7 ^ y * 13) as u8, (x ^ y) as u8, (x * y) as u8]));
+        let mut jpeg = Cursor::new(Vec::new());
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 85).encode_image(&img).unwrap();
+        let jpeg = jpeg.into_inner();
+        println!("photo {} KB", jpeg.len() / 1024);
+
+        let t = Instant::now();
+        let json = serde_json::to_string(&serde_json::json!({ "mimeType": "image/jpeg", "bytes": jpeg })).unwrap();
+        let encode_ms = t.elapsed().as_millis();
+        let t = Instant::now();
+        let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        let _: StoreMediaJson = serde_json::from_value(value).unwrap();
+        println!("json body {} MB: encode {encode_ms} ms, parse {} ms", json.len() / 1_000_000, t.elapsed().as_millis());
+
+        let t = Instant::now();
+        let decoded = image::load_from_memory(&jpeg).unwrap();
+        println!("decode {} ms", t.elapsed().as_millis());
+        let t = Instant::now();
+        for max in [TIER_SM, TIER_MD, TIER_LG] {
+            let _ = decoded.resize(max, max, FilterType::Triangle).to_rgb8();
+        }
+        println!("old: 3 resizes from full {} ms", t.elapsed().as_millis());
+
+        let root = std::env::temp_dir().join(format!("board_media_timing_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        for dir in ["originals", "previews/sm", "previews/md", "previews/lg"] {
+            fs::create_dir_all(root.join(dir)).unwrap();
+        }
+        let t = Instant::now();
+        let stored = store_media(root.clone(), "image/jpeg".into(), &jpeg).unwrap();
+        println!("new: full store (hash, write, decode, 3 tiers) {} ms", t.elapsed().as_millis());
+        assert_eq!((stored.width, stored.height), (w, h));
+        let lg = image::open(root.join("previews/lg").join(format!("{}.jpg", stored.hash))).unwrap();
+        let sm = image::open(root.join("previews/sm").join(format!("{}.jpg", stored.hash))).unwrap();
+        assert_eq!(lg.dimensions(), (1280, 960));
+        assert_eq!(sm.dimensions(), (96, 72));
+        let _ = fs::remove_dir_all(&root);
     }
 }

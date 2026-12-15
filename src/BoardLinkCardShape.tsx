@@ -8,6 +8,7 @@ import {
 	type TLBaseShape,
 } from 'tldraw'
 import { ExternalLink, Globe, Play, X } from 'lucide-react'
+import { invokeDesktop } from './desktopMedia'
 
 export type LinkEmbedProvider = 'youtube' | 'vimeo' | 'figma' | 'loom' | 'spotify' | 'soundcloud' | 'link'
 
@@ -162,10 +163,12 @@ export function parseLinkEmbed(rawUrl: string): {
 		}
 	}
 
-	// Generic rich link card
-	const pathTitle = decodeURIComponent(parsed.pathname.split('/').filter(Boolean).slice(-1)[0] || host)
-		.replace(/[-_]+/g, ' ')
+	// Generic rich link card. Until metadata arrives, name it after the page, or the site
+	// when the last path part is a locale, an index page or an id ("en-US", "index.html", "12345").
+	const lastSegment = decodeURIComponent(parsed.pathname.split('/').filter(Boolean).slice(-1)[0] ?? '')
 		.replace(/\.(html?|php|aspx)$/i, '')
+	const meaningless = !lastSegment || /^[a-z]{2}([-_][a-z]{2,4})?$/i.test(lastSegment) || /^(index|home|default)$/i.test(lastSegment) || /^[\d-]+$/.test(lastSegment)
+	const pathTitle = (meaningless ? host.replace(/^www\./, '') : lastSegment).replace(/[-_]+/g, ' ')
 	return {
 		url: normalized,
 		provider: 'link',
@@ -183,8 +186,14 @@ export async function fetchLinkMetadata(url: string, provider: LinkEmbedProvider
 	title?: string
 	description?: string
 	thumbnailUrl?: string
+	siteName?: string
 }> {
 	try {
+		if (provider === 'link') {
+			// Desktop app only: the Rust shell reads the page's Open Graph tags (browsers are blocked by CORS).
+			const meta = await invokeDesktop<{ title?: string; description?: string; image?: string; siteName?: string }>('fetch_link_metadata', { url })
+			if (meta) return { title: meta.title, description: meta.description, thumbnailUrl: meta.image, siteName: meta.siteName }
+		}
 		if (provider === 'youtube') {
 			const res = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`)
 			if (res.ok) {
@@ -304,6 +313,11 @@ function BoardLinkCardView({ shape }: { shape: BoardLinkShape }) {
 	return (
 		<HTMLContainer id={shape.id} style={{ width: w, height: h, pointerEvents: 'all' }}>
 			<div className={`board-link-card provider-${provider}`}>
+				{!isEmbeddable && thumbnailUrl && h >= 200 && (
+					<div className="board-link-media">
+						<img src={thumbnailUrl} alt={title} draggable={false} referrerPolicy="no-referrer" />
+					</div>
+				)}
 				{isEmbeddable && (
 					<div className="board-link-media">
 						{resolvedThumb ? (
@@ -312,6 +326,8 @@ function BoardLinkCardView({ shape }: { shape: BoardLinkShape }) {
 								alt={title}
 								draggable={false}
 								onError={() => { if (!thumbFallback) setThumbFallback(true) }}
+								// YouTube answers a missing maxresdefault with a 120×90 grey stand-in, not an error.
+								onLoad={(e) => { if (!thumbFallback && e.currentTarget.naturalWidth <= 120) setThumbFallback(true) }}
 							/>
 						) : (
 							<div className="board-link-media-placeholder">

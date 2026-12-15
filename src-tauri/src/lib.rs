@@ -1,3 +1,4 @@
+mod link_meta;
 mod media_store;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -7,6 +8,7 @@ pub fn run() {
       media_store::store_media_bytes,
       media_store::get_media_preview,
       media_store::list_media_stats,
+      link_meta::fetch_link_metadata,
     ])
     .setup(|app| {
       if cfg!(debug_assertions) {

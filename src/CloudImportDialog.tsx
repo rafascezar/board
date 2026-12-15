@@ -28,7 +28,7 @@ function rewriteCloudUrl(raw: string): string {
 }
 
 function looksLikeDirectMedia(url: string): boolean {
-	return /\.(jpe?g|png|webp|gif|avif|svg|mp4|webm)(\?.*)?$/i.test(url) ||
+	return /\.(jpe?g|png|webp|gif|avif|svg|mp4|m4v|webm|mov)(\?.*)?$/i.test(url) ||
 		/dropbox\.com|drive\.google\.com\/uc/i.test(url)
 }
 
@@ -92,7 +92,10 @@ export function CloudImportDialog({
 				// Asynchronously enrich title/thumbnail via oEmbed without blocking placement.
 				void fetchLinkMetadata(embed.url, embed.provider).then((meta) => {
 					if (!editor.getShape(shapeId)) return
-					if (meta.title || meta.description || meta.thumbnailUrl) {
+					if (meta.title || meta.description || meta.thumbnailUrl || meta.siteName) {
+						const current = editor.getShape(shapeId) as { props: { w: number; h: number } } | undefined
+						// A plain link card that gains a preview image grows to show it above the text.
+						const growForImage = embed.provider === 'link' && Boolean(meta.thumbnailUrl) && current !== undefined && current.props.h < 200
 						editor.updateShape({
 							id: shapeId,
 							type: 'board-link',
@@ -100,6 +103,8 @@ export function CloudImportDialog({
 								...(meta.title ? { title: meta.title } : {}),
 								...(meta.description ? { description: meta.description } : {}),
 								...(meta.thumbnailUrl ? { thumbnailUrl: meta.thumbnailUrl } : {}),
+								...(meta.siteName ? { siteName: meta.siteName } : {}),
+								...(growForImage && current ? { h: Math.round(current.props.w * 0.52) + 132 } : {}),
 							},
 						} as never)
 					}

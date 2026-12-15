@@ -4,6 +4,7 @@ import { Camera, Maximize2, Repeat, SkipBack, SkipForward, Volume2, VolumeX } fr
 import { isAnimatedImage } from './BoardImageShape'
 import { getGifController, subscribeGifRegistry } from './gifDecoder'
 import { grabGifStillToCanvas, grabVideoStillToCanvas } from './boardPowerTools'
+import { VideoScrubPreview } from './VideoScrubPreview'
 
 type MediaBounds = { left: number; top: number; width: number; height: number }
 
@@ -157,27 +158,30 @@ function VideoControl({
 }) {
 	const [currentTime, setCurrentTime] = useState(0)
 	const [duration, setDuration] = useState(0)
+	const [volume, setVolume] = useState(1)
+	const [source, setSource] = useState('')
 	const [muted, setMuted] = useState(false)
 	const [loop, setLoop] = useState(true)
 	const playing = shape.props.playing
 
 	useEffect(() => {
-		const video = getVideoElement(editor, shape)
-		if (!video) return
-		const sync = () => {
+		const container = editor.getContainer()
+		// The video may mount after its overlay while the original resolves.
+		const sync = (event?: Event) => {
+			const video = getVideoElement(editor, shape)
+			if (!video || (event && event.target !== video)) return
+			video.loop = loop
+			setSource(video.currentSrc)
+			setVolume(video.volume)
 			setCurrentTime(video.currentTime || 0)
 			setDuration(Number.isFinite(video.duration) ? video.duration : 0)
 			setMuted(video.muted)
 		}
-		video.loop = loop
 		sync()
-		video.addEventListener('timeupdate', sync)
-		video.addEventListener('loadedmetadata', sync)
-		video.addEventListener('durationchange', sync)
+		const events = ['timeupdate', 'loadedmetadata', 'durationchange', 'volumechange']
+		for (const name of events) container.addEventListener(name, sync, true)
 		return () => {
-			video.removeEventListener('timeupdate', sync)
-			video.removeEventListener('loadedmetadata', sync)
-			video.removeEventListener('durationchange', sync)
+			for (const name of events) container.removeEventListener(name, sync, true)
 		}
 	}, [editor, shape, loop, playing])
 
@@ -240,16 +244,27 @@ function VideoControl({
 
 			{showScrub && (
 				<div className="board-media-scrubbar" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
-					<input
-						type="range"
-						min={0}
-						max={Math.max(duration, 0.1)}
-						step={0.05}
-						value={Math.min(currentTime, Math.max(duration, 0.1))}
-						aria-label="Scrub video timeline"
-						onChange={(e) => seek(Number(e.target.value))}
-					/>
+					<VideoScrubPreview src={source} duration={duration}>
+						<input
+							type="range"
+							min={0}
+							max={Math.max(duration, 0.1)}
+							step={0.05}
+							value={Math.min(currentTime, Math.max(duration, 0.1))}
+							aria-label="Scrub video timeline"
+							onChange={(e) => seek(Number(e.target.value))}
+						/>
+					</VideoScrubPreview>
 					<span className="board-media-time">{formatTime(currentTime)}/{formatTime(duration)}</span>
+					{bounds.width >= 360 && <input type="range" aria-label="Video volume" min={0} max={1} step={0.01}
+						style={{ flex: '0 0 52px' }} value={muted ? 0 : volume}
+						onChange={event => {
+							const video = getVideoElement(editor, shape)
+							if (video) {
+								video.volume = Number(event.target.value)
+								video.muted = video.volume === 0
+							}
+						}} />}
 					<button type="button" aria-label={muted ? 'Unmute video' : 'Mute video'} title={muted ? 'Unmute' : 'Mute'} onClick={toggleMute}>
 						{muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
 					</button>
@@ -338,7 +353,6 @@ export function BoardMediaOverlay() {
 	const playVideo = (shape: TLVideoShape) => {
 		const video = getVideoElement(editor, shape)
 		if (video) {
-			video.muted = false
 			void video.play().catch(() => undefined)
 		}
 		editor.updateShape({ id: shape.id, type: 'video', props: { playing: true, autoplay: false } })

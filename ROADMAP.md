@@ -4,7 +4,7 @@
 **Working name:** Board  
 **Goal:** Reliable single-user FigJam-style creative canvas, with early high-fidelity Miro migration.
 
-**Current release:** Board v0.9.6 replaces the default page menu, drawing dock, and quick actions with a header page shelf and Board-owned drawing, selection, camera, and history controls.
+**Current release:** Board v1.0.0 completes the Phase 3 Must checklist. See the verification notes below.
 
 Durable product and engineering choices are recorded in `DECISIONS.md`. Repository continuation instructions are in `AGENTS.md`.
 
@@ -260,3 +260,52 @@ Verified on Windows with Rust `1.100.1`, Tauri 2 (`target\debug\board.exe` launc
 - **Phase 3 in-app checks:** Animated GIF arrived paused, decoded via WebCodecs `ImageDecoder` (fixed to await `decoder.completed` before reading `frameCount`), scrubbed (`1/2 → 2/2`), stepped frames, toggled loop (with auto-restart from frame 0 when clicking Play at end), grabbed a still onto canvas (`505 → 506` shapes), and toggled Play/Pause. Full-HD YouTube card (`HD` badge + inline click-to-play iframe), Vimeo, Figma, and rich link cards verified. Focus View opened fullscreen, stepped `5/506 → 6/506` with arrow keys, and closed on `Esc`.
 - **Phase 4 in-app checks:** Minimap rendered all `506` shapes + live viewport and Zoom-to-Fit; Layers panel rendered and filtered links; Smart Autoplay toggled cleanly.
 - **Phase 5 in-app checks:** Custom tag `#mood` added, Search (`"YouTube"`) returned match, perceptual dHash detected duplicate group (`Duplicate groups (1)`), Dark board toggled `.is-dark-board`, and Present Mode hid/restored chrome cleanly.
+
+
+### Intel Mac verification & WebKit fixes · 2026-12-15 · desktop-shell
+
+Checked on an Intel Mac (i7-8850H, macOS 15.8) in Chromium (Electron) and in **system WebKit** — the engine the Mac Tauri app uses — through a small native WKWebView harness with its own persistent data store. Rust: `cargo test --release` passes `media_store` (3 preview tiers on disk) and the new `link_meta` parser tests.
+
+- **Phase 2, Chromium:** 500 JPEGs dropped at once → progress in 0.13 s, 500 placeholders in 0.36 s, all filled in 16 s, 47 fps average, longest frame 133 ms, 23 × 22 grid with no overlaps. 1,500 previews cached (3 per photo). GPU layer on at 5/15/30 % zoom, off at 100 %; zoom sweep 53 fps, longest frame 35 ms.
+- **Phase 2, WebKit:** 500 placeholders in 0.54–0.79 s, all filled in 53–63 s with a cold preview cache (14 s when the same photos were imported before), 30–41 fps average, longest frame 250–373 ms, no overlaps. GPU layer switches the same way. A zoom sweep in the background harness window ran 20 fps — confirm in the foreground Tauri app.
+- **Phase 3, both engines:** GIF/MP4 arrive paused; GIF step, scrub, loop, play and grab-a-still; MP4 play, pause, scrub, mute, loop and grab-a-still; Focus View via Space, arrows and Esc; YouTube card title/channel/HD thumbnail and inline playback.
+- **Phase 4–5, WebKit:** match width/height, crop square/circle/reset, sort by name, auto-layout (10 overlaps → 0), download original(s), offline auto-tags, tag search, find similar, duplicate grouping, Loom/Spotify/SoundCloud/Vimeo/Figma embeds, cloud import of a direct image URL. dHash compares structure only, so recoloured copies group as duplicates.
+
+Fixes made during the pass:
+
+- **GIFs in the Mac app:** WebKit has no WebCodecs `ImageDecoder`, so GIF controls never appeared. `src/gifJsDecoder.ts` decodes GIFs in JavaScript (LZW, transparency, interlacing, disposal); it matched Chromium's decoder pixel-for-pixel on 680 frames of three real GIFs (500-frame GIF in 212 ms).
+- **WebKit drops:** file entries from `webkitGetAsEntry()` can fail with "Path does not exist"; extraction now falls back to `getAsFile()` captured synchronously during the drop.
+- **Large imports (partial):** the bulk importer selected every placeholder up front and applied each finished image as its own store change. Finished images now land in one batched change per frame and the selection happens at the end. In Chromium a 5,000-file import went from ~5 to ~10 files/s — still ~8 minutes, so not solved.
+- **Rich link cards:** the desktop shell fetches pages in Rust (`fetch_link_metadata`, `ureq`, 8 s timeout, 768 KB cap) and reads Open Graph/Twitter/`<title>` metadata, so plain links get title, description, image and site name; cards grow to show the image. In the browser (CORS) cards are named after the page, or the site when the path is a locale, index or id.
+- **YouTube thumbnails:** a missing `maxresdefault.jpg` comes back as a 120×90 grey image rather than an error; cards now fall back to `hqdefault.jpg`.
+- **Toolbar stacking:** tldraw's layers are isolated beneath Board's toolbars, so on-canvas media controls no longer draw over the tool rail.
+- **Undo:** Duplicate and Delete in the selection bar each create their own undo step.
+
+Still open after this pass:
+
+- **Interrupted imports:** a reload mid-import leaves the unfinished placeholders on the board with no resume (4,476 of 5,000 in the test).
+- Foreground Tauri-app check of WebKit zoom speed; real Dropbox/Drive share links; the one unexplained `unhandledrejection` with an undefined reason seen in WebKit runs.
+
+
+### Opening and importing big boards · 2026-12-15 · desktop-shell
+
+Profiled with Chrome traces (headless Chrome 159 through CDP, plus the Onlook Electron frame on a Retina Intel Mac).
+
+- **Slow opens were not about images.** 12.4 s of a 14 s main-thread block was tldraw encoding hatch-fill pattern tiles. tldraw 5.6 sizes pattern levels by *max zoom ÷ min zoom*; Board's 0.5 %–800 % range makes that 1,600, so every page load — even an empty board — allocated and PNG-encoded 16,384 px tiles (≈1 GB of canvas each) and attempted 32,768 px ones, twice (light and dark), and again after `onMount` changed the zoom steps. Only tiles up to the effective camera zoom are ever drawn. `vite.config.ts` now rewrites that one line in tldraw (dev pre-bundle and production build) to cap the ratio at 64, and Board passes its camera options at mount so the tiles are built once. The plugin warns if a tldraw upgrade changes the line.
+- **Result, 5,000-image board, production build (headless, software rendering):** usable after 16.9–21.1 s with 16 s of blocking and a 12 s freeze → 1.2–2.7 s with ~1 s of blocking and no task over 0.9 s. Dev build in the Electron frame: last long task 6.3 s → 3.7 s (remaining time is React dev-mode rendering).
+- **Slow imports were React re-rendering.** Throughput did not depend on board size (12 files/s onto 0 or 4,000 images), but each applied batch re-rendered tldraw's whole shape layer; 51 s of a 108 s, 1,500-photo import was React. Hydrated images are now applied every 250 ms instead of every frame: 1,500 photos 108 s → 35 s (14 → 43 files/s, steady) in the dev build.
+- **Photos no longer live inside the board document.** Bulk imports inlined every original as a base64 data URL, so each save rewrote and each open re-read megabytes of text. They now go to tldraw's local asset store (an `asset:` Blob in IndexedDB), the same place single-file drops and backups already handle. A 2,000-photo board's document is 1.6 MB; backup still collects all 2,000 originals (8.4 MB, 0.5 s).
+- **Deleted photos were never freed.** tldraw keeps an asset after its last shape is deleted so undo can restore it, and nothing ever removed it. A test board had piled up 11,200 orphaned originals. Board now drops assets no shape points at when a board opens (undo history doesn't survive a reload, so nothing can need them).
+- **Previews decode each photo once** instead of once per size tier, and write all three tiers in one IndexedDB transaction; hydration runs 6 files at a time.
+- **Measured in the Onlook frame (dev build, Retina Intel Mac):** 2,000 photos import at 13–14 files/s (~2.5 min) with the board responsive (≈45 fps); the per-file cost is now preview generation, not the board. Reopening that board is usable at 2.9 s.
+- **Real camera photos were the true bottleneck.** With 12 MP JPEGs, making previews ran at 3 photos/s: each tier rescaled the full image, and canvas work on the page is effectively serial (6 at once only reached 3/s). Previews are now built in a pool of up to 4 workers (`previewWorker.ts`), each tier scaled from the one before it (full → 1280 → 384 → 96), with the main-thread path kept as a fallback. Full import of 100 × 12 MP photos in the frame: 4.3 → 8.4 files/s, and the board stays at 50 fps instead of dropping to 18. More files in flight (10 vs 6) gave no further gain. The desktop app still makes previews in Rust; this path covers the browser and the desktop fallback.
+- **Desktop imports sent each photo as a JSON list of numbers.** For a typical 5 MB photo the page spent ~0.45 s on the main thread building a 19 MB JSON body (`Array.from` + stringify), and Rust ~0.35 s parsing it — about 0.85 s parse alone for a 12 MB photo (45 MB body). With 6 imports in flight that capped desktop imports near 2 photos/s and made the board stutter. `store_media_bytes` now takes the raw file as a binary IPC body with the MIME type in an `x-mime-type` header (JSON still accepted). Rust previews are also scaled in steps (full → 1280 → 384 → 96): a 12 MP store — hash, write, decode, three tiers — takes ~0.7 s on one core, and imports run 6 in parallel. Measured in a release `cargo test` (`timing_12mp_store`) and in the page; **not yet timed end to end in the real Mac app.**
+- **Unfinished imports can be finished.** Closing or reloading mid-import, cancelling, or a file that fails leaves placeholders behind. The board now shows a bar ("37 files didn't finish importing") with **Choose files…** and **Remove placeholders**; dropping the same folder again also works. Files are matched to placeholders by name and size and filled in place, and files that already made it in are skipped rather than duplicated. Remove is one undo step. Tested headless: a 60-photo import interrupted by a reload, then finished by re-dropping all 60 (37 filled, 0 duplicates); and remove + undo.
+- Follow-up: in the desktop app, bulk-imported originals are now kept twice — on disk by Rust and in tldraw's IndexedDB asset store. A Tauri asset store that resolves `asset:` to the disk copy would remove the second copy.
+
+### Page 1 Action plan · Phase 3 · Board v1.0.0 · 2026-12-15
+
+- All 16 wishlist Must rows checked. Prior phase results above cover the canvas, layout, bulk import, links and focus view.
+- Intel Mac Chrome, isolated profile with generated fixtures: PNG clipboard event created an image and a URL created a Board card. H.264 MOV/MP4 and VP8 WebM opened paused at 0/3 seconds. Each hover rendered a 160 × 90 frame without seeking, a midpoint click reached 1.5 seconds and playback advanced. Right arrow stepped an eight-frame GIF to frame two.
+- After deleting five items and reloading, a manual version recovered all five including three paused videos. The pre-restore version returned to the empty board. Restoring the oldest of 50 snapshots recovered its item and retained exactly 50 versions. Production build passed.
+- Remaining checks: native Mac clipboard and system codec coverage, Phase 2 real desktop 400-photo timing and zoom, and Windows v1.0 verification when hardware is available. Clipboard events were simulated. History is local and separate from portable backup. Duplicate desktop original storage remains a follow-up.
