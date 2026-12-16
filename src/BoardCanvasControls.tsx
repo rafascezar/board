@@ -377,12 +377,12 @@ function SelectionBar({ editor, grid, setGrid }: { editor: Editor; grid: GridSet
 				onClick={() => run('Remove frame', () => removeFrame(editor, [frame.id]))}><SquareDashed size={16} /></button>
 		</>}
 		{!readOnly && pileAction?.kind === 'pile' && (
-			<button type="button" title="Pile up" aria-label="Pile up" onClick={() => { pileSelection(editor); editor.focus() }}>
+			<button type="button" title="Pile up (P)" aria-label="Pile up" onClick={() => { pileSelection(editor); editor.focus() }}>
 				<Layers2 size={16} />
 			</button>
 		)}
 		{!readOnly && pileAction?.kind === 'spread' && (
-			<button type="button" title="Spread pile" aria-label="Spread pile" onClick={() => { spreadGroup(editor, pileAction.id); editor.focus() }}>
+			<button type="button" title="Spread pile (P)" aria-label="Spread pile" onClick={() => { spreadGroup(editor, pileAction.id); editor.focus() }}>
 				<Expand size={16} />
 			</button>
 		)}
@@ -477,6 +477,19 @@ export function BoardCanvasControls({
 				event.preventDefault()
 				event.stopPropagation()
 				tidyGrid(editor, grid)
+				return
+			}
+
+			// P toggles a pile: spread a selected pile, or pile a group / several items.
+			if (!mod && !event.altKey && !event.shiftKey && key === 'p') {
+				const only = editor.getOnlySelectedShape()
+				const pile = getPile(only)
+				if (pile || only?.type === 'group' || editor.getSelectedShapeIds().length > 1) {
+					event.preventDefault()
+					event.stopPropagation()
+					if (pile) spreadGroup(editor, only!.id)
+					else pileSelection(editor)
+				}
 				return
 			}
 

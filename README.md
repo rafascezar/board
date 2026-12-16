@@ -122,6 +122,10 @@ Each choice is one undo step and also becomes the style for the next thing you d
 - A pile moves, resizes and styles as one unit. Arrange and the spacing handles leave it alone until you spread it.
 - Piling and spreading animate, each is one undo step, and piles survive reloads, backups and sync.
 
+## Board v1.5.1
+
+- **P shortcut for piles:** Press **P** to pile the selected group or items, and **P** again to spread a selected pile. The Pile up and Spread buttons and the pile badge show the shortcut in their tooltips.
+
 ## Portable backups
 
 Open a board and select **Board backup → Download backup**. The dated `.board` file contains the editable canvas, its settings, and the original bytes of locally stored or embedded media. Save it in a private folder such as Dropbox. From **Home → Restore backup**, select the file to create a separate board in the current browser. Each transfer uses the file you select.

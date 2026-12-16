@@ -4,7 +4,7 @@
 **Working name:** Board  
 **Goal:** Reliable single-user FigJam-style creative canvas, with early high-fidelity Miro migration.
 
-**Current release:** Board v1.5.0 adds piles: a group can collapse into a tilted stack of its items (Pile up) and spread back to its exact layout (Spread pile or the count badge).
+**Current release:** Board v1.5.1 adds the P shortcut to piles. Board v1.5.0 added piles: a group can collapse into a tilted stack of its items (Pile up) and spread back to its exact layout (Spread pile or the count badge).
 
 Durable product and engineering choices are recorded in `DECISIONS.md`. Repository continuation instructions are in `AGENTS.md`.
 
@@ -387,3 +387,8 @@ Profiled with Chrome traces (headless Chrome 159 through CDP, plus the Onlook El
 - **UI:** selection bar label "Pile · N items" with Spread pile; Pile up for a lone group or several loose items. `getArrangeShapes` treats a lone pile as one unit, so Arrange and the spacing handles leave it alone. `BoardPileBadges` draws a count pill on each visible pile's top-right corner, kept below the header and inside the canvas; clicking it spreads the pile.
 - Verified on Windows in headless Chrome 159 over CDP (`18 / 18` pile checks, 0 runtime errors): Pile up on six loose images made one group, labelled, stacked within 12 px of a centre, tilted ≤ 0.12 rad, largest at the bottom, with Spread shown, no spacing handles and a "6" badge; one undo restored the loose, ungrouped layout; an existing group piled, moved by (900, 120), and spread to the original layout offset by exactly that amount with rotations and stacking order restored; undo re-piled it; Y left a pile intact; the pile survived a reload and its badge spread it. Screenshots checked light and dark. Style `27 / 27`, frames `19 / 19` and groups `22 / 22` still pass.
 - `npx tsc --noEmit` and `npm run build` passed. Known limits: Ungroup on a pile (Ctrl+Shift+G) leaves its items stacked as loose shapes; items added to a pile later stay where they are on Spread. Not yet checked: WebKit/Mac, real mouse use, piles inside frames.
+
+### Board v1.5.1 · P shortcut for piles · 2026-12-15
+
+- **`BoardCanvasControls.tsx`:** plain **P** (no modifiers, select tool idle, not editing text) spreads a selected pile, or piles a selected group or several items; it does nothing for a single plain shape. Tooltips show "(P)". Ctrl/⌘+P (tidy / auto-layout) is unchanged.
+- Verified in headless Chrome 159 over CDP (`7 / 7`, 0 runtime errors): P ignored on one plain shape; P piled four items; the Spread tooltip reads "Spread pile (P)"; P spread the pile; P re-piled the group; one undo reverted it; typing "p" while editing a sticky note didn't pile. The pile suite still passes `18 / 18`. `npx tsc --noEmit` and `npm run build` passed.
