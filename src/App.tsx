@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { boardThemes, boardOverlays } from './BoardGuides'
 import './boardGroups'
-import { createShapeId, getUserPreferences, Tldraw, type Editor, type TLAssetId, type TLComponents, type TLShapeId } from 'tldraw'
+import { createShapeId, getUserPreferences, Tldraw, useTldrawCurrentUser, type Editor, type TLAssetId, type TLComponents, type TLShapeId, type TLUserPreferences } from 'tldraw'
 import { importMiroItems, type MiroImportProgress, type MiroItem } from './miroImport'
 import { collectBoardBackup, exportBoardBackup, restoreBoardBackup, restoreBoardParts } from './boardBackup'
 import { BoardCardMenu, HomeTools, HOME_TOOLS_MIN_BOARDS, formatEdited, loadHomeSort, sortBoards, useMinuteClock, type HomeSort } from './BoardHome'
@@ -12,6 +12,7 @@ import { BoardBackground } from './gpuImageLayer'
 import { boardGrid, CanvasMenu, getBoardBackground, getGridStyle, type BoardSettings } from './BoardCanvasGrid'
 import { BoardImageShapeUtil } from './BoardImageShape'
 import { BoardFrameShapeUtil, registerFrameAutoGrow } from './BoardFrameShape'
+import { BoardContextMenu } from './BoardContextMenu'
 import { getGifController } from './gifDecoder'
 import { BoardLinkCardShapeUtil, parseLinkEmbed, fetchLinkMetadata } from './BoardLinkCardShape'
 import { BoardMediaOverlay, registerFocusViewHandler } from './BoardMediaOverlay'
@@ -46,6 +47,60 @@ const LOCAL_DEV_LICENSE = 'local-dev'
 const IS_DESKTOP = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 const LOCAL_ONLY = import.meta.env.DEV || IS_DESKTOP
 const ACTIVE_BOARD_STORAGE_KEY = 'board.active-board.v1'
+// View overrides for side-by-side previews (e.g. several browser frames on one origin):
+// ?home shows the boards list, ?board=<id> opens that board, ?dark=1|0 forces Light/Dark for this view only.
+// ?home=empty previews the list with no boards. ?open=<state> opens one piece of board UI once the editor is
+// ready: search | layers | minimap | focus | arrange | canvas | link | miro | versions | backup | importing | frame.
+// ?open=frame zooms to the page's first frame; on a board without one it adds a sample frame once
+// (copies of six image shapes pointing at the same assets, so no media is duplicated).
+// None of them write to storage, so other tabs keep their own open board and theme.
+const VIEW_PARAMS = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams()
+const VIEW_BOARD: string | null | undefined = VIEW_PARAMS.has('home') ? null : VIEW_PARAMS.get('board') ?? undefined
+const VIEW_DARK = VIEW_PARAMS.has('dark') ? VIEW_PARAMS.get('dark') !== '0' : undefined
+const VIEW_EMPTY_HOME = VIEW_PARAMS.get('home') === 'empty'
+const VIEW_OPEN = VIEW_PARAMS.get('open')
+// Radix dropdown triggers open on pointerdown, not click.
+function pressTrigger(selector: string) {
+	const trigger = document.querySelector<HTMLElement>(selector)
+	trigger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse' }))
+}
+function showSampleFrame(editor: Editor) {
+	let frame = editor.getCurrentPageShapes().find((shape) => shape.type === 'frame')
+	if (!frame) {
+		const images = editor.getCurrentPageShapes().filter((shape) => shape.type === 'image').slice(0, 6)
+		if (!images.length) return
+		const CELL_W = 360, CELL_H = 270, GAP = 24, PAD = 40, COLS = 3
+		const rows = Math.ceil(images.length / COLS)
+		const content = editor.getCurrentPageBounds()
+		const frameId = createShapeId()
+		editor.createShape({
+			id: frameId, type: 'frame',
+			x: (content?.maxX ?? 0) + 400, y: content?.minY ?? 0,
+			props: { name: 'Moodboard', w: PAD * 2 + COLS * CELL_W + (COLS - 1) * GAP, h: PAD * 2 + rows * CELL_H + (rows - 1) * GAP },
+			meta: { boardFrameTitle: 'heading' },
+		})
+		editor.createShapes(images.map((image, i) => {
+			const { w, h } = image.props as { w: number; h: number }
+			const scale = Math.min(CELL_W / Math.max(w, 1), CELL_H / Math.max(h, 1))
+			const cw = Math.round(w * scale), ch = Math.round(h * scale)
+			return {
+				id: createShapeId(), type: image.type, parentId: frameId,
+				x: PAD + (i % COLS) * (CELL_W + GAP) + (CELL_W - cw) / 2,
+				y: PAD + Math.floor(i / COLS) * (CELL_H + GAP) + (CELL_H - ch) / 2,
+				props: { ...image.props, w: cw, h: ch },
+				meta: image.meta,
+			}
+		}))
+		frame = editor.getShape(frameId)
+	}
+	editor.selectNone()
+	const bounds = frame && editor.getShapePageBounds(frame)
+	if (bounds) editor.zoomToBounds(bounds, { inset: 120, animation: { duration: 0 } })
+}
+function clearViewParams() {
+	if (!window.location.search) return
+	window.history.replaceState(null, '', window.location.pathname + window.location.hash)
+}
 const MAX_MEDIA_SIZE = 100 * 1024 * 1024
 const BOARD_ZOOM_STEPS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 4, 8]
 const BOARD_ZOOM_SPEED = 1.6
@@ -85,6 +140,7 @@ const BOARD_COMPONENTS: TLComponents = {
 	// Board's own floating selection bar covers crop, download and focus for media.
 	ImageToolbar: null, VideoToolbar: null,
 	InFrontOfTheCanvas: BoardCanvasOverlays,
+	ContextMenu: BoardContextMenu,
 }
 type MiroPage = { data?: MiroItem[]; cursor?: string; total?: number; size?: number }
 type MiroProgress = { label: string; detail: string; completed: number; total: number | null; startedAt: number }
@@ -135,11 +191,15 @@ function App() {
 	const [miroStatus, setMiroStatus] = useState<'idle' | 'loading' | 'done' | 'error'>('idle')
 	const [miroMessage, setMiroMessage] = useState('')
 	const [miroProgress, setMiroProgress] = useState<MiroProgress | null>(null)
-	const [boards, setBoards] = useState<BoardMeta[]>(loadBoards)
+	const [boards, setBoards] = useState<BoardMeta[]>(() => VIEW_EMPTY_HOME ? [] : loadBoards())
 	const [activeBoardId, setActiveBoardId] = useState<string | null>(() => {
-		const savedId = localStorage.getItem(ACTIVE_BOARD_STORAGE_KEY)
+		const savedId = VIEW_BOARD !== undefined ? VIEW_BOARD : localStorage.getItem(ACTIVE_BOARD_STORAGE_KEY)
 		return savedId && boards.some((board) => board.id === savedId) ? savedId : null
 	})
+	const [darkOverride, setDarkOverride] = useState<boolean | undefined>(VIEW_DARK)
+	// tldraw shares user preferences (incl. colour scheme) across tabs, so a ?dark view keeps its own in memory.
+	const [viewPreferences, setViewPreferences] = useState<TLUserPreferences>(() => ({ ...getUserPreferences(), colorScheme: VIEW_DARK ? 'dark' : 'light' }))
+	const viewUser = useTldrawCurrentUser({ userPreferences: viewPreferences, setUserPreferences: setViewPreferences })
 	const activeBoard = boards.find((board) => board.id === activeBoardId)
 
 	// Phases 2-5 workspace state
@@ -149,7 +209,7 @@ function App() {
 	const [showMinimap, setShowMinimap] = useState(false)
 	const [sidePanelTab, setSidePanelTab] = useState<SidePanelTab | null>(null)
 	const [showCloudImport, setShowCloudImport] = useState(false)
-	const darkBoard = Boolean(activeBoard?.settings?.darkMode)
+	const darkBoard = darkOverride ?? Boolean(activeBoard?.settings?.darkMode)
 
 	useEffect(() => {
 		const isDark = Boolean(activeBoard && darkBoard)
@@ -381,6 +441,8 @@ function App() {
 		const now = new Date().toISOString()
 		commitBoards(loadBoards().map((board) => board.id === id ? { ...board, updatedAt: now } : board))
 		localStorage.setItem(ACTIVE_BOARD_STORAGE_KEY, id)
+		clearViewParams()
+		setDarkOverride(undefined)
 		setActiveBoardId(id)
 		editorRef.current = null
 		setEditor(null)
@@ -390,6 +452,8 @@ function App() {
 		if (cloudBusyRef.current) return
 		setActiveBoardId(null)
 		localStorage.removeItem(ACTIVE_BOARD_STORAGE_KEY)
+		clearViewParams()
+		setDarkOverride(undefined)
 		editorRef.current = null
 		setEditor(null)
 		setShowMiroImport(false)
@@ -421,7 +485,7 @@ function App() {
 				})
 				.catch((error: unknown) => console.warn('Could not save a board version:', error))
 		}
-		editor.user.updateUserPreferences({ colorScheme: activeBoard?.settings?.darkMode ? 'dark' : 'light' })
+		editor.user.updateUserPreferences({ colorScheme: darkBoard ? 'dark' : 'light' })
 		setEditor(editor)
 	}
 
@@ -435,6 +499,31 @@ function App() {
 		if (!editor) return
 		editor.user.updateUserPreferences({ colorScheme: darkBoard ? 'dark' : 'light' })
 	}, [editor, darkBoard])
+
+	// ?open=<state>: show one piece of board UI on load, for side-by-side previews.
+	const viewOpenedRef = useRef(false)
+	useEffect(() => {
+		if (!editor || !VIEW_OPEN || viewOpenedRef.current) return
+		viewOpenedRef.current = true
+		const media = editor.getCurrentPageShapes().filter((shape) => shape.type === 'image' || shape.type === 'video')
+		const later = (run: () => void) => window.setTimeout(run, 400)
+		switch (VIEW_OPEN) {
+			case 'search': case 'layers': setSidePanelTab(VIEW_OPEN); break
+			case 'minimap': setShowMinimap(true); break
+			case 'focus': if (media[0]) setFocusShapeId(media[0].id); break
+			case 'arrange':
+				editor.select(...media.slice(0, 6).map((shape) => shape.id))
+				later(() => pressTrigger('.board-selection-controls .board-arrange'))
+				break
+			case 'canvas': later(() => pressTrigger('button[aria-label="Canvas settings"]')); break
+			case 'link': setShowCloudImport(true); break
+			case 'miro': setShowMiroImport(true); break
+			case 'versions': setShowVersions(true); break
+			case 'backup': setShowBackup(true); break
+			case 'importing': setFolderProgress({ label: 'Content', completed: 42, total: 71, failed: 0, phase: 'hydrating', cancelled: false }); break
+			case 'frame': showSampleFrame(editor); break
+		}
+	}, [editor])
 
 	const gridStyle = getGridStyle(activeBoard?.settings)
 	const gridSize = activeBoard?.settings?.gridSize ?? 20
@@ -563,7 +652,10 @@ function App() {
 		return () => window.removeEventListener('keydown', onKey)
 	}, [editor, activeBoard, focusShapeId])
 
-	const setDarkBoard = (darkMode: boolean) => updateBoardSettings({ darkMode })
+	const setDarkBoard = (darkMode: boolean) => {
+		setDarkOverride(undefined)
+		updateBoardSettings({ darkMode })
+	}
 
 	const runFolderImport = async (files: File[], label: string, point?: { x: number; y: number }) => {
 		const ed = editorRef.current
@@ -892,7 +984,7 @@ function App() {
 					{editor && !folderProgress && (
 						<UnfinishedImportBar editor={editor} onFinish={(files) => void runFolderImport(files, files.length === 1 ? files[0].name : `${files.length} files`)} />
 					)}
-					<Tldraw key={activeBoard.persistenceKey} persistenceKey={activeBoard.persistenceKey} licenseKey={licenseKey === LOCAL_DEV_LICENSE ? undefined : licenseKey} maxAssetSize={MAX_MEDIA_SIZE} themes={boardThemes} overlayUtils={boardOverlays} options={BOARD_OPTIONS} cameraOptions={BOARD_CAMERA_OPTIONS} components={BOARD_COMPONENTS} shapeUtils={BOARD_SHAPE_UTILS} onMount={mountEditor} />
+					<Tldraw key={activeBoard.persistenceKey} persistenceKey={activeBoard.persistenceKey} licenseKey={licenseKey === LOCAL_DEV_LICENSE ? undefined : licenseKey} maxAssetSize={MAX_MEDIA_SIZE} themes={boardThemes} overlayUtils={boardOverlays} options={BOARD_OPTIONS} user={VIEW_DARK !== undefined ? viewUser : undefined} cameraOptions={BOARD_CAMERA_OPTIONS} components={BOARD_COMPONENTS} shapeUtils={BOARD_SHAPE_UTILS} onMount={mountEditor} />
 					{editor && (
 						<BoardCanvasControls
 							editor={editor}

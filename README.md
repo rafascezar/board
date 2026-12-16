@@ -176,6 +176,12 @@ Each choice is one undo step and also becomes the style for the next thing you d
 - **Backgrounds follow Light and Dark mode:** the Canvas menu has a **Mode** row (Light / Dark, the same switch as the moon button). The Background row shows colours for the current mode: Paper, White, Warm, Cool in Light; Charcoal, Graphite, Warm, Cool in Dark. Each board remembers one colour per mode, so switching back and forth keeps both.
 - Home thumbnails use the board's actual background colour.
 
+## Board v1.7.4
+
+- **Frame selection:** select some items and press **Shift+F**, the frame button in the selection bar, **Arrange → Frame selection**, or right-click → **Frame selection**. The new frame wraps them with even padding and opens its title so you can name it straight away.
+- **Neighbours make room:** items around the new frame slide out of the way so nothing sits on its border or under its title, and items they bump into move along with them. Piles stay piled. One undo puts everything back.
+- **Scattered picks get tidied:** if the selected items are spread far apart, they're packed into a neat grid before framing, so the frame isn't mostly empty.
+
 ## Portable backups
 
 Open a board and select **Board backup → Download backup**. The dated `.board` file contains the editable canvas, its settings, and the original bytes of locally stored or embedded media. Save it in a private folder such as Dropbox. From **Home → Restore backup**, select the file to create a separate board in the current browser. Each transfer uses the file you select.

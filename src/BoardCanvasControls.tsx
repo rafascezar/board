@@ -16,6 +16,7 @@ import { getSmartAutoplay, openInFocusView, setSmartAutoplay, subscribeSmartAuto
 import { StyleMenu } from './BoardStyleMenu'
 import { getPile, pileSelection, spreadGroup } from './boardPiles'
 import { getFrameTitleScale } from './BoardFrameShape'
+import { frameSelection, getFrameableSelection } from './boardFrameSelection'
 import { smoothResetZoom, smoothStepZoom, smoothZoomToBounds, smoothZoomToFit } from './boardCamera'
 
 const tools = [
@@ -148,6 +149,7 @@ function ArrangeMenu({ editor, grid, setGrid }: { editor: Editor; grid: GridSett
 	const ids = useValue('arrange targets', () => getArrangeShapes(editor).map(s => s.id), [editor])
 	const selectedIds = useValue('arrange selection', () => editor.getSelectedShapeIds(), [editor])
 	const grouped = useValue('selected group', () => editor.getSelectedShapes().some(s => s.type === 'group'), [editor])
+	const frameable = useValue('frameable selection', () => getFrameableSelection(editor) !== null && !editor.getIsReadonly(), [editor])
 	const snapping = useValue('snapping', () => editor.user.getIsSnapMode(), [editor])
 	const multiple = ids.length > 1
 	const [open, setOpen] = useState(false)
@@ -184,6 +186,7 @@ function ArrangeMenu({ editor, grid, setGrid }: { editor: Editor; grid: GridSett
 					<Dropdown.Item key={mode} disabled={!multiple} onSelect={() => void sortSelection(editor, mode, grid.gap)}>{label}</Dropdown.Item>
 				))}
 				<Dropdown.Separator />
+				<Dropdown.Item disabled={!frameable} onSelect={() => frameSelection(editor)}>Frame selection <kbd>{shiftKey}F</kbd></Dropdown.Item>
 				{action('Group', () => editor.groupShapes(selectedIds), selectedIds.length > 1, 'G')}
 				{action('Ungroup', () => editor.ungroupShapes(selectedIds), grouped, 'G')}
 				<Dropdown.Separator />
@@ -328,6 +331,7 @@ function SelectionBar({ editor, grid, setGrid }: { editor: Editor; grid: GridSet
 		const only = editor.getOnlySelectedShape()
 		return only?.type === 'frame' ? { id: only.id, empty: editor.getSortedChildIdsForParent(only.id).length === 0 } : null
 	}, [editor])
+	const frameable = useValue('Board frameable selection', () => getFrameableSelection(editor) !== null, [editor])
 	// 'spread': a lone pile; 'pile': a lone (unpiled) group or several loose items.
 	const pileAction = useValue('Board pile action', () => {
 		const only = editor.getOnlySelectedShape()
@@ -394,6 +398,11 @@ function SelectionBar({ editor, grid, setGrid }: { editor: Editor; grid: GridSet
 		{!readOnly && !grouped && selection.length > 1 && (
 			<button type="button" title="Group (G)" aria-label="Group" onClick={() => run('Group', () => editor.groupShapes(selection))}>
 				<Group size={17} />
+			</button>
+		)}
+		{!readOnly && frameable && (
+			<button type="button" title={`Frame selection (${shiftKey}F)`} aria-label="Frame selection" onClick={() => { frameSelection(editor); editor.focus() }}>
+				<Frame size={16} />
 			</button>
 		)}
 		<button type="button" title="Duplicate selection" aria-label="Duplicate selection" onClick={() => {
@@ -477,6 +486,14 @@ export function BoardCanvasControls({
 				event.preventDefault()
 				event.stopPropagation()
 				tidyGrid(editor, grid)
+				return
+			}
+
+			// Shift+F frames the selection (plain F stays tldraw's Frame tool).
+			if (!mod && !event.altKey && event.shiftKey && key === 'f' && getFrameableSelection(editor)) {
+				event.preventDefault()
+				event.stopPropagation()
+				frameSelection(editor)
 				return
 			}
 
