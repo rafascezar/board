@@ -25,7 +25,7 @@ export function getBoardBackground(settings: BoardMeta['settings']) {
 export const getGridStyle = (settings: BoardMeta['settings']): GridStyle => settings?.gridStyle ?? 'dots'
 
 /** Below this on-screen spacing, every other dot fades out (as you zoom out). */
-const MIN_SPACING = 14
+const MIN_SPACING = 18
 
 function placeLayer(layer: SVGPatternElement | null, rect: SVGRectElement | null, spacing: number, x: number, y: number, opacity: number, style: GridStyle) {
 	if (!layer || !rect) return
@@ -75,7 +75,7 @@ export function BoardGridPattern() {
 	}, [editor, style, id])
 
 	if (style === 'none') return null
-	const mark = style === 'dots' ? <circle r="1" /> : <path />
+	const mark = style === 'dots' ? <circle r="0.75" /> : <path />
 	return <svg ref={svg} className={`board-grid-pattern is-${style}`} aria-hidden="true">
 		<defs>
 			<pattern id={`${id}c`} patternUnits="userSpaceOnUse">{mark}</pattern>

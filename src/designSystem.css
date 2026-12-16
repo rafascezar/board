@@ -676,10 +676,10 @@ body,
 	height: 100%;
 	pointer-events: none;
 }
-.board-grid-pattern.is-dots { fill: rgb(0 0 0 / 22%); }
-.board-grid-pattern.is-lines { fill: none; stroke: rgb(0 0 0 / 7%); stroke-width: 1; }
-html.is-dark-board .board-grid-pattern.is-dots { fill: rgb(255 255 255 / 17%); }
-html.is-dark-board .board-grid-pattern.is-lines { stroke: rgb(255 255 255 / 7%); }
+.board-grid-pattern.is-dots { fill: rgb(0 0 0 / 16%); }
+.board-grid-pattern.is-lines { fill: none; stroke: rgb(0 0 0 / 5%); stroke-width: 1; }
+html.is-dark-board .board-grid-pattern.is-dots { fill: rgb(255 255 255 / 12%); }
+html.is-dark-board .board-grid-pattern.is-lines { stroke: rgb(255 255 255 / 5%); }
 
 
 /* ==========================================================================

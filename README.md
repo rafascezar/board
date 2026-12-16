@@ -162,6 +162,10 @@ Each choice is one undo step and also becomes the style for the next thing you d
   - **Snap:** To grid, or Off. The pattern and snapping are now independent.
 - Canvas settings aren't edits: undo doesn't change them, and they're kept with the board.
 
+## Board v1.7.1
+
+- **Gentler dot grid:** the dots are smaller (1.5 px) and lighter, and stay further apart when you zoom out (at least 18 px on screen), so the canvas reads as quiet paper. Lines are lighter too.
+
 ## Portable backups
 
 Open a board and select **Board backup → Download backup**. The dated `.board` file contains the editable canvas, its settings, and the original bytes of locally stored or embedded media. Save it in a private folder such as Dropbox. From **Home → Restore backup**, select the file to create a separate board in the current browser. Each transfer uses the file you select.

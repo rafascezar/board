@@ -4,7 +4,7 @@
 **Working name:** Board  
 **Goal:** Reliable single-user FigJam-style creative canvas, with early high-fidelity Miro migration.
 
-**Current release:** Board v1.7.0 adds a FigJam-style dot grid by default and a Canvas menu (background colour incl. Dark, Dots/Lines/None, spacing, snap). Board v1.6.1 cleaned up the Layers panel (readable names, per-kind icons, one-line tabs and filters, hover-only locks). Board v1.6.0 polished Home: one privacy indicator, relative edit times, a ⋯ card menu with Duplicate and Download backup, search and sort from six boards, and a New board card. Board v1.5.2 added G to group and ungroup. Board v1.5.1 added the P shortcut to piles. Board v1.5.0 added piles: a group can collapse into a tilted stack of its items (Pile up) and spread back to its exact layout (Spread pile or the count badge).
+**Current release:** Board v1.7.1 softens the dot grid. Board v1.7.0 added a FigJam-style dot grid by default and a Canvas menu (background colour incl. Dark, Dots/Lines/None, spacing, snap). Board v1.6.1 cleaned up the Layers panel (readable names, per-kind icons, one-line tabs and filters, hover-only locks). Board v1.6.0 polished Home: one privacy indicator, relative edit times, a ⋯ card menu with Duplicate and Download backup, search and sort from six boards, and a New board card. Board v1.5.2 added G to group and ungroup. Board v1.5.1 added the P shortcut to piles. Board v1.5.0 added piles: a group can collapse into a tilted stack of its items (Pile up) and spread back to its exact layout (Spread pile or the count badge).
 
 Durable product and engineering choices are recorded in `DECISIONS.md`. Repository continuation instructions are in `AGENTS.md`.
 
@@ -433,3 +433,8 @@ Profiled with Chrome traces (headless Chrome 159 through CDP, plus the Onlook El
   - With Snap on, a dragged shape landed on (340, 80).
 - **Regression suites, updated for the removed moon button:** Style `27 / 27`, Frames `19 / 19`, Piles `18 / 18`. `npx tsc --noEmit` and `npm run build` passed.
 - **Not yet checked:** WebKit/Mac, the GPU image layer path (500+ images) with the pattern, and frame-rate cost while panning on a large board.
+
+### Board v1.7.1 · Gentler dot grid · 2026-12-15
+
+- Feedback: the dots were too thick, especially zoomed out. The dot radius is now 0.75 px (was 1), the dots `rgb(0 0 0 / 16%)` (was 22%), dark-mode dots 12% (was 17%), and lines 5% (was 7%). The minimum on-screen spacing is now 18 px (was 14).
+- Verified with the grid suite (`20 / 20`, 0 runtime errors; zoom thresholds updated: 50% → 20 px dots plus a faint 10 px level under 0.2 opacity; 10% → spacing between 18 and 36 px). `npx tsc --noEmit` and `npm run build` passed.
