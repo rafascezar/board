@@ -5,9 +5,9 @@ import * as Dropdown from '@radix-ui/react-dropdown-menu'
 import {
 	ArrowDown, ArrowUp, ArrowUpRight, Check, ChevronDown, Copy, Crop, Download, Eraser, FolderUp, Frame, Hand,
 	ImagePlus, Layers3, Link2, Map, Maximize, Maximize2, Minus, MousePointer2, Pencil, PlayCircle, Plus, Redo2,
-	Square, StickyNote, Trash2, Type, Undo2, Group, Ungroup,
+	Square, StickyNote, Trash2, Type, Undo2, Group, Ungroup, Scan, SquareDashed,
 } from 'lucide-react'
-import { PageRecordType, getIndexAbove, getIndexBelow, getIndexBetween, react, useValue, type Editor, type TLPage, type TLShape } from 'tldraw'
+import { PageRecordType, fitFrameToContent, getIndexAbove, getIndexBelow, getIndexBetween, react, removeFrame, useValue, type Editor, type TLPage, type TLShape } from 'tldraw'
 import {
 	applyCropPreset, autoLayoutBoard, downloadSelectedOriginals, getArrangeShapes, matchSelectionSize, pushAlignSelection, sortSelection,
 	type CropPreset, type MatchSizeMode, type SortMode,
@@ -259,6 +259,8 @@ function CropMaskMenu({ editor }: { editor: Editor }) {
 
 const SELECTION_BAR_GAP = 12
 const SELECTION_BAR_MARGIN = 8
+/** Screen height of a frame's title (tldraw's 24 px heading plus its offset), kept clear by the bar. */
+const FRAME_TITLE_SCREEN_H = 30
 
 /**
  * Keeps the selection bar floating just above the selection, like tldraw's contextual
@@ -285,7 +287,10 @@ function useFloatingSelectionBar(editor: Editor, ref: RefObject<HTMLDivElement |
 			const bottom = (footer ? footer.top : view.bottom) - SELECTION_BAR_MARGIN
 			const { offsetWidth: w, offsetHeight: h } = el
 			const x = Math.min(Math.max(bounds.midX - w / 2, view.left + SELECTION_BAR_MARGIN), view.right - w - SELECTION_BAR_MARGIN)
-			let y = bounds.minY - h - SELECTION_BAR_GAP
+			// A lone frame's title sits above its top edge; float the bar above the title, not on it.
+			const only = editor.getOnlySelectedShape()
+			const titleH = only?.type === 'frame' && editor.getShapePageTransform(only).rotation() === 0 ? FRAME_TITLE_SCREEN_H : 0
+			let y = bounds.minY - titleH - h - SELECTION_BAR_GAP
 			if (y < top) y = bounds.maxY + SELECTION_BAR_GAP
 			if (y + h > bottom) y = Math.max(top, Math.min(bounds.minY + SELECTION_BAR_GAP, bottom - h))
 			el.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`
@@ -316,11 +321,16 @@ function SelectionBar({ editor, grid, setGrid }: { editor: Editor; grid: GridSet
 		() => getArrangeShapes(editor).some((s) => s.type === 'image' || s.type === 'video'), [editor])
 	const readOnly = useValue('Board read only', () => editor.getIsReadonly(), [editor])
 	const grouped = useValue('Board selected group', () => editor.getSelectedShapes().some((s) => s.type === 'group'), [editor])
+	const frame = useValue('Board selected frame', () => {
+		const only = editor.getOnlySelectedShape()
+		return only?.type === 'frame' ? { id: only.id, empty: editor.getSortedChildIdsForParent(only.id).length === 0 } : null
+	}, [editor])
 	const summary = useValue('Board selection summary', () => {
 		const only = editor.getOnlySelectedShape()
-		if (only && editor.isShapeOfType(only, 'group')) {
+		if (only && (editor.isShapeOfType(only, 'group') || editor.isShapeOfType(only, 'frame'))) {
 			const count = editor.getSortedChildIdsForParent(only.id).length
-			return `Group · ${count} ${count === 1 ? 'item' : 'items'}`
+			const kind = only.type === 'group' ? 'Group' : 'Frame'
+			return count ? `${kind} · ${count} ${count === 1 ? 'item' : 'items'}` : `${kind} · empty`
 		}
 		const count = editor.getSelectedShapeIds().length
 		return editor.getFocusedGroup() ? `${count} selected · in group` : `${count} selected`
@@ -345,6 +355,17 @@ function SelectionBar({ editor, grid, setGrid }: { editor: Editor; grid: GridSet
 				<Download size={16} />
 			</button>
 		)}
+		{!readOnly && frame && <>
+			<button type="button" title="Rename frame" aria-label="Rename frame" onClick={() => {
+				editor.select(frame.id)
+				editor.setEditingShape(frame.id)
+				editor.setCurrentTool('select.editing_shape')
+			}}><Pencil size={16} /></button>
+			<button type="button" title="Fit frame to contents" aria-label="Fit frame to contents" disabled={frame.empty}
+				onClick={() => run('Fit frame to contents', () => fitFrameToContent(editor, frame.id))}><Scan size={16} /></button>
+			<button type="button" title="Remove frame, keep contents" aria-label="Remove frame, keep contents"
+				onClick={() => run('Remove frame', () => removeFrame(editor, [frame.id]))}><SquareDashed size={16} /></button>
+		</>}
 		{!readOnly && grouped && (
 			<button type="button" title={`Ungroup (${modKey}${shiftKey}G)`} aria-label="Ungroup" onClick={() => run('Ungroup', () => editor.ungroupShapes(selection))}>
 				<Ungroup size={17} />

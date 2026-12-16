@@ -60,7 +60,7 @@ This file records decisions that future work must preserve unless Rafael explici
 
 ## Current verified release
 
-Board v1.2.0 is the current release as of December 15, 2026. The canonical live status and remaining work are in `ROADMAP.md`; do not treat this dated sentence as a substitute for checking `package.json` and Git history.
+Board v1.3.0 is the current release as of December 15, 2026. The canonical live status and remaining work are in `ROADMAP.md`; do not treat this dated sentence as a substitute for checking `package.json` and Git history.
 
 
 ## Desktop direction · 2026-12-14
@@ -98,3 +98,10 @@ Keep the newest 50 document versions per board in local IndexedDB. Save the curr
 - Groups are glue: their items move and scale together, and a group adds nothing visible to the board (no name, background or frame look). Named, visible containers are frames. Don't give groups titles or fills.
 - Keep tldraw's native `group` shape for data, undo, backups and Miro import. Because it is a core shape that cannot be replaced through `shapeUtils`, `src/boardGroups.tsx` patches only its indicator path (solid instead of dashed) and its focused outline (faint hairline). Recheck this patch when upgrading tldraw.
 - When exactly one group is selected, arranging means arranging its direct children (`getArrangeShapes` in `boardPowerTools.ts`); new selection-wide tools should use that helper. A group selected together with other items stays one unit.
+
+## Frames · 2026-12-15
+
+- Frames are Board's visible, named sections of a board. Groups remain invisible glue.
+- Present mode was removed at Rafael's request. Don't reintroduce a slideshow mode without asking.
+- `BoardFrameShapeUtil` (`src/BoardFrameShape.tsx`) extends tldraw's frame and keeps its data, clipping, title editing and Miro mapping. It only changes how the title scales, and adds auto-grow: when a lone selected frame's contents are arranged past its edge, the frame grows right/down. It never shrinks or moves a frame automatically; Fit to contents is the explicit action.
+- A lone selected frame is arranged like a lone group: its direct children are the targets (`getArrangeShapes`).

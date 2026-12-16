@@ -9,6 +9,7 @@ import { BOARD_NAME } from './version'
 import { createBoardMeta, loadBoards, saveBoards, type BoardMeta } from './boards'
 import { BoardBackground } from './gpuImageLayer'
 import { BoardImageShapeUtil } from './BoardImageShape'
+import { BoardFrameShapeUtil, registerFrameAutoGrow } from './BoardFrameShape'
 import { getGifController } from './gifDecoder'
 import { BoardLinkCardShapeUtil, parseLinkEmbed, fetchLinkMetadata } from './BoardLinkCardShape'
 import { BoardMediaOverlay, registerFocusViewHandler } from './BoardMediaOverlay'
@@ -17,7 +18,6 @@ import { BoardCanvasControls, BoardPages } from './BoardCanvasControls'
 import { BoardMinimap } from './BoardMinimap'
 import { BoardSidePanel, type SidePanelTab } from './BoardPowerPanels'
 import { FocusView } from './FocusView'
-import { PresentMode } from './PresentMode'
 import { CloudImportDialog } from './CloudImportDialog'
 import {
 	dataTransferHasFolderOrBulkMedia,
@@ -35,7 +35,7 @@ import { createThumbnailScheduler, loadBoardThumbnails } from './boardThumbnails
 import { Badge } from './components/ui/badge'
 import { Button } from './components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './components/ui/dialog'
-import { ArrowLeft, Check, Cloud, CloudDownload, Download, FolderOpen, History, Layers, LayoutDashboard, LockKeyhole, Moon, Pencil, Plus, Presentation, Search, ShieldCheck, Sparkles, Sun, Trash2, Upload, X } from 'lucide-react'
+import { ArrowLeft, Check, Cloud, CloudDownload, Download, FolderOpen, History, Layers, LayoutDashboard, LockKeyhole, Moon, Pencil, Plus, Search, ShieldCheck, Sparkles, Sun, Trash2, Upload, X } from 'lucide-react'
 
 const LICENSE_STORAGE_KEY = 'board.tldraw.license.v1'
 // Local development runs without the Site backend; tldraw needs no key on localhost.
@@ -47,7 +47,7 @@ const ACTIVE_BOARD_STORAGE_KEY = 'board.active-board.v1'
 const MAX_MEDIA_SIZE = 100 * 1024 * 1024
 const BOARD_ZOOM_STEPS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 4, 8]
 const BOARD_ZOOM_SPEED = 1.6
-const BOARD_SHAPE_UTILS = [BoardImageShapeUtil, BoardLinkCardShapeUtil]
+const BOARD_SHAPE_UTILS = [BoardImageShapeUtil, BoardLinkCardShapeUtil, BoardFrameShapeUtil]
 const BOARD_OPTIONS = { maxShapesPerPage: 50_000 }
 // Passed at mount (not only in onMount) so tldraw sizes its pattern tiles once for Board's zoom range.
 const BOARD_CAMERA_OPTIONS = { zoomSteps: BOARD_ZOOM_STEPS, zoomSpeed: BOARD_ZOOM_SPEED }
@@ -138,7 +138,6 @@ function App() {
 	const [folderProgress, setFolderProgress] = useState<FolderImportProgress | null>(null)
 	const folderAbortRef = useRef<AbortController | null>(null)
 	const [focusShapeId, setFocusShapeId] = useState<TLShapeId | null>(null)
-	const [presentMode, setPresentMode] = useState(false)
 	const [showMinimap, setShowMinimap] = useState(false)
 	const [sidePanelTab, setSidePanelTab] = useState<SidePanelTab | null>(null)
 	const [showCloudImport, setShowCloudImport] = useState(false)
@@ -394,6 +393,7 @@ function App() {
 
 	const mountEditor = (editor: Editor) => {
 		editorRef.current = editor
+		registerFrameAutoGrow(editor)
 		if (getUserPreferences().isSnapMode == null) editor.user.updateUserPreferences({ isSnapMode: true })
 		const settings = activeBoard?.settings ?? { background: '#f8fafc', gridEnabled: true, gridSize: 20 }
 		editor.updateDocumentSettings({ name: activeBoard?.name ?? BOARD_NAME, gridSize: settings.gridSize })
@@ -469,7 +469,7 @@ function App() {
 	}, [activeBoardId, boards, thumbnailRevision])
 
 	useEffect(() => {
-		if (!editor || presentMode || focusShapeId) return
+		if (!editor || focusShapeId) return
 		const onPaste = (event: ClipboardEvent) => {
 			if (editor.getIsReadonly() || editor.getEditingShapeId() || event.defaultPrevented ||
 				(event.target instanceof Element && event.target.closest('input,textarea,[contenteditable],[role="dialog"]'))) return
@@ -507,7 +507,7 @@ function App() {
 			window.removeEventListener('paste', onPaste, true)
 			window.removeEventListener('keydown', onArrow, true)
 		}
-	}, [editor, presentMode, focusShapeId])
+	}, [editor, focusShapeId])
 
 	useEffect(() => {
 		if (!editor || !activeBoard) return
@@ -518,7 +518,7 @@ function App() {
 				return
 			}
 			const inField = e.target instanceof Element && e.target.closest('input, textarea, [contenteditable], [role="dialog"], [role="menu"]')
-			if (inField || editor.getEditingShapeId() || presentMode || focusShapeId) return
+			if (inField || editor.getEditingShapeId() || focusShapeId) return
 			if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'm') {
 				e.preventDefault()
 				setShowMinimap((m) => !m)
@@ -532,7 +532,7 @@ function App() {
 		}
 		window.addEventListener('keydown', onKey)
 		return () => window.removeEventListener('keydown', onKey)
-	}, [editor, activeBoard, presentMode, focusShapeId])
+	}, [editor, activeBoard, focusShapeId])
 
 	const toggleDarkBoard = () => {
 		if (!activeBoard) return
@@ -794,9 +794,9 @@ function App() {
 	)
 
 	return (
-		<main className={`board-shell board-view ${darkBoard ? 'is-dark-board' : ''} ${presentMode ? 'is-present-mode' : ''}`}>
+		<main className={`board-shell board-view ${darkBoard ? 'is-dark-board' : ''}`}>
 			{cloudDialog}
-			{!presentMode && <header className="board-header">
+			<header className="board-header">
 				<div className="board-header-left">
 					<div className="whiteboard-title">
 						<Button className="home-button" variant="ghost" size="icon" type="button" onClick={goHome} aria-label="All boards" title="All boards"><ArrowLeft size={19} /></Button>
@@ -811,14 +811,13 @@ function App() {
 					<div className="whiteboard-canvas-actions">
 						<Button variant="ghost" size="icon" type="button" aria-label="Search and tags" title="Search & tags (Ctrl+K)" onClick={() => setSidePanelTab((t) => (t === 'search' ? null : 'search'))}><Search size={16} /></Button>
 						<Button variant="ghost" size="icon" type="button" aria-label="Layers panel" title="Layers & Similar" onClick={() => setSidePanelTab((t) => (t === 'layers' ? null : 'layers'))}><Layers size={16} /></Button>
-						<Button variant="ghost" size="icon" type="button" aria-label="Present mode" title="Present mode" onClick={() => setPresentMode(true)}><Presentation size={16} /></Button>
 						<Button variant="ghost" size="icon" type="button" aria-label={darkBoard ? 'Light board' : 'Dark board'} title={darkBoard ? 'Switch to light board' : 'Switch to dark board'} onClick={toggleDarkBoard}>{darkBoard ? <Sun size={16} /> : <Moon size={16} />}</Button>
 						<Button className="whiteboard-import" variant="ghost" size="sm" type="button" onClick={() => setShowMiroImport(true)} aria-label="Import from Miro" title="Import from Miro"><CloudDownload size={16} /><span>Import from Miro</span></Button>
 						<Button variant="ghost" size="icon" type="button" aria-label="Version history" title="Version history" onClick={() => setShowVersions(true)}><History size={16} /></Button>
 						<Button variant="ghost" size="icon" type="button" aria-label="Board backup" title="Board backup" onClick={() => { setBackupMessage(''); setShowBackup(true) }}><Download size={16} /></Button>
 					</div>
 				</div>
-			</header>}
+			</header>
 			<div className="canvas-workspace" style={{ '--board-background': darkBoard ? '#0f0f10' : (!activeBoard.settings?.background || activeBoard.settings.background === '#f8fafc' || activeBoard.settings.background === '#f9f7f2' ? '#f6f6f4' : activeBoard.settings.background) } as React.CSSProperties}>
 				<div className="canvas-area" onDropCapture={handleCanvasDropCapture}>
 					{syncNotice}
@@ -841,11 +840,11 @@ function App() {
 							</div>
 						</div>
 					)}
-					{editor && !folderProgress && !presentMode && (
+					{editor && !folderProgress && (
 						<UnfinishedImportBar editor={editor} onFinish={(files) => void runFolderImport(files, files.length === 1 ? files[0].name : `${files.length} files`)} />
 					)}
 					<Tldraw key={activeBoard.persistenceKey} persistenceKey={activeBoard.persistenceKey} licenseKey={licenseKey === LOCAL_DEV_LICENSE ? undefined : licenseKey} maxAssetSize={MAX_MEDIA_SIZE} themes={boardThemes} overlayUtils={boardOverlays} options={BOARD_OPTIONS} cameraOptions={BOARD_CAMERA_OPTIONS} components={BOARD_COMPONENTS} shapeUtils={BOARD_SHAPE_UTILS} onMount={mountEditor} />
-					{editor && !presentMode && (
+					{editor && (
 						<BoardCanvasControls
 							editor={editor}
 							showMinimap={showMinimap}
@@ -854,11 +853,10 @@ function App() {
 							onImportFolderFiles={(files, label) => void runFolderImport(files, label)}
 						/>
 					)}
-					{editor && !presentMode && showMinimap && <BoardMinimap editor={editor} onClose={() => setShowMinimap(false)} />}
-					{editor && !presentMode && sidePanelTab && (
+					{editor && showMinimap && <BoardMinimap editor={editor} onClose={() => setShowMinimap(false)} />}
+					{editor && sidePanelTab && (
 						<BoardSidePanel editor={editor} tab={sidePanelTab} onTabChange={setSidePanelTab} onClose={() => setSidePanelTab(null)} />
 					)}
-					{editor && presentMode && <PresentMode editor={editor} onExit={() => setPresentMode(false)} />}
 					{editor && focusShapeId && <FocusView editor={editor} initialShapeId={focusShapeId} onClose={() => setFocusShapeId(null)} />}
 				</div>
 			</div>

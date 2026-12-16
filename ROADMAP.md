@@ -4,7 +4,7 @@
 **Working name:** Board  
 **Goal:** Reliable single-user FigJam-style creative canvas, with early high-fidelity Miro migration.
 
-**Current release:** Board v1.2.0 treats groups as glue: the selection bar names a group and its item count and offers Group/Ungroup, Arrange tools and spacing handles work on the items inside a selected group, and group outlines are solid instead of dashed.
+**Current release:** Board v1.3.0 makes frames Board's visible, named sections: a frame-aware selection bar (Rename, Fit to contents, Remove frame), Arrange tools on a frame's contents with automatic growth instead of clipping, titles readable at any zoom, and a quieter frame style. Present mode was removed.
 
 Durable product and engineering choices are recorded in `DECISIONS.md`. Repository continuation instructions are in `AGENTS.md`.
 
@@ -346,7 +346,7 @@ Profiled with Chrome traces (headless Chrome 159 through CDP, plus the Onlook El
 - **Narrow Home (`designSystem.css`):** the two-column grid now collapses below 900 px. Verified Home fills the width at 900 and 600 px.
 - `npx tsc --noEmit` and `npm run build` passed.
 
-**Design follow-ups (not yet done):** relative "Edited" times and a "⋯" card menu; one privacy badge instead of three; move "Import from Miro" and the version label out of the canvas header; empty-board hint; side-panel tab wrapping, hover-only lock icons and layer thumbnails; Miro dialog pre-filled URL and "never in chat" placeholders; link dialog text-box padding; Backup as a menu item; hide Restore on the current version; mask outside the frame in Present mode; focus rings and reduced motion.
+**Design follow-ups (not yet done):** relative "Edited" times and a "⋯" card menu; one privacy badge instead of three; move "Import from Miro" and the version label out of the canvas header; empty-board hint; side-panel tab wrapping, hover-only lock icons and layer thumbnails; Miro dialog pre-filled URL and "never in chat" placeholders; link dialog text-box padding; Backup as a menu item; hide Restore on the current version; focus rings and reduced motion.
 
 ### Board v1.2.0 · Groups as glue · 2026-12-15
 
@@ -358,4 +358,16 @@ Profiled with Chrome traces (headless Chrome 159 through CDP, plus the Onlook El
 - Verified on Windows in headless Chrome 159 over CDP against the dev server (`22 / 22` checks, 0 runtime errors): Group button; "Group · 4 items" label; Ungroup button; 4 gutter handles on group contents; hovering a child hints the group; Y tidied the contents into a 2 × 2 grid with 24 px gaps while the group stayed selected with 4 children; one undo restored all positions; Arrange menu enabled for a lone group (only Group disabled); Ctrl+← push-aligned contents; double-click entered the group with the new label and hairline; Esc left it and hid the hairline; Ctrl+Shift+G, Ctrl+G and the Ungroup button; a group plus a loose item counts as 2. Screenshots checked for the selected, hover and inside states.
 - `npx tsc --noEmit` and `npm run build:app` passed. Not yet checked: real images (tested with shapes), WebKit/Mac, Dark Board, and a manual pass with a real mouse.
 
-**Next:** frames — what they are for in Board beside groups, and how they look and behave.
+**Next:** frames (done in v1.3.0).
+
+### Board v1.3.0 · Frames as sections · Present mode removed · 2026-12-15
+
+- **Decision:** frames are Board's visible, named sections; groups stay invisible glue. Present mode was removed at Rafael's request (`src/PresentMode.tsx`, its header button, state and CSS). Recorded in `DECISIONS.md`.
+- **Review first (Chrome, populated board):** stock tldraw frames; the selection bar read "1 selected", greyed out every Arrange item and covered the frame title; titles shrank to illegible below ~29% zoom (tldraw caps the heading scale at 3.5×); tldraw's label-chip look. From the code: the GPU image layer is ineligible whenever an image sits inside or above a frame (not yet measured).
+- **`BoardFrameShape.tsx`:** `BoardFrameShapeUtil` extends tldraw's frame (not a core shape, so it can be registered) and scales the heading by the factor beyond tldraw's cap so titles keep their screen size, truncated at the frame's screen width. `registerFrameAutoGrow` grows a lone selected frame right/down when its children overflow after an arrange, mirroring the left/top margin; it never shrinks or moves the frame, and does nothing when contents fit (so undo doesn't resize it).
+- **Selection bar (`BoardCanvasControls.tsx`):** "Frame · N items" / "Frame · empty"; Rename (enters title editing), Fit to contents (tldraw `fitFrameToContent`, disabled when empty), Remove frame keeping contents (tldraw `removeFrame`). The bar clears the 30 px title above an unrotated frame. `getArrangeShapes` now treats a lone frame like a lone group.
+- **Style (`designSystem.css`):** white frame body (`--ds-surface`, dark `--ds-dark-surface`), `--ds-border-strong` hairline, plain 12 px/600 DM Sans title in `--ds-ink-secondary` with no chip.
+- Verified on Windows in headless Chrome 159 over CDP against the dev server (`19 / 19` frame checks, 0 runtime errors): Present button gone; frame label and three buttons; bar 18 px above the title; spacing handles on frame contents; Y tidied contents with the frame kept selected and unchanged in size when they fit; one undo restored everything; Match both + Y overflowed and the frame grew 520 → 554 px wide with no clipping; two undos restored 520 × 520; Arrange menu enabled (only Group/Ungroup disabled); Rename saved a typed name; Fit to contents left 50 px on both sides; empty-frame label and disabled Fit; title 16 px tall at both 50% and 10% zoom and within the frame's screen width; Remove frame left all four images on the page. Screenshots checked in light, dark and zoomed out. The v1.2.0 group suite still passes `22 / 22`.
+- `npx tsc --noEmit` and `npm run build` passed. Not yet checked: WebKit/Mac, rotated frames, nested frames, Miro-imported frames, real mouse use.
+
+**Follow-ups:** measure the GPU-layer cost of frames on a 500+ image board and decide whether the fast path should support them; titles of narrow frames truncate heavily when zoomed far out.

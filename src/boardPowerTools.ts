@@ -13,13 +13,13 @@ import type { GifController } from './gifDecoder'
 import { smoothZoomToFit } from './boardCamera'
 
 /**
- * Groups are glue: a selected group moves and scales as one, but arranging it means
- * arranging what's inside. When exactly one group is selected, return its direct
- * children; otherwise the selection itself (groups among several items stay units).
+ * Groups and frames are containers: selected on their own they move as one, but arranging
+ * them means arranging what's inside. When exactly one group or frame is selected, return
+ * its direct children; otherwise the selection itself (containers among several items stay units).
  */
 export function getArrangeShapes(editor: Editor): TLShape[] {
 	const only = editor.getOnlySelectedShape()
-	if (only && editor.isShapeOfType(only, 'group')) {
+	if (only && (editor.isShapeOfType(only, 'group') || editor.isShapeOfType(only, 'frame'))) {
 		return editor.getSortedChildIdsForParent(only.id).map((id) => editor.getShape(id)!).filter(Boolean)
 	}
 	return editor.getSelectedShapes()

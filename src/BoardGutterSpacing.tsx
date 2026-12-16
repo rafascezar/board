@@ -711,7 +711,7 @@ export function BoardGutterSpacing() {
 		'board gutter layouts',
 		() => {
 			if (editor.getIsReadonly() || !editor.isIn('select.idle') || editor.getEditingShapeId()) return null
-			// A lone selected group shows handles between its contents (groups are glue, not layout).
+			// A lone selected group or frame shows handles between its contents.
 			const selected = getArrangeShapes(editor).filter((s) => !editor.isShapeOrAncestorLocked(s))
 			if (selected.length < 2) return null
 			const items: MeasuredItem[] = []

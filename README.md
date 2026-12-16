@@ -90,6 +90,16 @@ Groups now work as glue: the items in a group move and scale together, and nothi
 - **Working inside a group:** Double-click an item to step into its group. The bar reads **1 selected · in group** and a faint line marks the group's edge. Esc steps back out.
 - **Click a swap dot to select:** Clicking (without dragging) the pink swap dot at the centre of an item now selects that item, as clicking the item would.
 
+## Board v1.3.0
+
+Frames are now Board's visible, named sections, and Present mode is gone.
+
+- **Present mode removed:** The Present button and its slideshow controls are gone. Frames stay on the board as sections.
+- **Frame selection bar:** A selected frame reads **Frame · 4 items** (or **Frame · empty**) and has **Rename**, **Fit to contents** and **Remove frame, keep contents** buttons. The bar now floats above the frame's title instead of covering it.
+- **Arrange inside a frame:** With one frame selected, Tidy into grid (Y), Grid settings, Match size, Sort, Align, Distribute, Stack, Crop, Download and the pink spacing handles work on the items inside it, as they do for groups. If the arranged items would spill past the frame's edge, the frame grows to the right or down so nothing gets cut off. It never shrinks on its own.
+- **Readable titles when zoomed out:** Frame titles stay the same size on screen at any zoom instead of shrinking below about 30%. Long titles are still cut off at the frame's width.
+- **Quieter look:** Frames are a white panel (dark grey on a Dark Board) with a hairline edge and a plain title above, in Board's typeface, instead of tldraw's label tag.
+
 ## Portable backups
 
 Open a board and select **Board backup → Download backup**. The dated `.board` file contains the editable canvas, its settings, and the original bytes of locally stored or embedded media. Save it in a private folder such as Dropbox. From **Home → Restore backup**, select the file to create a separate board in the current browser. Each transfer uses the file you select.

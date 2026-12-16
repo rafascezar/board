@@ -335,11 +335,7 @@
 }
 
 
-/* ===== Phases 2–5: Folder Import, Media Scrub, Rich Links, Focus View, Layers, Minimap, Present Mode, Dark Board ===== */
-
-.board-view.is-present-mode {
-	grid-template-rows: minmax(0, 1fr);
-}
+/* ===== Phases 2–5: Folder Import, Media Scrub, Rich Links, Focus View, Layers, Minimap, Dark Board ===== */
 
 .board-view.is-dark-board {
 	--board-paper: #1f192b;
@@ -1020,41 +1016,6 @@
 	cursor: pointer;
 }
 
-/* Phase 5: Present mode floating HUD */
-.board-present-hud {
-	position: fixed;
-	bottom: 1.25rem;
-	left: 50%;
-	transform: translateX(-50%);
-	z-index: 120;
-	display: flex;
-	align-items: center;
-	gap: .65rem;
-	padding: .45rem .7rem;
-	border-radius: 999px;
-	border: 1px solid rgb(255 255 255 / 16%);
-	background: rgb(25 18 38 / 92%);
-	color: #fff;
-	box-shadow: 0 14px 36px rgb(0 0 0 / 40%);
-	backdrop-filter: blur(8px);
-}
-.board-present-hud button {
-	display: inline-flex;
-	align-items: center;
-	gap: .3rem;
-	padding: .38rem .58rem;
-	border: 0;
-	border-radius: 999px;
-	background: rgb(255 255 255 / 10%);
-	color: #fff;
-	font: inherit;
-	font-size: .78rem;
-	cursor: pointer;
-}
-.board-present-hud button:hover:not(:disabled) { background: var(--board-purple); }
-.board-present-hud button:disabled { opacity: .4; cursor: default; }
-.board-present-label { display: flex; align-items: baseline; gap: .55rem; padding-inline: .35rem; font-size: .82rem; }
-.board-present-label span { font-size: .74rem; color: #c7b4ea; }
 
 /* Unfinished import: placeholders left after a reload, cancel or failure */
 .board-unfinished-import p {

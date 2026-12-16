@@ -1,7 +1,7 @@
 # BOARD — Design System
 
 **Aesthetic direction:** Quiet Swiss Gallery (inspired by Cosmos.so, set in Helvetica / neo-grotesque)  
-**Scope:** Every surface in Board — Home, Canvas Chrome, Tool Rail, Selection Bar, Menus, Drawers, Media Controls, Link Cards, Minimap, Focus View, Present Mode, Dialogs, and Dark Board mode.
+**Scope:** Every surface in Board — Home, Canvas Chrome, Tool Rail, Selection Bar, Menus, Drawers, Media Controls, Link Cards, Minimap, Frames, Focus View, Dialogs, and Dark Board mode.
 
 ---
 
@@ -38,7 +38,7 @@ All tokens live on `:root` / `.board-view` in `src/uiThemes.css` (loaded last as
 | `--ds-ink-muted` | `#7a7a74` | Captions, timestamps, version subtitle, shortcuts |
 | `--ds-ink-on-solid` | `#ffffff` | Text/icons on `--ds-ink` solid buttons |
 
-### Dark Mode (Dark Board, Media HUDs, Focus View & Present Mode)
+### Dark Mode (Dark Board, Media HUDs & Focus View)
 
 | Token | Value | Usage |
 | --- | --- | --- |
@@ -46,7 +46,7 @@ All tokens live on `:root` / `.board-view` in `src/uiThemes.css` (loaded last as
 | `--ds-dark-canvas-grid` | `#2b2b2f` | Subtle dark dot grid |
 | `--ds-dark-surface` | `#18181b` | Solid dark cards, dialogs, menus |
 | `--ds-dark-glass` | `rgb(22 22 25 / 86%)` | Dark floating capsules (`blur(20px)`) |
-| `--ds-dark-hud` | `rgb(15 15 17 / 92%)` | Media scrub bars, Present HUD, Progress pills |
+| `--ds-dark-hud` | `rgb(15 15 17 / 92%)` | Media scrub bars, Progress pills |
 | `--ds-dark-border` | `rgb(255 255 255 / 11%)` | Crisp luminous hairline in dark mode |
 | `--ds-dark-muted` | `rgb(255 255 255 / 9%)` | Dark hover fills & secondary pills |
 | `--ds-dark-ink` | `#f4f4f5` | Primary dark-mode text & icons |
@@ -96,7 +96,7 @@ All tokens live on `:root` / `.board-view` in `src/uiThemes.css` (loaded last as
 - **Canvas Edge Margin (`--ds-edge`):** `14px` (`0.875rem`) consistently on top, left, right, and bottom.
 
 ### Border Radii
-- `--ds-radius-pill: 999px` — Top header capsules, left tool rail, selection bar, camera/history bar, buttons inside capsules, tags, media scrub bar, Present HUD.
+- `--ds-radius-pill: 999px` — Top header capsules, left tool rail, selection bar, camera/history bar, buttons inside capsules, tags, media scrub bar.
 - `--ds-radius-panel: 16px` (`1rem`) — Side panel (Layers/Search/Similar), Dialogs, Board cards on Home, Minimap.
 - `--ds-radius-card: 12px` (`0.75rem`) — Rich Link / YouTube cards, Dropdown menus, Progress banners, Unfinished Import bar.
 - `--ds-radius-control: 8px` (`0.5rem`) — Menu items, form inputs, layer rows, list entries, grid inputs.
@@ -113,9 +113,9 @@ All tokens live on `:root` / `.board-view` in `src/uiThemes.css` (loaded last as
 1. **Full-Bleed Canvas:** `.board-view` renders `100%` height; `<header class="board-header">` floats at `inset: 0 0 auto 0` with `pointer-events: none` (only its inner capsules accept pointer events).
 2. **Top Chrome Row (all `40px` height):**
    - **Left cluster:** Back + Board Title/Version capsule (`whiteboard-title`) + Page switcher capsule (`board-page-trigger`), `8px` gap.
-   - **Right cluster:** Sync status pill (`whiteboard-sync`) + Unified action capsule (`whiteboard-canvas-actions`: Search, Layers, Present, Dark toggle, Import Miro, Version History, Backup), `8px` gap.
+   - **Right cluster:** Sync status pill (`whiteboard-sync`) + Unified action capsule (`whiteboard-canvas-actions`: Search, Layers, Dark toggle, Import Miro, Version History, Backup), `8px` gap.
 3. **Left Edge Rail:** Vertically centered (`top: 50%; left: 14px; transform: translateY(-50%)`), single-column monochrome icon capsule (`44px` wide) with instant right-side hover tooltips (`data-tip`) showing tool name + keyboard shortcut.
-4. **Floating Contextual Selection Bar:** `40px` capsule that floats `12px` above the selection, centred on it, like tldraw's contextual toolbars. It flips below the selection when the top chrome is in the way, stays clamped between the header and the bottom controls, follows the camera, and hides while shapes are dragged, resized or edited. It is the only selection toolbar; tldraw's image and video toolbars are disabled.
+4. **Floating Contextual Selection Bar:** `40px` capsule that floats `12px` above the selection, centred on it, like tldraw's contextual toolbars. It flips below the selection when the top chrome is in the way, stays clamped between the header and the bottom controls, follows the camera, and hides while shapes are dragged, resized or edited. It is the only selection toolbar; tldraw's image and video toolbars are disabled. For a lone frame it clears the frame's title as well; for a lone group or frame it names the container and its item count (`Group · 4 items`, `Frame · empty`).
 5. **Right Inspector Drawer (Layers / Search & Tags / Similar):** `top: 66px; right: 14px; bottom: 66px; width: 312px`.
 6. **Bottom-Right Controls:** Camera + History unified `40px` capsule (`bottom: 14px; right: 14px`). Minimap docks right above it (`bottom: 66px; right: 14px`).
 
@@ -129,6 +129,7 @@ All tokens live on `:root` / `.board-view` in `src/uiThemes.css` (loaded last as
 - **GIF & MP4 Controls:**
   - Arrive paused on open/refresh with a minimal translucent obsidian center Play button (`rgb(17 17 17 / 86%)`) and crisp monochrome pill badge (`GIF` / `Video`).
   - Bottom scrub bar (`rgb(15 15 17 / 92%)`, `border-radius: 999px`) appears only after first play, hides gently (`380ms` fade) while playing unless hovered, and stays visible when paused. Play/Pause sits cleanly inside the bar.
+- **Frames:** White panel (`--ds-surface`; `--ds-dark-surface` on Dark Board) with a `--ds-border-strong` hairline and a plain `12px`/`600` DM Sans title in `--ds-ink-secondary` above the top-left corner, with no label tag. Titles keep their screen size at every zoom and truncate at the frame's width. Groups draw nothing; only a solid selection/hover outline and a faint hairline while working inside one.
 - **Smart Selection Handles:** Pink `#e92784` vertical (`|`) / horizontal (`—`) gutter pills and center swap dots (`◉`) with white protective halos so they remain readable on both bright and dark photography.
 - **Home Gallery:** Pure `#f6f6f4` canvas, quiet `#fafaf8` sidebar (`232px` wide), Helvetica display title, board thumbnails (whole board, letterboxed on the board's own background, `1px` hairline) with the monochrome tonal letter tile (`#efefe9`–`#e6e6e0`, micro-grid) as the fallback for boards not yet opened, and a hover `Open canvas` pill.
 

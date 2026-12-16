@@ -78,8 +78,7 @@ body,
 .license-screen,
 .whiteboard-dialog,
 .board-control-menu,
-.board-focus-overlay,
-.board-present-hud {
+.board-focus-overlay {
 	font-family: var(--ds-font);
 	font-optical-sizing: auto;
 	text-rendering: auto;
@@ -742,7 +741,7 @@ body,
 
 
 /* ==========================================================================
-   6. MEDIA CONTROLS, RICH LINK CARDS, FOCUS VIEW, PRESENT & PROGRESS HUDS
+   6. MEDIA CONTROLS, RICH LINK CARDS, FOCUS VIEW & PROGRESS HUDS
    ========================================================================== */
 .board-view .board-video-play {
 	background: rgb(17 17 17 / 84%);
@@ -899,20 +898,6 @@ body,
 .board-focus-nav:hover {
 	background: #ffffff;
 	color: #111111;
-}
-
-/* Present Mode HUD */
-.board-present-hud {
-	border-color: var(--ds-dark-border);
-	background: var(--ds-dark-hud);
-	backdrop-filter: blur(18px);
-}
-.board-present-hud button:hover:not(:disabled) {
-	background: #ffffff;
-	color: #111111;
-}
-.board-present-label span {
-	color: var(--ds-dark-ink-muted);
 }
 
 /* Folder Import Progress, Unfinished Import Bar & Sync Notices */
@@ -1223,6 +1208,43 @@ body,
 	--tl-shadow-2: var(--ds-shadow-glass);
 	--tl-shadow-3: var(--ds-shadow-popover);
 }
+/* Frames: Board's visible, named sections (BoardFrameShape.tsx). A white gallery panel with a
+   hairline edge and a plain Swiss title above it, instead of tldraw's label chip. */
+.board-view .tl-frame__body {
+	fill: var(--ds-surface);
+	stroke: var(--ds-border-strong);
+}
+.board-view .tl-frame-heading-hit-area {
+	background: transparent !important;
+	box-shadow: none !important;
+}
+.board-view .tl-frame-label {
+	color: var(--ds-ink-secondary);
+	font-family: var(--ds-font);
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: -0.005em;
+}
+.board-view .tl-frame-label__editing {
+	color: transparent;
+	border-radius: 4px;
+}
+.board-view.is-dark-board .tl-frame__body {
+	fill: var(--ds-dark-surface);
+	stroke: var(--ds-dark-border-strong);
+}
+.board-view.is-dark-board .tl-frame-label {
+	color: var(--ds-dark-ink-secondary);
+}
+/* Zoomed far out, the title is scaled up to stay readable; keep it truncated at the frame's width. */
+.board-frame-title .tl-frame-heading {
+	max-width: var(--board-frame-title-max) !important;
+}
+.board-selection-controls button:disabled {
+	opacity: 0.35;
+	pointer-events: none;
+}
+
 /* Faint hairline around a group while editing inside it (boardGroups.tsx). Groups are glue,
    so it stays quieter than a selection and never looks like a frame. */
 .board-view .board-group-outline {
