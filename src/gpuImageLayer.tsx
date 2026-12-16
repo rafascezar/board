@@ -12,6 +12,7 @@
 //
 // Prototype limits: ignores rotation, crop and parent transforms; previews are generated in
 // the browser (the desktop app would get them from the Rust pipeline).
+import { BoardGridPattern } from './BoardCanvasGrid'
 import { useEffect, useRef } from 'react'
 import { atom, computed, react, useEditor, useValue, type Editor, type TLAssetId, type TLImageShape, type TLShapeId } from 'tldraw'
 import { getAssetMediaHash, getCachedPreviewBlob, type PreviewTier } from './desktopMedia'
@@ -419,7 +420,7 @@ export function BoardBackground() {
 		}
 		return images >= 500 && images <= SMALL.perLayer * SMALL.layers
 	}, [editor, page])
-	return eligible ? <GpuImageLayer key={page} /> : <div className="tl-background" />
+	return eligible ? <GpuImageLayer key={page} /> : <><div className="tl-background" /><BoardGridPattern /></>
 }
 
 export function GpuImageLayer() {
@@ -482,5 +483,5 @@ export function GpuImageLayer() {
 		}
 	}, [editor])
 
-	return <><div className="tl-background" /><div ref={host} style={{ display: 'contents' }} /></>
+	return <><div className="tl-background" /><BoardGridPattern /><div ref={host} style={{ display: 'contents' }} /></>
 }

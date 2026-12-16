@@ -585,7 +585,7 @@ body,
 }
 .board-style-row {
 	display: grid;
-	grid-template-columns: 76px minmax(0, 1fr);
+	grid-template-columns: 88px minmax(0, 1fr);
 	align-items: center;
 	gap: 8px;
 	padding: 4px 0;
@@ -662,6 +662,24 @@ body,
 .board-control-menu .board-style-swatch[data-active='true'] {
 	box-shadow: 0 0 0 2px var(--ds-ink);
 }
+
+/* Canvas menu (BoardCanvasGrid.tsx): background colour, grid pattern, spacing and snapping. */
+.board-canvas-menu { width: 312px; }
+.board-canvas-menu .board-style-swatches { display: flex; gap: 6px; }
+.board-canvas-menu .board-style-swatch { width: 24px; }
+
+/* The grid pattern sits on the background colour, under shapes (and under the GPU image layer). */
+.board-grid-pattern {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+}
+.board-grid-pattern.is-dots { fill: rgb(0 0 0 / 22%); }
+.board-grid-pattern.is-lines { fill: none; stroke: rgb(0 0 0 / 7%); stroke-width: 1; }
+html.is-dark-board .board-grid-pattern.is-dots { fill: rgb(255 255 255 / 17%); }
+html.is-dark-board .board-grid-pattern.is-lines { stroke: rgb(255 255 255 / 7%); }
 
 
 /* ==========================================================================

@@ -150,6 +150,18 @@ Each choice is one undo step and also becomes the style for the next thing you d
 - Filters only list kinds that are on the page, stay on one row, and fade at the edge if they scroll.
 - Lock buttons show on hover, on selected rows and on locked items, instead of on every row.
 
+## Board v1.7.0
+
+**Dotted canvas and Canvas menu:**
+
+- Every board now has a FigJam-style dot grid. When you zoom out, every other dot fades away, so the dots never crowd together.
+- The new **Canvas** button (grid icon) in the header sets, per board:
+  - **Background:** Paper (default), White, Warm, Cool, or Dark. Dark replaces the old moon button.
+  - **Pattern:** Dots (default), Lines, or None.
+  - **Spacing:** Small (10), Medium (20) or Large (40). The dots and grid snapping share this spacing, so snapped items land on dots.
+  - **Snap:** To grid, or Off. The pattern and snapping are now independent.
+- Canvas settings aren't edits: undo doesn't change them, and they're kept with the board.
+
 ## Portable backups
 
 Open a board and select **Board backup → Download backup**. The dated `.board` file contains the editable canvas, its settings, and the original bytes of locally stored or embedded media. Save it in a private folder such as Dropbox. From **Home → Restore backup**, select the file to create a separate board in the current browser. Each transfer uses the file you select.

@@ -43,6 +43,7 @@ All tokens live on `:root` / `.board-view` in `src/uiThemes.css` (loaded last as
 | Token | Value | Usage |
 | --- | --- | --- |
 | `--ds-dark-canvas` | `#0f0f10` | Dark board canvas & Focus View backdrop |
+| Grid dots | `rgb(0 0 0 / 22%)` · dark `rgb(255 255 255 / 17%)` | 2 px canvas dots (`BoardCanvasGrid.tsx`); lines use `7%`. Spacing never drops below 14 px on screen |
 | `--ds-dark-canvas-grid` | `#2b2b2f` | Subtle dark dot grid |
 | `--ds-dark-surface` | `#18181b` | Solid dark cards, dialogs, menus |
 | `--ds-dark-glass` | `rgb(22 22 25 / 86%)` | Dark floating capsules (`blur(20px)`) |

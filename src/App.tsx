@@ -9,6 +9,7 @@ import { CloudRevisionConflict, getCloudLicense, saveCloudLicense, listCloudBoar
 import { BOARD_NAME } from './version'
 import { createBoardMeta, loadBoards, saveBoards, type BoardMeta } from './boards'
 import { BoardBackground } from './gpuImageLayer'
+import { boardGrid, CanvasMenu, getBoardBackground, getGridStyle, type BoardSettings } from './BoardCanvasGrid'
 import { BoardImageShapeUtil } from './BoardImageShape'
 import { BoardFrameShapeUtil, registerFrameAutoGrow } from './BoardFrameShape'
 import { getGifController } from './gifDecoder'
@@ -36,7 +37,7 @@ import { VersionHistoryDialog, useAutoVersions } from './VersionHistory'
 import { createThumbnailScheduler, loadBoardThumbnails } from './boardThumbnails'
 import { Button } from './components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './components/ui/dialog'
-import { ArrowLeft, Check, Cloud, CloudDownload, Download, FolderOpen, History, Layers, LayoutDashboard, Moon, Plus, Search, Sparkles, Sun, Upload, X } from 'lucide-react'
+import { ArrowLeft, Check, Cloud, CloudDownload, Download, FolderOpen, History, Layers, LayoutDashboard, Plus, Search, Sparkles, Upload, X } from 'lucide-react'
 
 const LICENSE_STORAGE_KEY = 'board.tldraw.license.v1'
 // Local development runs without the Site backend; tldraw needs no key on localhost.
@@ -77,6 +78,8 @@ function BoardCanvasOverlays() {
 }
 const BOARD_COMPONENTS: TLComponents = {
 	Background: BoardBackground,
+	// Board draws its own grid pattern (BoardCanvasGrid.tsx); tldraw's grid mode only snaps.
+	Grid: null,
 	StylePanel: null, MenuPanel: null, PageMenu: null, QuickActions: null,
 	ActionsMenu: null, NavigationPanel: null, Toolbar: null,
 	// Board's own floating selection bar covers crop, download and focus for media.
@@ -433,6 +436,27 @@ function App() {
 		editor.user.updateUserPreferences({ colorScheme: darkBoard ? 'dark' : 'light' })
 	}, [editor, darkBoard])
 
+	const gridStyle = getGridStyle(activeBoard?.settings)
+	const gridSize = activeBoard?.settings?.gridSize ?? 20
+	const gridSnap = activeBoard?.settings?.gridEnabled ?? true
+	useEffect(() => {
+		boardGrid.set({ style: gridStyle, size: gridSize })
+		if (!editor) return
+		// Canvas settings aren't edits: keep them out of undo.
+		editor.run(() => {
+			if (editor.getDocumentSettings().gridSize !== gridSize) editor.updateDocumentSettings({ gridSize })
+			if (editor.getInstanceState().isGridMode !== gridSnap) editor.updateInstanceState({ isGridMode: gridSnap })
+		}, { history: 'ignore' })
+	}, [editor, gridStyle, gridSize, gridSnap])
+
+	const updateBoardSettings = (patch: Partial<BoardSettings>) => {
+		if (!activeBoard) return
+		commitBoards(loadBoards().map((b) => b.id === activeBoard.id ? {
+			...b,
+			settings: { background: b.settings?.background ?? '#f6f6f4', gridEnabled: b.settings?.gridEnabled ?? true, gridSize: b.settings?.gridSize ?? 20, ...b.settings, ...patch },
+		} : b))
+	}
+
 	useAutoVersions(editor, activeBoard?.id)
 
 	// Home thumbnails: capture shortly after opening, after edits settle, and when leaving.
@@ -539,14 +563,7 @@ function App() {
 		return () => window.removeEventListener('keydown', onKey)
 	}, [editor, activeBoard, focusShapeId])
 
-	const toggleDarkBoard = () => {
-		if (!activeBoard) return
-		const nextDark = !darkBoard
-		commitBoards(loadBoards().map((b) => b.id === activeBoard.id ? {
-			...b,
-			settings: { background: b.settings?.background ?? '#f9f7f2', gridEnabled: b.settings?.gridEnabled ?? true, gridSize: b.settings?.gridSize ?? 20, darkMode: nextDark },
-		} : b))
-	}
+	const setDarkBoard = (darkMode: boolean) => updateBoardSettings({ darkMode })
 
 	const runFolderImport = async (files: File[], label: string, point?: { x: number; y: number }) => {
 		const ed = editorRef.current
@@ -842,14 +859,14 @@ function App() {
 					<div className="whiteboard-canvas-actions">
 						<Button variant="ghost" size="icon" type="button" aria-label="Search and tags" title="Search & tags (Ctrl+K)" onClick={() => setSidePanelTab((t) => (t === 'search' ? null : 'search'))}><Search size={16} /></Button>
 						<Button variant="ghost" size="icon" type="button" aria-label="Layers panel" title="Layers & Similar" onClick={() => setSidePanelTab((t) => (t === 'layers' ? null : 'layers'))}><Layers size={16} /></Button>
-						<Button variant="ghost" size="icon" type="button" aria-label={darkBoard ? 'Light board' : 'Dark board'} title={darkBoard ? 'Switch to light board' : 'Switch to dark board'} onClick={toggleDarkBoard}>{darkBoard ? <Sun size={16} /> : <Moon size={16} />}</Button>
+						<CanvasMenu settings={activeBoard.settings} dark={darkBoard} onChange={updateBoardSettings} onDark={setDarkBoard} />
 						<Button className="whiteboard-import" variant="ghost" size="sm" type="button" onClick={() => setShowMiroImport(true)} aria-label="Import from Miro" title="Import from Miro"><CloudDownload size={16} /><span>Import from Miro</span></Button>
 						<Button variant="ghost" size="icon" type="button" aria-label="Version history" title="Version history" onClick={() => setShowVersions(true)}><History size={16} /></Button>
 						<Button variant="ghost" size="icon" type="button" aria-label="Board backup" title="Board backup" onClick={() => { setBackupMessage(''); setShowBackup(true) }}><Download size={16} /></Button>
 					</div>
 				</div>
 			</header>
-			<div className="canvas-workspace" style={{ '--board-background': darkBoard ? '#0f0f10' : (!activeBoard.settings?.background || activeBoard.settings.background === '#f8fafc' || activeBoard.settings.background === '#f9f7f2' ? '#f6f6f4' : activeBoard.settings.background) } as React.CSSProperties}>
+			<div className="canvas-workspace" style={{ '--board-background': darkBoard ? '#0f0f10' : getBoardBackground(activeBoard.settings) } as React.CSSProperties}>
 				<div className="canvas-area" onDropCapture={handleCanvasDropCapture}>
 					{syncNotice}
 					{folderProgress && (

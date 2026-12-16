@@ -16,6 +16,8 @@ export type BoardMeta = {
 		gridEnabled: boolean
 		gridSize: number
 		darkMode?: boolean
+		/** Background pattern; missing means dots. Snapping is `gridEnabled`. */
+		gridStyle?: 'dots' | 'lines' | 'none'
 	}
 }
 

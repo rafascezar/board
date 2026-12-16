@@ -60,7 +60,7 @@ This file records decisions that future work must preserve unless Rafael explici
 
 ## Current verified release
 
-Board v1.6.1 is the current release as of December 15, 2026. The canonical live status and remaining work are in `ROADMAP.md`; do not treat this dated sentence as a substitute for checking `package.json` and Git history.
+Board v1.7.0 is the current release as of December 15, 2026. The canonical live status and remaining work are in `ROADMAP.md`; do not treat this dated sentence as a substitute for checking `package.json` and Git history.
 
 
 ## Desktop direction · 2026-12-14
@@ -125,3 +125,9 @@ Keep the newest 50 document versions per board in local IndexedDB. Save the curr
 - Board actions on Home live in a per-card "⋯" menu. "Remove from Home" only drops the board from the list; its local data stays recoverable.
 - Duplicate is a backup restored straight away (same document and media, new id and storage), so it adds no second copy path to maintain.
 - Search and sort appear only from six boards. Below that they're clutter.
+
+## Canvas background · 2026-12-15
+
+- The background pattern (dots by default, lines, none) is drawn by Board and is independent of tldraw's grid mode, which now only means "snap to grid". Pattern spacing equals the snap size so snapped items sit on dots.
+- Canvas settings (colour, pattern, spacing, snap, dark) are per-board settings, not document edits: they're kept out of undo.
+- Dark mode lives in the Canvas menu's background row; there's no separate moon button.

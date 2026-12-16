@@ -4,7 +4,7 @@
 **Working name:** Board  
 **Goal:** Reliable single-user FigJam-style creative canvas, with early high-fidelity Miro migration.
 
-**Current release:** Board v1.6.1 cleans up the Layers panel (readable names, per-kind icons, one-line tabs and filters, hover-only locks). Board v1.6.0 polished Home: one privacy indicator, relative edit times, a ⋯ card menu with Duplicate and Download backup, search and sort from six boards, and a New board card. Board v1.5.2 added G to group and ungroup. Board v1.5.1 added the P shortcut to piles. Board v1.5.0 added piles: a group can collapse into a tilted stack of its items (Pile up) and spread back to its exact layout (Spread pile or the count badge).
+**Current release:** Board v1.7.0 adds a FigJam-style dot grid by default and a Canvas menu (background colour incl. Dark, Dots/Lines/None, spacing, snap). Board v1.6.1 cleaned up the Layers panel (readable names, per-kind icons, one-line tabs and filters, hover-only locks). Board v1.6.0 polished Home: one privacy indicator, relative edit times, a ⋯ card menu with Duplicate and Download backup, search and sort from six boards, and a New board card. Board v1.5.2 added G to group and ungroup. Board v1.5.1 added the P shortcut to piles. Board v1.5.0 added piles: a group can collapse into a tilted stack of its items (Pile up) and spread back to its exact layout (Spread pile or the count badge).
 
 Durable product and engineering choices are recorded in `DECISIONS.md`. Repository continuation instructions are in `AGENTS.md`.
 
@@ -415,3 +415,21 @@ Profiled with Chrome traces (headless Chrome 159 through CDP, plus the Onlook El
 - **`designSystem.css`:** tabs 13 px / 500, selected 600 (was 400 → 700), no wrapping; chips 12 px on one scrolling row with an edge fade from five chips; layer rows 13 px; lock buttons hidden until hover, selection, focus or locked.
 - Verified in headless Chrome 159 over CDP (`10 / 10`, 0 runtime errors): readable names for a pasted image, a named image, a drawing, a rectangle, an ellipse and an arrow; tabs 30 px tall; header doesn't overflow; filters `All (6)` and `Images` only; four kinds, four icons; chips on one row; selected tab weight 600; lock hidden on idle rows, shown when locked and on hover; search finds "Drawing". `npx tsc --noEmit` and `npm run build` passed.
 - Not yet checked: on your real Windows display, whether text still looks soft. If it does, an unscaled screenshot (Win+Shift+S, pasted as a file) would show it.
+
+### Board v1.7.0 · Dotted canvas and Canvas menu · 2026-12-15
+
+- **Before:** the only background pattern was tldraw's grid, which appears only in grid mode. Grid mode also snaps every move, so the dots and snapping couldn't be separated.
+- **`BoardCanvasGrid.tsx` (new):** `BoardGridPattern` draws the pattern as an SVG in tldraw's background layer, under shapes and under the GPU image layer. It follows the camera through a `react` effect, without React re-renders. When zoomed out, the spacing doubles to stay at least 14 px on screen, and the finer level cross-fades. `CanvasMenu` offers background (Paper/White/Warm/Cool/Dark), pattern (Dots/Lines/None), spacing (10/20/40) and snap (To grid/Off).
+- **`App.tsx`:** tldraw's `Grid` component is off. Board settings drive the pattern atom, the document `gridSize` and `isGridMode`, and these updates are kept out of undo history. The moon button is replaced by the Canvas menu. New setting: `settings.gridStyle` (missing means dots).
+- Verified in headless Chrome 159 over CDP (`20 / 20`, 0 runtime errors):
+  - Dots are on by default, and tldraw's grid is gone.
+  - Spacing is 20 px at 100%, and a dot sits exactly on page (0, 0) with an offset camera.
+  - The pattern sits in the background layer.
+  - At 50% the dots are 20 px apart, with a faint 10 px level at opacity 0.43. At 10% they are 16 px apart.
+  - The menu rows are present, current choices are marked, and the menu stays open after a pick.
+  - Lines and None work. Large gives 40 px dots and 40 px snapping. Snap Off keeps the dots.
+  - White, Dark, and Warm (which leaves Dark) work.
+  - Undo leaves canvas settings alone, and settings persist across reload.
+  - With Snap on, a dragged shape landed on (340, 80).
+- **Regression suites, updated for the removed moon button:** Style `27 / 27`, Frames `19 / 19`, Piles `18 / 18`. `npx tsc --noEmit` and `npm run build` passed.
+- **Not yet checked:** WebKit/Mac, the GPU image layer path (500+ images) with the pattern, and frame-rate cost while panning on a large board.

@@ -1,0 +1,152 @@
+// Board's canvas background: a FigJam-style dot grid (or lines, or nothing) drawn behind shapes,
+// and the Canvas menu that picks the background colour, pattern, spacing and grid snapping.
+// The pattern is separate from tldraw's grid mode, which only controls snapping here.
+import * as Dropdown from '@radix-ui/react-dropdown-menu'
+import { Grid3x3 } from 'lucide-react'
+import { useId, useLayoutEffect, useRef } from 'react'
+import { atom, react, useEditor, useValue } from 'tldraw'
+import type { BoardMeta } from './boards'
+import { Button } from './components/ui/button'
+
+export type GridStyle = 'dots' | 'lines' | 'none'
+export type BoardSettings = NonNullable<BoardMeta['settings']>
+
+/** Read by the background pattern inside tldraw; App keeps it in step with the open board. */
+export const boardGrid = atom<{ style: GridStyle; size: number }>('board grid', { style: 'dots', size: 20 })
+
+export const DEFAULT_BACKGROUND = '#f6f6f4'
+const LEGACY_BACKGROUNDS = new Set(['#f8fafc', '#f9f7f2'])
+
+/** The board's light background colour. Older boards stored values that now mean "Paper". */
+export function getBoardBackground(settings: BoardMeta['settings']) {
+	const value = settings?.background
+	return !value || LEGACY_BACKGROUNDS.has(value) ? DEFAULT_BACKGROUND : value
+}
+export const getGridStyle = (settings: BoardMeta['settings']): GridStyle => settings?.gridStyle ?? 'dots'
+
+/** Below this on-screen spacing, every other dot fades out (as you zoom out). */
+const MIN_SPACING = 14
+
+function placeLayer(layer: SVGPatternElement | null, rect: SVGRectElement | null, spacing: number, x: number, y: number, opacity: number, style: GridStyle) {
+	if (!layer || !rect) return
+	rect.setAttribute('opacity', String(opacity))
+	if (opacity <= 0) return
+	const mark = layer.firstElementChild as SVGElement
+	if (style === 'dots') {
+		// The dot sits in the tile centre, so the tile starts half a step before each grid point.
+		layer.setAttribute('x', String(x - spacing / 2))
+		layer.setAttribute('y', String(y - spacing / 2))
+		mark.setAttribute('cx', String(spacing / 2))
+		mark.setAttribute('cy', String(spacing / 2))
+	} else {
+		layer.setAttribute('x', String(x))
+		layer.setAttribute('y', String(y))
+		mark.setAttribute('d', `M0 0.5H${spacing}M0.5 0V${spacing}`)
+	}
+	layer.setAttribute('width', String(spacing))
+	layer.setAttribute('height', String(spacing))
+}
+
+export function BoardGridPattern() {
+	const editor = useEditor()
+	const style = useValue('board grid style', () => boardGrid.get().style, [])
+	const id = useId().replace(/[^a-zA-Z0-9]/g, '')
+	const svg = useRef<SVGSVGElement>(null)
+
+	useLayoutEffect(() => {
+		if (style === 'none') return
+		// Follow the camera without React re-renders.
+		return react('board grid camera', () => {
+			const el = svg.current
+			if (!el) return
+			const { x, y, z } = editor.getCamera()
+			const base = boardGrid.get().size * z
+			const level = base >= MIN_SPACING ? 0 : Math.ceil(Math.log2(MIN_SPACING / base))
+			const coarse = base * 2 ** level
+			const fine = coarse / 2
+			// The finer level fades in as it opens up, so zooming never pops.
+			const fineOpacity = level > 0 ? Math.min(1, Math.max(0, (fine - MIN_SPACING / 2) / (MIN_SPACING / 2))) : 0
+			const ox = x * z
+			const oy = y * z
+			const [coarseRect, fineRect] = el.querySelectorAll('rect')
+			placeLayer(el.querySelector(`#${id}c`), coarseRect, coarse, ox, oy, 1, style)
+			placeLayer(el.querySelector(`#${id}f`), fineRect, fine, ox, oy, fineOpacity, style)
+		})
+	}, [editor, style, id])
+
+	if (style === 'none') return null
+	const mark = style === 'dots' ? <circle r="1" /> : <path />
+	return <svg ref={svg} className={`board-grid-pattern is-${style}`} aria-hidden="true">
+		<defs>
+			<pattern id={`${id}c`} patternUnits="userSpaceOnUse">{mark}</pattern>
+			<pattern id={`${id}f`} patternUnits="userSpaceOnUse">{mark}</pattern>
+		</defs>
+		<rect width="100%" height="100%" fill={`url(#${id}c)`} />
+		<rect width="100%" height="100%" fill={`url(#${id}f)`} />
+	</svg>
+}
+
+const BACKGROUNDS = [
+	{ value: DEFAULT_BACKGROUND, label: 'Paper' },
+	{ value: '#ffffff', label: 'White' },
+	{ value: '#f5f0e6', label: 'Warm' },
+	{ value: '#edf0f4', label: 'Cool' },
+] as const
+const PATTERNS: { value: GridStyle; label: string }[] = [
+	{ value: 'dots', label: 'Dots' }, { value: 'lines', label: 'Lines' }, { value: 'none', label: 'None' },
+]
+const SPACINGS = [{ value: 10, label: 'Small' }, { value: 20, label: 'Medium' }, { value: 40, label: 'Large' }]
+
+function Row<T extends string | number | boolean>({ title, options, current, onPick }: {
+	title: string; options: readonly { value: T; label: string }[]; current: T; onPick: (value: T) => void
+}) {
+	return <div className="board-style-row" role="group" aria-label={title}>
+		<span className="board-style-row-title">{title}</span>
+		<div className="board-style-options">
+			{options.map(option => (
+				<Dropdown.Item key={String(option.value)} className="board-style-option" aria-label={`${title}: ${option.label}`}
+					data-active={current === option.value} onSelect={event => { event.preventDefault(); onPick(option.value) }}>
+					{option.label}
+				</Dropdown.Item>
+			))}
+		</div>
+	</div>
+}
+
+export function CanvasMenu({ settings, dark, onChange, onDark }: {
+	settings: BoardMeta['settings']
+	dark: boolean
+	onChange: (patch: Partial<BoardSettings>) => void
+	onDark: (dark: boolean) => void
+}) {
+	const background = getBoardBackground(settings)
+	return <Dropdown.Root modal={false}>
+		<Dropdown.Trigger asChild>
+			<Button variant="ghost" size="icon" type="button" aria-label="Canvas settings" title="Canvas: background and grid"><Grid3x3 size={16} /></Button>
+		</Dropdown.Trigger>
+		<Dropdown.Portal>
+			<Dropdown.Content className="board-control-menu board-style-menu board-canvas-menu" align="end" sideOffset={10} collisionPadding={10}>
+				<div className="board-style-row" role="group" aria-label="Background">
+					<span className="board-style-row-title">Background</span>
+					<div className="board-style-swatches">
+						{BACKGROUNDS.map(option => (
+							<Dropdown.Item key={option.value} className="board-style-swatch" aria-label={`Background: ${option.label}`} title={option.label}
+								data-active={!dark && background === option.value}
+								onSelect={event => { event.preventDefault(); if (dark) onDark(false); onChange({ background: option.value }) }}>
+								<span style={{ background: option.value }} />
+							</Dropdown.Item>
+						))}
+						<Dropdown.Item className="board-style-swatch" aria-label="Background: Dark" title="Dark" data-active={dark}
+							onSelect={event => { event.preventDefault(); onDark(true) }}>
+							<span style={{ background: '#0f0f10' }} />
+						</Dropdown.Item>
+					</div>
+				</div>
+				<Row title="Pattern" options={PATTERNS} current={getGridStyle(settings)} onPick={gridStyle => onChange({ gridStyle })} />
+				<Row title="Spacing" options={SPACINGS} current={settings?.gridSize ?? 20} onPick={gridSize => onChange({ gridSize })} />
+				<Row title="Snap" options={[{ value: true, label: 'To grid' }, { value: false, label: 'Off' }]} current={settings?.gridEnabled ?? true}
+					onPick={gridEnabled => onChange({ gridEnabled })} />
+			</Dropdown.Content>
+		</Dropdown.Portal>
+	</Dropdown.Root>
+}
