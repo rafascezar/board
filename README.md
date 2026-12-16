@@ -140,6 +140,16 @@ Each choice is one undo step and also becomes the style for the next thing you d
 - **Search and sort:** with six or more boards, a search box filters by name (Escape clears it) and a sort menu switches between Last edited, Name and Date created. The sort choice is remembered.
 - **New board card:** a dashed "New board" card closes the grid.
 
+## Board v1.6.1
+
+**Cleaner Layers panel:**
+
+- Items have readable names: "Image", "Drawing", "Rectangle", "Arrow" instead of "tldrawFile" or "geo (pe:a1)". Real file names and text still win. Search matches these names too.
+- Each kind of item has its own icon.
+- The tabs read Layers, Search and Similar on one line, with steady weights.
+- Filters only list kinds that are on the page, stay on one row, and fade at the edge if they scroll.
+- Lock buttons show on hover, on selected rows and on locked items, instead of on every row.
+
 ## Portable backups
 
 Open a board and select **Board backup → Download backup**. The dated `.board` file contains the editable canvas, its settings, and the original bytes of locally stored or embedded media. Save it in a private folder such as Dropbox. From **Home → Restore backup**, select the file to create a separate board in the current browser. Each transfer uses the file you select.

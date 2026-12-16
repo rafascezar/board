@@ -49,9 +49,29 @@ export function removeTagFromShapes(editor: Editor, shapeIds: TLShapeId[], tag: 
 	}
 }
 
+/** Names tools give files that aren't real names (tldraw calls every pasted blob "tldrawFile"). */
+const PLACEHOLDER_NAMES = new Set(['tldrawfile', 'image', 'image.png', 'blob', 'untitled'])
+const isRealName = (value: unknown): value is string =>
+	typeof value === 'string' && value.trim() !== '' && !PLACEHOLDER_NAMES.has(value.trim().toLowerCase())
+
+const GEO_NAMES: Record<string, string> = {
+	rectangle: 'Rectangle', ellipse: 'Ellipse', triangle: 'Triangle', diamond: 'Diamond', star: 'Star', cloud: 'Cloud',
+	hexagon: 'Hexagon', oval: 'Oval', 'arrow-right': 'Arrow shape', 'check-box': 'Checkbox', 'x-box': 'Cross box', heart: 'Heart',
+}
+const TYPE_NAMES: Record<string, string> = {
+	image: 'Image', video: 'Video', draw: 'Drawing', highlight: 'Highlight', arrow: 'Arrow', line: 'Line', note: 'Sticky note',
+	text: 'Text', frame: 'Frame', group: 'Group', embed: 'Embed', bookmark: 'Link', 'board-link': 'Link',
+}
+
+/** A readable fallback name for a shape with no title, text or file name: "Image", "Drawing", "Rectangle". */
+export function getShapeKindName(shape: TLShape): string {
+	if (shape.type === 'geo') return GEO_NAMES[String((shape.props as { geo?: string }).geo)] ?? 'Shape'
+	return TYPE_NAMES[shape.type] ?? shape.type.replace(/[-_]/g, ' ').replace(/^./, (c) => c.toUpperCase())
+}
+
 export function getShapeSearchLabel(editor: Editor, shape: TLShape): string {
 	const meta = (shape.meta ?? {}) as Record<string, unknown>
-	if (typeof meta.boardFileName === 'string' && meta.boardFileName) return meta.boardFileName
+	if (isRealName(meta.boardFileName)) return meta.boardFileName
 	const props = shape.props as Record<string, unknown>
 	if (typeof props.title === 'string' && props.title) return props.title
 	if (typeof props.name === 'string' && props.name) return props.name
@@ -63,11 +83,9 @@ export function getShapeSearchLabel(editor: Editor, shape: TLShape): string {
 	}
 	if (typeof props.assetId === 'string') {
 		const asset = editor.getAsset(props.assetId as TLAssetId)
-		if (asset && 'name' in asset.props && typeof asset.props.name === 'string' && asset.props.name) {
-			return asset.props.name
-		}
+		if (asset && 'name' in asset.props && isRealName(asset.props.name)) return asset.props.name
 	}
-	return `${shape.type} (${shape.id.slice(-5)})`
+	return getShapeKindName(shape)
 }
 
 function extractPlainRichText(node: unknown): string {

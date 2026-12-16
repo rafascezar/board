@@ -2,8 +2,8 @@
 import { useMemo, useState } from 'react'
 import { useValue, type Editor, type TLImageShape, type TLShape, type TLShapeId } from 'tldraw'
 import {
-	ArrowDownToLine, ArrowUpToLine, CopyCheck, Film, Frame, Image, Layers, Link2, Lock,
-	Search, Sparkles, StickyNote, Tag, Type, Unlock, X,
+	ArrowDownToLine, ArrowUpToLine, CopyCheck, Film, Frame, Group, Highlighter, Image, Layers, Link2, Lock,
+	Minus, MoveUpRight, PenLine, Search, Shapes, Sparkles, StickyNote, Tag, Type, Unlock, X,
 } from 'lucide-react'
 import {
 	addTagToShapes, autoTagShapesOffline, findDuplicateImages, findSimilarImages,
@@ -12,6 +12,7 @@ import {
 } from './boardDelight'
 
 export type SidePanelTab = 'layers' | 'search' | 'similar'
+const LAYER_FILTERS = ['image', 'video', 'board-link', 'frame', 'note'] as const
 
 function ShapeIcon({ type }: { type: string }) {
 	if (type === 'image') return <Image size={14} />
@@ -20,6 +21,13 @@ function ShapeIcon({ type }: { type: string }) {
 	if (type === 'board-link') return <Link2 size={14} />
 	if (type === 'note') return <StickyNote size={14} />
 	if (type === 'text') return <Type size={14} />
+	if (type === 'geo') return <Shapes size={14} />
+	if (type === 'arrow') return <MoveUpRight size={14} />
+	if (type === 'line') return <Minus size={14} />
+	if (type === 'draw') return <PenLine size={14} />
+	if (type === 'highlight') return <Highlighter size={14} />
+	if (type === 'group') return <Group size={14} />
+	if (type === 'bookmark' || type === 'embed') return <Link2 size={14} />
 	return <Layers size={14} />
 }
 
@@ -55,9 +63,15 @@ export function BoardSidePanel({
 		return Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
 	}, [shapes])
 
+	// Only offer filters for kinds that are on the page, so the row stays short.
+	const presentFilters = useMemo(() => {
+		const types = new Set(shapes.map((s) => s.type))
+		return LAYER_FILTERS.filter((f) => types.has(f))
+	}, [shapes])
+	const activeFilter = layerFilter !== 'all' && presentFilters.includes(layerFilter) ? layerFilter : 'all'
 	const filteredLayers = useMemo(
-		() => (layerFilter === 'all' ? shapes : shapes.filter((s) => s.type === layerFilter)),
-		[shapes, layerFilter],
+		() => (activeFilter === 'all' ? shapes : shapes.filter((s) => s.type === activeFilter)),
+		[shapes, activeFilter],
 	)
 
 	const searchResults = useMemo(
@@ -128,13 +142,13 @@ export function BoardSidePanel({
 			<header className="board-side-panel-header">
 				<div className="board-side-tabs" role="tablist">
 					<button type="button" role="tab" aria-selected={tab === 'layers'} onClick={() => onTabChange('layers')}>
-						<Layers size={14} /> Layers
+						<Layers size={15} /> Layers
 					</button>
-					<button type="button" role="tab" aria-selected={tab === 'search'} onClick={() => onTabChange('search')}>
-						<Search size={14} /> Search & Tags
+					<button type="button" role="tab" aria-selected={tab === 'search'} onClick={() => onTabChange('search')} title="Search & tags">
+						<Search size={15} /> Search
 					</button>
 					<button type="button" role="tab" aria-selected={tab === 'similar'} onClick={() => onTabChange('similar')}>
-						<CopyCheck size={14} /> Similar
+						<CopyCheck size={15} /> Similar
 					</button>
 				</div>
 				<button type="button" className="board-side-close" onClick={onClose} aria-label="Close panel">
@@ -145,8 +159,8 @@ export function BoardSidePanel({
 			{tab === 'layers' && (
 				<div className="board-side-body">
 					<div className="board-layer-filters">
-						{(['all', 'image', 'video', 'board-link', 'frame', 'note'] as const).map((f) => (
-							<button key={f} type="button" className={layerFilter === f ? 'is-active' : ''} onClick={() => setLayerFilter(f)}>
+						{(['all', ...presentFilters] as const).map((f) => (
+							<button key={f} type="button" className={activeFilter === f ? 'is-active' : ''} onClick={() => setLayerFilter(f)}>
 								{f === 'board-link' ? 'Links' : f === 'all' ? `All (${shapes.length})` : f[0].toUpperCase() + f.slice(1) + 's'}
 							</button>
 						))}
@@ -170,8 +184,9 @@ export function BoardSidePanel({
 								</button>
 								<button
 									type="button"
-									className="board-layer-lock"
+									className={`board-layer-lock${shape.isLocked ? ' is-locked' : ''}`}
 									aria-label={shape.isLocked ? 'Unlock layer' : 'Lock layer'}
+									title={shape.isLocked ? 'Unlock' : 'Lock'}
 									onClick={() => toggleLock(shape)}
 								>
 									{shape.isLocked ? <Lock size={13} /> : <Unlock size={13} />}

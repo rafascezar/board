@@ -4,7 +4,7 @@
 **Working name:** Board  
 **Goal:** Reliable single-user FigJam-style creative canvas, with early high-fidelity Miro migration.
 
-**Current release:** Board v1.6.0 polishes Home: one privacy indicator, relative edit times, a ⋯ card menu with Duplicate and Download backup, search and sort from six boards, and a New board card. Board v1.5.2 added G to group and ungroup. Board v1.5.1 added the P shortcut to piles. Board v1.5.0 added piles: a group can collapse into a tilted stack of its items (Pile up) and spread back to its exact layout (Spread pile or the count badge).
+**Current release:** Board v1.6.1 cleans up the Layers panel (readable names, per-kind icons, one-line tabs and filters, hover-only locks). Board v1.6.0 polished Home: one privacy indicator, relative edit times, a ⋯ card menu with Duplicate and Download backup, search and sort from six boards, and a New board card. Board v1.5.2 added G to group and ungroup. Board v1.5.1 added the P shortcut to piles. Board v1.5.0 added piles: a group can collapse into a tilted stack of its items (Pile up) and spread back to its exact layout (Spread pile or the count badge).
 
 Durable product and engineering choices are recorded in `DECISIONS.md`. Repository continuation instructions are in `AGENTS.md`.
 
@@ -406,3 +406,12 @@ Profiled with Chrome traces (headless Chrome 159 through CDP, plus the Onlook El
 - Verified in headless Chrome 159 over CDP against the dev server (`30 / 30` checks plus a canvas backup check, 0 runtime errors): one privacy indicator; "Edited just now" with tooltip; menu items; Duplicate copies content and stays independent of the original; Download backup from Home; Rename and Remove from the menu; tools hidden below 6 boards and shown at 6; hours/days/date/date-with-year labels; sort by last edited, name (case-insensitive, 9 before 10) and date created; sort persists across reload; search, count, no-match message, Escape clears; the New board card creates and opens a board; no horizontal overflow at 560 px. The canvas "Download backup" still works.
 - `npx tsc --noEmit` and `npm run build` passed. Not yet checked: WebKit/Mac, the desktop app's download path for Home backups, and Duplicate on a large media-heavy board (it copies every media file, so it takes as long as a backup).
 - Still open from v1.1.0: move "Import from Miro" and the version label out of the canvas header; empty-board hint.
+
+### Board v1.6.1 · Layers panel clean-up · 2026-12-15
+
+- Prompted by a Windows screenshot (100% scaling, 1920×1200) where the panel looked odd. The screenshot had been resampled, so text sharpness couldn't be judged from it; a 1× render in Chrome showed DM Sans rendering normally. The visible problems were layout and labels, fixed here. Closes the v1.1.0 follow-ups "side-panel tab wrapping" and "hover-only lock icons".
+- **`boardDelight.ts`:** `getShapeKindName` gives readable fallback names (Image, Drawing, Rectangle/Ellipse/…, Arrow, Sticky note, …). Placeholder file names such as tldraw's "tldrawFile" are ignored.
+- **`BoardPowerPanels.tsx`:** per-kind icons; "Search & Tags" tab is "Search" (tooltip keeps "Search & tags"); filters only for kinds on the page.
+- **`designSystem.css`:** tabs 13 px / 500, selected 600 (was 400 → 700), no wrapping; chips 12 px on one scrolling row with an edge fade from five chips; layer rows 13 px; lock buttons hidden until hover, selection, focus or locked.
+- Verified in headless Chrome 159 over CDP (`10 / 10`, 0 runtime errors): readable names for a pasted image, a named image, a drawing, a rectangle, an ellipse and an arrow; tabs 30 px tall; header doesn't overflow; filters `All (6)` and `Images` only; four kinds, four icons; chips on one row; selected tab weight 600; lock hidden on idle rows, shown when locked and on hover; search finds "Drawing". `npx tsc --noEmit` and `npm run build` passed.
+- Not yet checked: on your real Windows display, whether text still looks soft. If it does, an unscaled screenshot (Win+Shift+S, pasted as a file) would show it.
