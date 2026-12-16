@@ -1223,6 +1223,14 @@ body,
 	--tl-shadow-2: var(--ds-shadow-glass);
 	--tl-shadow-3: var(--ds-shadow-popover);
 }
+/* Faint hairline around a group while editing inside it (boardGroups.tsx). Groups are glue,
+   so it stays quieter than a selection and never looks like a frame. */
+.board-view .board-group-outline {
+	fill: none;
+	stroke: var(--tl-color-text);
+	stroke-width: calc(1px * var(--tl-scale));
+	opacity: 0.28;
+}
 .board-view .tlui-menu,
 .board-view .tlui-popover__content,
 .board-view .tlui-hover-card__content,

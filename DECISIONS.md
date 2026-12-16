@@ -60,7 +60,7 @@ This file records decisions that future work must preserve unless Rafael explici
 
 ## Current verified release
 
-Board v1.1.0 is the current release as of December 15, 2026. The canonical live status and remaining work are in `ROADMAP.md`; do not treat this dated sentence as a substitute for checking `package.json` and Git history.
+Board v1.2.0 is the current release as of December 15, 2026. The canonical live status and remaining work are in `ROADMAP.md`; do not treat this dated sentence as a substitute for checking `package.json` and Git history.
 
 
 ## Desktop direction · 2026-12-14
@@ -92,3 +92,9 @@ Keep the newest 50 document versions per board in local IndexedDB. Save the curr
 - Board's own selection bar is the single selection toolbar. It floats above the selection like tldraw's contextual toolbars; tldraw's `ImageToolbar` and `VideoToolbar` are disabled. Add selection actions to this bar rather than re-enabling tldraw's.
 - Canvas text uses DM Sans through tldraw's `sans` font in `boardThemes`, and `sans` is the default font for new shapes. Never rewrite the font of existing shapes without the user's action.
 - Home thumbnails are schematic renders (largest 200 items, from the cached 96/384 px previews) stored in the `board.thumbnails.v1` IndexedDB store. They never embed originals, so they stay cheap on 10,000-image boards, and they are a local cache: not part of backups, versions or cloud sync.
+
+## Groups · 2026-12-15
+
+- Groups are glue: their items move and scale together, and a group adds nothing visible to the board (no name, background or frame look). Named, visible containers are frames. Don't give groups titles or fills.
+- Keep tldraw's native `group` shape for data, undo, backups and Miro import. Because it is a core shape that cannot be replaced through `shapeUtils`, `src/boardGroups.tsx` patches only its indicator path (solid instead of dashed) and its focused outline (faint hairline). Recheck this patch when upgrading tldraw.
+- When exactly one group is selected, arranging means arranging its direct children (`getArrangeShapes` in `boardPowerTools.ts`); new selection-wide tools should use that helper. A group selected together with other items stays one unit.

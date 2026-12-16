@@ -5,11 +5,11 @@ import * as Dropdown from '@radix-ui/react-dropdown-menu'
 import {
 	ArrowDown, ArrowUp, ArrowUpRight, Check, ChevronDown, Copy, Crop, Download, Eraser, FolderUp, Frame, Hand,
 	ImagePlus, Layers3, Link2, Map, Maximize, Maximize2, Minus, MousePointer2, Pencil, PlayCircle, Plus, Redo2,
-	Square, StickyNote, Trash2, Type, Undo2,
+	Square, StickyNote, Trash2, Type, Undo2, Group, Ungroup,
 } from 'lucide-react'
-import { PageRecordType, getIndexAbove, getIndexBelow, getIndexBetween, react, useValue, type Editor, type TLPage } from 'tldraw'
+import { PageRecordType, getIndexAbove, getIndexBelow, getIndexBetween, react, useValue, type Editor, type TLPage, type TLShape } from 'tldraw'
 import {
-	applyCropPreset, autoLayoutBoard, downloadSelectedOriginals, matchSelectionSize, pushAlignSelection, sortSelection,
+	applyCropPreset, autoLayoutBoard, downloadSelectedOriginals, getArrangeShapes, matchSelectionSize, pushAlignSelection, sortSelection,
 	type CropPreset, type MatchSizeMode, type SortMode,
 } from './boardPowerTools'
 import { getSmartAutoplay, openInFocusView, setSmartAutoplay, subscribeSmartAutoplay } from './BoardMediaOverlay'
@@ -92,8 +92,8 @@ const alignments = [
 type GridSettings = { columns: number; gap: number; fit: 'original' | 'compact' | 'width' }
 const defaultGrid: GridSettings = { columns: 0, gap: 24, fit: 'original' }
 
-function tidyGrid(editor: Editor, settings: GridSettings) {
-	const shapes = editor.getSelectedShapes().filter(shape => !editor.isShapeOrAncestorLocked(shape))
+function tidyGrid(editor: Editor, settings: GridSettings, targets: TLShape[] = getArrangeShapes(editor)) {
+	const shapes = targets.filter(shape => !editor.isShapeOrAncestorLocked(shape))
 	if (shapes.length < 2 || editor.getIsReadonly()) return
 	const items = shapes.map(shape => ({ shape, bounds: editor.getShapePageBounds(shape)! }))
 	items.sort((a, b) => a.bounds.y - b.bounds.y || a.bounds.x - b.bounds.x)
@@ -141,7 +141,9 @@ function tidyGrid(editor: Editor, settings: GridSettings) {
 }
 
 function ArrangeMenu({ editor, grid, setGrid }: { editor: Editor; grid: GridSettings; setGrid: (next: GridSettings) => void }) {
-	const ids = useValue('arrange selection', () => editor.getSelectedShapeIds(), [editor])
+	// A lone selected group arranges its contents (see getArrangeShapes); the group stays intact.
+	const ids = useValue('arrange targets', () => getArrangeShapes(editor).map(s => s.id), [editor])
+	const selectedIds = useValue('arrange selection', () => editor.getSelectedShapeIds(), [editor])
 	const grouped = useValue('selected group', () => editor.getSelectedShapes().some(s => s.type === 'group'), [editor])
 	const snapping = useValue('snapping', () => editor.user.getIsSnapMode(), [editor])
 	const multiple = ids.length > 1
@@ -179,8 +181,8 @@ function ArrangeMenu({ editor, grid, setGrid }: { editor: Editor; grid: GridSett
 					<Dropdown.Item key={mode} disabled={!multiple} onSelect={() => void sortSelection(editor, mode, grid.gap)}>{label}</Dropdown.Item>
 				))}
 				<Dropdown.Separator />
-				{action('Group', () => editor.groupShapes(ids))}
-				{action('Ungroup', () => editor.ungroupShapes(ids), grouped)}
+				{action('Group', () => editor.groupShapes(selectedIds), selectedIds.length > 1, `${modKey}G`)}
+				{action('Ungroup', () => editor.ungroupShapes(selectedIds), grouped, `${modKey}${shiftKey}G`)}
 				<Dropdown.Separator />
 				{alignments.map(([direction, name, shortcut]) =>
 					direction === 'center-horizontal' || direction === 'center-vertical'
@@ -230,7 +232,7 @@ function ArrangeMenu({ editor, grid, setGrid }: { editor: Editor; grid: GridSett
 }
 
 function CropMaskMenu({ editor }: { editor: Editor }) {
-	const hasImage = useValue('selected images', () => editor.getSelectedShapes().some((s) => s.type === 'image'), [editor])
+	const hasImage = useValue('selected images', () => getArrangeShapes(editor).some((s) => s.type === 'image'), [editor])
 	if (!hasImage) return null
 	const presets: Array<[CropPreset, string]> = [
 		['circle', 'Toggle circle mask'],
@@ -310,9 +312,27 @@ function SelectionBar({ editor, grid, setGrid }: { editor: Editor; grid: GridSet
 		() => editor.getSelectedShapes().filter((s) => s.type === 'image' || s.type === 'video' || s.type === 'board-link'),
 		[editor],
 	)
+	const hasDownloadable = useValue('Board downloadable media',
+		() => getArrangeShapes(editor).some((s) => s.type === 'image' || s.type === 'video'), [editor])
+	const readOnly = useValue('Board read only', () => editor.getIsReadonly(), [editor])
+	const grouped = useValue('Board selected group', () => editor.getSelectedShapes().some((s) => s.type === 'group'), [editor])
+	const summary = useValue('Board selection summary', () => {
+		const only = editor.getOnlySelectedShape()
+		if (only && editor.isShapeOfType(only, 'group')) {
+			const count = editor.getSortedChildIdsForParent(only.id).length
+			return `Group · ${count} ${count === 1 ? 'item' : 'items'}`
+		}
+		const count = editor.getSelectedShapeIds().length
+		return editor.getFocusedGroup() ? `${count} selected · in group` : `${count} selected`
+	}, [editor])
 	useFloatingSelectionBar(editor, bar)
+	const run = (label: string, fn: () => void) => {
+		editor.markHistoryStoppingPoint(label)
+		fn()
+		editor.focus()
+	}
 	return <div ref={bar} className="board-selection-controls" role="group" aria-label="Selection actions" data-visible="false">
-		<span>{selection.length} selected</span>
+		<span>{summary}</span>
 		<ArrangeMenu editor={editor} grid={grid} setGrid={setGrid} />
 		<CropMaskMenu editor={editor} />
 		{selectedMedia.length > 0 && (
@@ -320,9 +340,19 @@ function SelectionBar({ editor, grid, setGrid }: { editor: Editor; grid: GridSet
 				<Maximize2 size={16} />
 			</button>
 		)}
-		{selectedMedia.some((s) => s.type === 'image' || s.type === 'video') && (
+		{hasDownloadable && (
 			<button type="button" title="Download original file(s)" aria-label="Download originals" onClick={() => void downloadSelectedOriginals(editor)}>
 				<Download size={16} />
+			</button>
+		)}
+		{!readOnly && grouped && (
+			<button type="button" title={`Ungroup (${modKey}${shiftKey}G)`} aria-label="Ungroup" onClick={() => run('Ungroup', () => editor.ungroupShapes(selection))}>
+				<Ungroup size={17} />
+			</button>
+		)}
+		{!readOnly && !grouped && selection.length > 1 && (
+			<button type="button" title={`Group (${modKey}G)`} aria-label="Group" onClick={() => run('Group', () => editor.groupShapes(selection))}>
+				<Group size={17} />
 			</button>
 		)}
 		<button type="button" title="Duplicate selection" aria-label="Duplicate selection" onClick={() => {
@@ -398,7 +428,7 @@ export function BoardCanvasControls({
 
 			if (readOnly || !editor.getInstanceState().isFocused || !editor.isIn('select.idle')) return
 
-			const ids = editor.getSelectedShapeIds()
+			const ids = getArrangeShapes(editor).map(shape => shape.id)
 			const multiple = ids.length > 1
 			const key = event.key.toLowerCase()
 

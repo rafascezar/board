@@ -12,6 +12,19 @@ import {
 import type { GifController } from './gifDecoder'
 import { smoothZoomToFit } from './boardCamera'
 
+/**
+ * Groups are glue: a selected group moves and scales as one, but arranging it means
+ * arranging what's inside. When exactly one group is selected, return its direct
+ * children; otherwise the selection itself (groups among several items stay units).
+ */
+export function getArrangeShapes(editor: Editor): TLShape[] {
+	const only = editor.getOnlySelectedShape()
+	if (only && editor.isShapeOfType(only, 'group')) {
+		return editor.getSortedChildIdsForParent(only.id).map((id) => editor.getShape(id)!).filter(Boolean)
+	}
+	return editor.getSelectedShapes()
+}
+
 export type MatchSizeMode = 'width' | 'height' | 'both'
 export type PushAlignDirection = 'left' | 'right' | 'top' | 'bottom'
 export type CropPreset = 'circle' | 'square' | '16:9' | '4:3' | '4:5' | 'reset'
@@ -22,8 +35,8 @@ export type SortMode = 'name' | 'area' | 'aspect' | 'color' | 'date'
  * while stopping against neighboring shapes along the perpendicular axis so tiles pack
  * cleanly without mushing on top of each other.
  */
-export function pushAlignSelection(editor: Editor, direction: PushAlignDirection, gap = 24) {
-	const shapes = editor.getSelectedShapes().filter((s) => !editor.isShapeOrAncestorLocked(s))
+export function pushAlignSelection(editor: Editor, direction: PushAlignDirection, gap = 24, targets = getArrangeShapes(editor)) {
+	const shapes = targets.filter((s) => !editor.isShapeOrAncestorLocked(s))
 	if (shapes.length < 2 || editor.getIsReadonly()) return
 	const items = shapes
 		.map((shape) => ({ shape, bounds: editor.getShapePageBounds(shape)! }))
@@ -110,8 +123,8 @@ export function pushAlignSelection(editor: Editor, direction: PushAlignDirection
 }
 
 /** Match width, height, or both across selected shapes (preserving aspect ratio for images when matching one axis). */
-export function matchSelectionSize(editor: Editor, mode: MatchSizeMode) {
-	const shapes = editor.getSelectedShapes().filter((s) => !editor.isShapeOrAncestorLocked(s))
+export function matchSelectionSize(editor: Editor, mode: MatchSizeMode, targets = getArrangeShapes(editor)) {
+	const shapes = targets.filter((s) => !editor.isShapeOrAncestorLocked(s))
 	if (shapes.length < 2 || editor.getIsReadonly()) return
 	const boundsList = shapes.map((s) => ({ shape: s, bounds: editor.getShapePageBounds(s)! })).filter((x) => x.bounds)
 	if (boundsList.length < 2) return
@@ -144,9 +157,8 @@ export function matchSelectionSize(editor: Editor, mode: MatchSizeMode) {
 }
 
 /** Apply aspect-ratio crop or circle mask to selected image shapes using tldraw's native crop model. */
-export function applyCropPreset(editor: Editor, preset: CropPreset) {
-	const images = editor
-		.getSelectedShapes()
+export function applyCropPreset(editor: Editor, preset: CropPreset, targets = getArrangeShapes(editor)) {
+	const images = targets
 		.filter((s): s is TLImageShape => s.type === 'image' && !editor.isShapeOrAncestorLocked(s))
 	if (!images.length || editor.getIsReadonly()) return
 
@@ -268,8 +280,8 @@ function getShapeSortName(editor: Editor, shape: TLShape): string {
 }
 
 /** Sort selected shapes by name, area, aspect ratio, dominant hue, or import date, and lay them out in a clean grid. */
-export async function sortSelection(editor: Editor, mode: SortMode, gap = 24) {
-	const shapes = editor.getSelectedShapes().filter((s) => !editor.isShapeOrAncestorLocked(s))
+export async function sortSelection(editor: Editor, mode: SortMode, gap = 24, targets = getArrangeShapes(editor)) {
+	const shapes = targets.filter((s) => !editor.isShapeOrAncestorLocked(s))
 	if (shapes.length < 2 || editor.getIsReadonly()) return
 	const items = await Promise.all(
 		shapes.map(async (shape) => {
@@ -414,8 +426,8 @@ export async function downloadShapeOriginal(editor: Editor, shape: TLShape): Pro
 	}
 }
 
-export async function downloadSelectedOriginals(editor: Editor): Promise<number> {
-	const selected = editor.getSelectedShapes().filter((s) => s.type === 'image' || s.type === 'video')
+export async function downloadSelectedOriginals(editor: Editor, targets = getArrangeShapes(editor)): Promise<number> {
+	const selected = targets.filter((s) => s.type === 'image' || s.type === 'video')
 	let count = 0
 	for (const shape of selected) {
 		if (await downloadShapeOriginal(editor, shape)) count++

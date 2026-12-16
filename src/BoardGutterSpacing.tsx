@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useEditor, useValue, type Box, type Editor, type TLShape } from 'tldraw'
 import { boardCameraAnimatingAtom } from './boardCamera'
+import { getArrangeShapes } from './boardPowerTools'
 
 type Axis = 'horizontal' | 'vertical'
 
@@ -657,6 +658,8 @@ type ReorderSession = {
 	fromIndex: number
 	targetIndex: number
 	startPage: { x: number; y: number }
+	startClient: { x: number; y: number }
+	moved: boolean
 }
 
 function applyReorderLayout(
@@ -708,7 +711,8 @@ export function BoardGutterSpacing() {
 		'board gutter layouts',
 		() => {
 			if (editor.getIsReadonly() || !editor.isIn('select.idle') || editor.getEditingShapeId()) return null
-			const selected = editor.getSelectedShapes().filter((s) => !editor.isShapeOrAncestorLocked(s))
+			// A lone selected group shows handles between its contents (groups are glue, not layout).
+			const selected = getArrangeShapes(editor).filter((s) => !editor.isShapeOrAncestorLocked(s))
 			if (selected.length < 2) return null
 			const items: MeasuredItem[] = []
 			for (const shape of selected) {
@@ -759,6 +763,7 @@ export function BoardGutterSpacing() {
 		const onMove = (event: PointerEvent) => {
 			const session = reorderRef.current
 			if (!session) return
+			if (Math.hypot(event.clientX - session.startClient.x, event.clientY - session.startClient.y) > 3) session.moved = true
 			const pagePt = editor.screenToPage({ x: event.clientX, y: event.clientY })
 			const nextTarget = findReorderTarget(session.layout, pagePt, session.targetIndex)
 			session.targetIndex = nextTarget
@@ -771,6 +776,9 @@ export function BoardGutterSpacing() {
 			const session = reorderRef.current
 			if (session) {
 				applyReorderLayout(editor, session, session.targetIndex, null)
+				// A press without a drag is a plain click: select that item, as clicking it would.
+				// Inside a selected group this steps into the group.
+				if (!session.moved) editor.select(session.layout.slots[session.fromIndex].id)
 			}
 			reorderRef.current = null
 			setReordering(null)
@@ -803,6 +811,8 @@ export function BoardGutterSpacing() {
 			fromIndex: index,
 			targetIndex: index,
 			startPage,
+			startClient: { x: event.clientX, y: event.clientY },
+			moved: false,
 		}
 		reorderRef.current = session
 		setHoveredAxis(null)

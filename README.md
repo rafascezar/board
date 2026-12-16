@@ -80,6 +80,16 @@ A design pass to make Board feel finished:
 - **Board thumbnails on Home:** Each board card shows a picture of the board, kept up to date as you edit. Boards you haven't opened since updating show the letter tile until their next visit.
 - **Home on narrow windows:** Home now uses the full width below 900 px instead of squeezing into a narrow column.
 
+## Board v1.2.0
+
+Groups now work as glue: the items in a group move and scale together, and nothing extra is drawn on the board.
+
+- **Clearer selection bar:** A selected group reads **Group · 4 items** and has an **Ungroup** button. Several selected items get a **Group** button. Ctrl+G and Ctrl+Shift+G (⌘ on Mac) still work.
+- **Arrange inside a group:** With one group selected, Tidy into grid (Y), Grid settings, Match size, Sort, Align, Distribute, Stack and Crop apply to the items inside it, and the group stays together. The pink spacing handles also appear between the grouped items. When a group is selected together with other items, it still moves as one unit.
+- **Quieter outlines:** A group's hover and selection outline is solid instead of tldraw's dashed box, so it no longer looks like a frame.
+- **Working inside a group:** Double-click an item to step into its group. The bar reads **1 selected · in group** and a faint line marks the group's edge. Esc steps back out.
+- **Click a swap dot to select:** Clicking (without dragging) the pink swap dot at the centre of an item now selects that item, as clicking the item would.
+
 ## Portable backups
 
 Open a board and select **Board backup → Download backup**. The dated `.board` file contains the editable canvas, its settings, and the original bytes of locally stored or embedded media. Save it in a private folder such as Dropbox. From **Home → Restore backup**, select the file to create a separate board in the current browser. Each transfer uses the file you select.

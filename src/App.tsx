@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { boardThemes, boardOverlays } from './BoardGuides'
+import './boardGroups'
 import { createShapeId, getUserPreferences, Tldraw, type Editor, type TLAssetId, type TLComponents, type TLShapeId } from 'tldraw'
 import { importMiroItems, type MiroImportProgress, type MiroItem } from './miroImport'
 import { exportBoardBackup, restoreBoardBackup } from './boardBackup'

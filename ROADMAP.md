@@ -4,7 +4,7 @@
 **Working name:** Board  
 **Goal:** Reliable single-user FigJam-style creative canvas, with early high-fidelity Miro migration.
 
-**Current release:** Board v1.1.0 is a design pass: one floating selection bar above the selection (replacing tldraw's duplicate image toolbar), canvas text in DM Sans instead of the handwriting font, real board thumbnails on Home, and a Home layout that works below 900 px.
+**Current release:** Board v1.2.0 treats groups as glue: the selection bar names a group and its item count and offers Group/Ungroup, Arrange tools and spacing handles work on the items inside a selected group, and group outlines are solid instead of dashed.
 
 Durable product and engineering choices are recorded in `DECISIONS.md`. Repository continuation instructions are in `AGENTS.md`.
 
@@ -347,3 +347,15 @@ Profiled with Chrome traces (headless Chrome 159 through CDP, plus the Onlook El
 - `npx tsc --noEmit` and `npm run build` passed.
 
 **Design follow-ups (not yet done):** relative "Edited" times and a "⋯" card menu; one privacy badge instead of three; move "Import from Miro" and the version label out of the canvas header; empty-board hint; side-panel tab wrapping, hover-only lock icons and layer thumbnails; Miro dialog pre-filled URL and "never in chat" placeholders; link dialog text-box padding; Backup as a menu item; hide Restore on the current version; mask outside the frame in Present mode; focus rings and reduced motion.
+
+### Board v1.2.0 · Groups as glue · 2026-12-15
+
+- **Decision:** groups are invisible glue (move and scale together; no name, background or visible frame). Named, visible containers are frames. Recorded in `DECISIONS.md`.
+- **Selection bar (`BoardCanvasControls.tsx`):** a single selected group reads "Group · N items" with an Ungroup button; several items get a Group button; inside a group the label reads "N selected · in group".
+- **Arrange targets (`boardPowerTools.ts` `getArrangeShapes`):** when exactly one group is selected, Tidy (Y / Ctrl+P), Grid settings, Match size, Sort, Align, Distribute, Stack, Crop, Download and the Smart Selection gutter handles act on its direct children. Groups mixed with other items stay one unit.
+- **Visuals (`boardGroups.tsx`, `designSystem.css`):** tldraw's group is a core shape that cannot be replaced, so Board patches two prototype methods: solid hover/selection outline instead of dashes, and a faint solid hairline while working inside a group.
+- **Swap dot click (`BoardGutterSpacing.tsx`):** a press on a reorder dot without movement selects that item. Without this, the centre of each grouped item was unclickable.
+- Verified on Windows in headless Chrome 159 over CDP against the dev server (`22 / 22` checks, 0 runtime errors): Group button; "Group · 4 items" label; Ungroup button; 4 gutter handles on group contents; hovering a child hints the group; Y tidied the contents into a 2 × 2 grid with 24 px gaps while the group stayed selected with 4 children; one undo restored all positions; Arrange menu enabled for a lone group (only Group disabled); Ctrl+← push-aligned contents; double-click entered the group with the new label and hairline; Esc left it and hid the hairline; Ctrl+Shift+G, Ctrl+G and the Ungroup button; a group plus a loose item counts as 2. Screenshots checked for the selected, hover and inside states.
+- `npx tsc --noEmit` and `npm run build:app` passed. Not yet checked: real images (tested with shapes), WebKit/Mac, Dark Board, and a manual pass with a real mouse.
+
+**Next:** frames — what they are for in Board beside groups, and how they look and behave.
