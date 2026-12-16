@@ -100,6 +100,19 @@ Frames are now Board's visible, named sections, and Present mode is gone.
 - **Readable titles when zoomed out:** Frame titles stay the same size on screen at any zoom instead of shrinking below about 30%. Long titles are still cut off at the frame's width.
 - **Quieter look:** Frames are a white panel (dark grey on a Dark Board) with a hairline edge and a plain title above, in Board's typeface, instead of tldraw's label tag.
 
+## Board v1.4.0
+
+A **Style** menu brings back styling, which had no controls since the UI redesign. It sits in the selection bar next to Arrange and only shows what applies to what you've selected:
+
+- **Colour:** nine muted colours (black, grey, white, red, orange, yellow, green, blue, violet). Other colours, for example from a Miro import, still show when selected.
+- **Shapes:** Fill (none, tint, solid, hatched), Outline (solid, dashed, dotted, hand-drawn), Size, and Shape (rectangle, ellipse, triangle, diamond, hexagon, star, cloud, arrow).
+- **Text and sticky notes:** Size, Typeface (DM Sans, serif, mono, hand-drawn) and alignment.
+- **Connectors:** Route (arc or elbow) and the start and end arrowheads. **Lines:** straight or smooth.
+- **Frames:** Background (white, none, or a soft tint of the chosen colour) and Title (small label or large heading). Picking a colour for a frame tints it.
+- **Opacity** for everything, including images.
+
+Each choice is one undo step and also becomes the style for the next thing you draw. Styling a group styles everything inside it.
+
 ## Portable backups
 
 Open a board and select **Board backup → Download backup**. The dated `.board` file contains the editable canvas, its settings, and the original bytes of locally stored or embedded media. Save it in a private folder such as Dropbox. From **Home → Restore backup**, select the file to create a separate board in the current browser. Each transfer uses the file you select.

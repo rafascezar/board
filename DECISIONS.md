@@ -60,7 +60,7 @@ This file records decisions that future work must preserve unless Rafael explici
 
 ## Current verified release
 
-Board v1.3.0 is the current release as of December 15, 2026. The canonical live status and remaining work are in `ROADMAP.md`; do not treat this dated sentence as a substitute for checking `package.json` and Git history.
+Board v1.4.0 is the current release as of December 15, 2026. The canonical live status and remaining work are in `ROADMAP.md`; do not treat this dated sentence as a substitute for checking `package.json` and Git history.
 
 
 ## Desktop direction · 2026-12-14
@@ -105,3 +105,10 @@ Keep the newest 50 document versions per board in local IndexedDB. Save the curr
 - Present mode was removed at Rafael's request. Don't reintroduce a slideshow mode without asking.
 - `BoardFrameShapeUtil` (`src/BoardFrameShape.tsx`) extends tldraw's frame and keeps its data, clipping, title editing and Miro mapping. It only changes how the title scales, and adds auto-grow: when a lone selected frame's contents are arranged past its edge, the frame grows right/down. It never shrinks or moves a frame automatically; Fit to contents is the explicit action.
 - A lone selected frame is arranged like a lone group: its direct children are the targets (`getArrangeShapes`).
+
+## Styling · 2026-12-15
+
+- Styling lives in one Board-owned Style menu in the selection bar (`src/BoardStyleMenu.tsx`); keep tldraw's `StylePanel` disabled. The menu is driven by tldraw's shared styles, so new tldraw style props only need a row.
+- Every style choice applies to the selection and to the next shapes, as one undo step.
+- The palette shows a muted subset of tldraw's named colours; don't add custom colour values to shapes (they wouldn't survive Miro mapping, backups or dark mode). Magenta stays reserved for spatial guides.
+- Frame background and title size are Board settings stored in the frame's `meta`; a frame's tint uses its native `color` prop.

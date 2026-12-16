@@ -13,6 +13,8 @@ import {
 	type CropPreset, type MatchSizeMode, type SortMode,
 } from './boardPowerTools'
 import { getSmartAutoplay, openInFocusView, setSmartAutoplay, subscribeSmartAutoplay } from './BoardMediaOverlay'
+import { StyleMenu } from './BoardStyleMenu'
+import { getFrameTitleScale } from './BoardFrameShape'
 import { smoothResetZoom, smoothStepZoom, smoothZoomToBounds, smoothZoomToFit } from './boardCamera'
 
 const tools = [
@@ -289,7 +291,7 @@ function useFloatingSelectionBar(editor: Editor, ref: RefObject<HTMLDivElement |
 			const x = Math.min(Math.max(bounds.midX - w / 2, view.left + SELECTION_BAR_MARGIN), view.right - w - SELECTION_BAR_MARGIN)
 			// A lone frame's title sits above its top edge; float the bar above the title, not on it.
 			const only = editor.getOnlySelectedShape()
-			const titleH = only?.type === 'frame' && editor.getShapePageTransform(only).rotation() === 0 ? FRAME_TITLE_SCREEN_H : 0
+			const titleH = only?.type === 'frame' && editor.getShapePageTransform(only).rotation() === 0 ? FRAME_TITLE_SCREEN_H * getFrameTitleScale(only) : 0
 			let y = bounds.minY - titleH - h - SELECTION_BAR_GAP
 			if (y < top) y = bounds.maxY + SELECTION_BAR_GAP
 			if (y + h > bottom) y = Math.max(top, Math.min(bounds.minY + SELECTION_BAR_GAP, bottom - h))
@@ -343,6 +345,7 @@ function SelectionBar({ editor, grid, setGrid }: { editor: Editor; grid: GridSet
 	}
 	return <div ref={bar} className="board-selection-controls" role="group" aria-label="Selection actions" data-visible="false">
 		<span>{summary}</span>
+		<StyleMenu editor={editor} />
 		<ArrangeMenu editor={editor} grid={grid} setGrid={setGrid} />
 		<CropMaskMenu editor={editor} />
 		{selectedMedia.length > 0 && (

@@ -4,7 +4,7 @@
 **Working name:** Board  
 **Goal:** Reliable single-user FigJam-style creative canvas, with early high-fidelity Miro migration.
 
-**Current release:** Board v1.3.0 makes frames Board's visible, named sections: a frame-aware selection bar (Rename, Fit to contents, Remove frame), Arrange tools on a frame's contents with automatic growth instead of clipping, titles readable at any zoom, and a quieter frame style. Present mode was removed.
+**Current release:** Board v1.4.0 adds a Style menu to the selection bar (colour, fill, outline, size, shape, typeface, alignment, connector route and arrowheads, line spline, opacity, and frame background and title size). It replaces tldraw's style panel, which Board had hidden with no replacement.
 
 Durable product and engineering choices are recorded in `DECISIONS.md`. Repository continuation instructions are in `AGENTS.md`.
 
@@ -21,7 +21,7 @@ Shipped and in active use:
 - Extended 0.5%–800% camera range with fractional zoom display for huge imported boards.
 - Opacity-aware Miro shape fill mapping with outline/filled regression checks.
 - Editable native sticky-note import with text-field fallback and approximate Miro styling.
-- Board-owned stroke-width slider using tldraw-native size levels.
+- Board-owned Style menu in the selection bar (v1.4.0); the earlier stroke-width slider no longer exists.
 - Private Sites deployment with runtime-only tldraw license entry; no license key, Miro token, or user board data is stored in source.
 
 Highest-priority gaps:
@@ -371,3 +371,12 @@ Profiled with Chrome traces (headless Chrome 159 through CDP, plus the Onlook El
 - `npx tsc --noEmit` and `npm run build` passed. Not yet checked: WebKit/Mac, rotated frames, nested frames, Miro-imported frames, real mouse use.
 
 **Follow-ups:** measure the GPU-layer cost of frames on a 500+ image board and decide whether the fast path should support them; titles of narrow frames truncate heavily when zoomed far out.
+
+### Board v1.4.0 · Style menu · 2026-12-15
+
+- **Finding:** `StylePanel: null` (since the UI redesign, `35a21cb`) left Board with no way to change colour, fill, outline, size, font or opacity; the roadmap's "stroke-width slider" was no longer in the code.
+- **`BoardStyleMenu.tsx`:** a Style dropdown in the selection bar driven by `editor.getSharedStyles()`/`getSharedOpacity()`, so it only shows sections the selection supports, marks shared values and leaves mixed values unmarked. Each pick calls `setStyleForSelectedShapes` + `setStyleForNextShapes` (or the opacity equivalents) behind one history mark. Palette: nine of tldraw's colours, swatches from the current theme; an off-palette selected colour is appended. Text alignment drives both `textAlign` (text) and `align` (labels).
+- **Frames (`BoardFrameShape.tsx`):** background `white | none | tint` and title `label | heading` live in `meta.boardFrameFill` / `meta.boardFrameTitle`; picking a colour sets `props.color` and switches the frame to tint (unless its background is none). Tint mixes the colour's `semi` shade 55% into the surface. Heading titles are 1.75×, with the click target scaled to match in `getGeometry`; the selection bar clears the larger title.
+- **Style:** compact one-line rows (label left, segmented options right) so a connector's nine sections fit without scrolling at 900 px height; tokens make it follow Dark Board.
+- Verified on Windows in headless Chrome 159 over CDP (`27 / 27` style checks, 0 runtime errors): correct sections for a shape, sticky, text, connector, line, image (opacity only) and frame; colour/fill/dash/size/geo, sticky colour/font/align, text align/font, connector heads/route, line spline and opacity applied; menu stays open with active options marked; choices carried to `stylesForNextShape`; one undo per step; frame tint renders a coloured fill, none renders transparent; large title 28 px tall vs 16, bar 22 px clear of it, and clicking the end of the large title selects the frame; a mixed shape+frame selection and a group both take a colour. Screenshots checked light and dark. Frame suite `19 / 19` and group suite `22 / 22` still pass.
+- `npx tsc --noEmit` and `npm run build` passed. Not yet checked: WebKit/Mac, real mouse use, vertical alignment and the less common geo shapes (not exposed).

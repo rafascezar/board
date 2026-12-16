@@ -575,6 +575,94 @@ body,
 	font-weight: 400;
 }
 
+/* Style menu (BoardStyleMenu.tsx): one compact line per section — label left, options right —
+   so even a connector (nine sections) fits without scrolling. */
+.board-style-menu {
+	display: grid;
+	gap: 0;
+	width: 344px;
+	padding: 6px 8px;
+}
+.board-style-row {
+	display: grid;
+	grid-template-columns: 76px minmax(0, 1fr);
+	align-items: center;
+	gap: 8px;
+	padding: 4px 0;
+}
+.board-style-row + .board-style-row {
+	border-top: 1px solid var(--ds-border);
+}
+.board-style-row-title {
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--ds-ink-muted);
+}
+.board-style-options {
+	display: flex;
+	gap: 2px;
+	padding: 2px;
+	border-radius: var(--ds-radius-control);
+	background: var(--ds-surface-muted);
+}
+.board-control-menu .board-style-option {
+	flex: 1 1 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 0;
+	height: 24px;
+	padding: 0 3px;
+	border-radius: 6px;
+	color: var(--ds-ink-secondary);
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	cursor: pointer;
+	user-select: none;
+}
+.board-control-menu .board-style-option[data-highlighted] {
+	background: var(--ds-surface);
+	color: var(--ds-ink);
+	outline: none;
+}
+.board-control-menu .board-style-option[data-active='true'] {
+	background: var(--ds-surface);
+	color: var(--ds-ink);
+	font-weight: 700;
+	box-shadow: 0 0 0 1px var(--ds-border-strong);
+}
+.board-style-options.is-fonts .board-style-option:nth-child(2) { font-family: Georgia, 'Times New Roman', serif; }
+.board-style-options.is-fonts .board-style-option:nth-child(3) { font-family: ui-monospace, 'SF Mono', Consolas, monospace; font-size: 11px; }
+.board-style-swatches {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(22px, 1fr));
+	gap: 2px;
+}
+.board-control-menu .board-style-swatch {
+	display: grid;
+	place-items: center;
+	height: 24px;
+	padding: 0;
+	border-radius: 999px;
+	cursor: pointer;
+}
+.board-style-swatch > span {
+	width: 18px;
+	height: 18px;
+	border-radius: 999px;
+	box-shadow: inset 0 0 0 1px rgb(0 0 0 / 12%);
+}
+.board-control-menu .board-style-swatch[data-highlighted] {
+	background: var(--ds-surface-muted);
+	outline: none;
+}
+.board-control-menu .board-style-swatch[data-active='true'] {
+	box-shadow: 0 0 0 2px var(--ds-ink);
+}
+
 
 /* ==========================================================================
    5. RIGHT INSPECTOR DRAWER (LAYERS / SEARCH & TAGS / SIMILAR) & MINIMAP
@@ -1235,6 +1323,14 @@ body,
 }
 .board-view.is-dark-board .tl-frame-label {
 	color: var(--ds-dark-ink-secondary);
+}
+/* Frame backgrounds from the Style menu: none sits on the canvas; tint mixes the frame colour's
+   light shade into the surface so it stays quiet on both light and dark boards. */
+.board-view .board-frame-body[data-background='none'] .tl-frame__body {
+	fill: transparent;
+}
+.board-view .board-frame-body[data-background='tint'] .tl-frame__body {
+	fill: color-mix(in srgb, var(--board-frame-tint) 55%, var(--ds-surface));
 }
 /* Zoomed far out, the title is scaled up to stay readable; keep it truncated at the frame's width. */
 .board-frame-title .tl-frame-heading {

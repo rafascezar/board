@@ -4,31 +4,77 @@
 //     only down to ~29% zoom (a 3.5× cap), then lets it shrink with the canvas; Board scales the
 //     heading by the remaining factor so it stays the same size at every zoom, still truncated
 //     to the frame's on-screen width.
+//   - Style (Style menu): a background (white, none or a soft tint of the frame's `color`) and a
+//     title size (label or heading), stored in `meta` so data, backups and Miro import are unchanged.
 //   - The heading's look (no label chip, Board typography) lives in designSystem.css.
 //   - Arranging a selected frame's contents grows the frame right/down so nothing gets clipped.
 import { Children, isValidElement, type ReactElement, type ReactNode } from 'react'
-import { FrameShapeUtil, useEditor, useValue, type Editor, type TLFrameShape, type TLShape } from 'tldraw'
+import {
+	FrameShapeUtil, Group2d, Rectangle2d, useEditor, useValue,
+	type Editor, type Geometry2d, type TLFrameShape, type TLShape,
+} from 'tldraw'
 
 /** tldraw's FrameHeading scales by min(1 / zoom, 3.5); below this zoom the title starts shrinking. */
 const TLDRAW_HEADING_SCALE_CAP = 3.5
 /** Matches tldraw's --tl-frame-offset-width: the heading may overhang the frame by this much. */
 const HEADING_OVERHANG_PX = 16
 
-function ReadableFrameTitle({ shape, children }: { shape: TLFrameShape; children: ReactNode }) {
+export type FrameBackground = 'white' | 'none' | 'tint'
+export type FrameTitleSize = 'label' | 'heading'
+/** A heading title is this many times the size of the default 12 px label. */
+export const FRAME_HEADING_SCALE = 1.75
+
+export function getFrameBackground(shape: TLShape): FrameBackground {
+	const value = (shape.meta as { boardFrameFill?: unknown } | undefined)?.boardFrameFill
+	return value === 'none' || value === 'tint' ? value : 'white'
+}
+export function getFrameTitleSize(shape: TLShape): FrameTitleSize {
+	return (shape.meta as { boardFrameTitle?: unknown } | undefined)?.boardFrameTitle === 'heading' ? 'heading' : 'label'
+}
+export function getFrameTitleScale(shape: TLShape) {
+	return getFrameTitleSize(shape) === 'heading' ? FRAME_HEADING_SCALE : 1
+}
+
+function FrameTitle({ shape, children }: { shape: TLFrameShape; children: ReactNode }) {
 	const editor = useEditor()
 	const zoom = useValue('frame title zoom', () => editor.getEfficientZoomLevel(), [editor])
-	const boost = Math.max(1, 1 / zoom / TLDRAW_HEADING_SCALE_CAP)
-	if (boost === 1) return <>{children}</>
+	// tldraw already scales the heading by min(1/zoom, cap); add whatever is left to reach
+	// (title scale / zoom), so titles keep their screen size at every zoom.
+	const scale = getFrameTitleScale(shape)
+	const extra = scale / zoom / Math.min(1 / zoom, TLDRAW_HEADING_SCALE_CAP)
+	if (Math.abs(extra - 1) < 0.001) return <>{children}</>
 	// Scale around the frame's top-left corner (where the heading is pinned) and divide the
 	// heading's max width by the same factor so it still truncates at the frame's screen width.
-	const maxWidth = (zoom * shape.props.w + HEADING_OVERHANG_PX) / boost
+	const maxWidth = (zoom * shape.props.w + HEADING_OVERHANG_PX) / extra
 	return (
 		<div
 			className="board-frame-title"
 			style={{
 				position: 'absolute', left: 0, top: 0, width: shape.props.w, height: shape.props.h,
-				transform: `scale(${boost})`, transformOrigin: '0 0', pointerEvents: 'none',
+				transform: `scale(${extra})`, transformOrigin: '0 0', pointerEvents: 'none',
 				['--board-frame-title-max' as string]: `${maxWidth}px`,
+			}}
+		>
+			{children}
+		</div>
+	)
+}
+
+function FrameBody({ shape, children }: { shape: TLFrameShape; children: ReactNode }) {
+	const editor = useEditor()
+	const background = getFrameBackground(shape)
+	const tint = useValue('frame tint', () => {
+		if (background !== 'tint') return undefined
+		const colors = editor.getCurrentTheme().colors[editor.getColorMode()] as Record<string, { semi?: string; solid?: string }>
+		return colors[shape.props.color]?.semi
+	}, [editor, background, shape.props.color])
+	return (
+		<div
+			className="board-frame-body"
+			data-background={background}
+			style={{
+				position: 'absolute', left: 0, top: 0, width: shape.props.w, height: shape.props.h, pointerEvents: 'none',
+				...(tint ? { ['--board-frame-tint' as string]: tint } : {}),
 			}}
 		>
 			{children}
@@ -40,8 +86,31 @@ export class BoardFrameShapeUtil extends FrameShapeUtil {
 	override component(shape: TLFrameShape) {
 		const base = super.component(shape) as ReactElement<{ children?: ReactNode }>
 		const [body, heading] = Children.toArray(base.props.children)
-		if (!isValidElement(heading)) return base
-		return <>{body}<ReadableFrameTitle shape={shape}>{heading}</ReadableFrameTitle></>
+		return <>
+			<FrameBody shape={shape}>{body}</FrameBody>
+			{isValidElement(heading) && <FrameTitle shape={shape}>{heading}</FrameTitle>}
+		</>
+	}
+
+	// A heading-size title is drawn larger, so its click target must grow with it. The label
+	// rectangle is in frame space and pinned at the top-left corner, like the visual scale.
+	override getGeometry(shape: TLFrameShape): Geometry2d {
+		const geometry = super.getGeometry(shape)
+		const scale = getFrameTitleScale(shape)
+		if (scale === 1 || !(geometry instanceof Group2d)) return geometry
+		const [body, label] = geometry.children
+		if (!body || !label) return geometry
+		const b = label.getBounds()
+		const maxWidth = shape.props.w + HEADING_OVERHANG_PX / this.editor.getEfficientZoomLevel()
+		return new Group2d({
+			children: [
+				body,
+				new Rectangle2d({
+					x: b.x * scale, y: b.y * scale, width: Math.min(b.w * scale, maxWidth), height: b.h * scale,
+					isFilled: true, isLabel: true, excludeFromShapeBounds: true,
+				}),
+			],
+		})
 	}
 }
 
