@@ -1,10 +1,23 @@
-import { resolveThemes, SnapIndicatorOverlayUtil, type TLSnapIndicatorOverlay } from 'tldraw'
+import { DefaultFontStyle, resolveThemes, SnapIndicatorOverlayUtil, type TLSnapIndicatorOverlay } from 'tldraw'
+import dmSans from '@fontsource-variable/dm-sans/files/dm-sans-latin-standard-normal.woff2?url'
 
 const theme = resolveThemes().default
 const pink = '#e92784'
+
+// Canvas text uses the interface typeface (DM Sans) instead of tldraw's handwriting font.
+// Existing shapes keep the font they were made with; new text, notes and labels default to sans.
+DefaultFontStyle.setDefaultValue('sans')
+
 export const boardThemes = {
 	default: {
 		...theme,
+		fonts: {
+			...theme.fonts,
+			sans: {
+				fontFamily: "'DM Sans Variable', 'Helvetica Neue', Helvetica, Arial, sans-serif",
+				faces: [{ family: 'DM Sans Variable', src: { url: dmSans, format: 'woff2' }, weight: '100 1000' }],
+			},
+		},
 		colors: {
 			...theme.colors,
 			light: { ...theme.colors.light, snap: pink },

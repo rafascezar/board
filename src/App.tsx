@@ -30,6 +30,7 @@ import {
 import { UnfinishedImportBar } from './UnfinishedImportBar'
 import { getVersionAssetIds, saveVersion } from './boardVersions'
 import { VersionHistoryDialog, useAutoVersions } from './VersionHistory'
+import { createThumbnailScheduler, loadBoardThumbnails } from './boardThumbnails'
 import { Badge } from './components/ui/badge'
 import { Button } from './components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './components/ui/dialog'
@@ -75,6 +76,8 @@ const BOARD_COMPONENTS: TLComponents = {
 	Background: BoardBackground,
 	StylePanel: null, MenuPanel: null, PageMenu: null, QuickActions: null,
 	ActionsMenu: null, NavigationPanel: null, Toolbar: null,
+	// Board's own floating selection bar covers crop, download and focus for media.
+	ImageToolbar: null, VideoToolbar: null,
 	InFrontOfTheCanvas: BoardCanvasOverlays,
 }
 type MiroPage = { data?: MiroItem[]; cursor?: string; total?: number; size?: number }
@@ -94,6 +97,9 @@ function getMiroBoardId(value: string) {
 
 function App() {
 	const editorRef = useRef<Editor | null>(null)
+	const thumbnailsRef = useRef<ReturnType<typeof createThumbnailScheduler> | null>(null)
+	const [thumbnails, setThumbnails] = useState<Record<string, { url: string; background: string }>>({})
+	const [thumbnailRevision, setThumbnailRevision] = useState(0)
 	const [editor, setEditor] = useState<Editor | null>(null)
 	const [showCloud, setShowCloud] = useState(false)
 	const [cloudReady, setCloudReady] = useState(false)
@@ -423,6 +429,44 @@ function App() {
 
 	useAutoVersions(editor, activeBoard?.id)
 
+	// Home thumbnails: capture shortly after opening, after edits settle, and when leaving.
+	useEffect(() => {
+		if (!editor || !activeBoardId) return
+		const thumbnails = createThumbnailScheduler(editor, activeBoardId, () => editor.user.getIsDarkMode(),
+			() => setThumbnailRevision((n) => n + 1))
+		thumbnailsRef.current = thumbnails
+		thumbnails.schedule()
+		const stop = editor.store.listen(() => thumbnails.schedule(), { scope: 'document', source: 'user' })
+		return () => {
+			stop()
+			thumbnails.flush()
+			thumbnails.dispose()
+			if (thumbnailsRef.current === thumbnails) thumbnailsRef.current = null
+		}
+	}, [editor, activeBoardId])
+	useEffect(() => { thumbnailsRef.current?.schedule() }, [darkBoard])
+
+	// Load stored thumbnails whenever Home is showing.
+	useEffect(() => {
+		if (activeBoardId) return
+		let cancelled = false
+		const urls: string[] = []
+		void loadBoardThumbnails(boards.map((board) => board.id)).then((found) => {
+			if (cancelled) return
+			const next: Record<string, { url: string; background: string }> = {}
+			for (const [id, { blob, background }] of found) {
+				const url = URL.createObjectURL(blob)
+				urls.push(url)
+				next[id] = { url, background }
+			}
+			setThumbnails(next)
+		})
+		return () => {
+			cancelled = true
+			for (const url of urls) URL.revokeObjectURL(url)
+		}
+	}, [activeBoardId, boards, thumbnailRevision])
+
 	useEffect(() => {
 		if (!editor || presentMode || focusShapeId) return
 		const onPaste = (event: ClipboardEvent) => {
@@ -729,7 +773,9 @@ function App() {
 							const current = loadBoards().find((item) => item.id === board.id)
 							if (remote && current?.cloudDirty === null) openRemote(remote, current)
 							else openBoard(board.id)
-						}}><span className={`board-preview preview-${index % 4}`}><span className="preview-grid" /><strong>{board.name.slice(0, 1).toUpperCase()}</strong><span className="preview-chip">Open canvas</span></span><span className="board-card-copy"><strong>{board.name}</strong><small>Edited {new Date(board.updatedAt).toLocaleString()}</small></span></button>
+						}}><span className={`board-preview preview-${index % 4}${thumbnails[board.id] ? ' has-thumbnail' : ''}`}>{thumbnails[board.id]
+								? <img className="board-preview-image" src={thumbnails[board.id].url} style={{ background: thumbnails[board.id].background }} alt="" draggable={false} />
+								: <><span className="preview-grid" /><strong>{board.name.slice(0, 1).toUpperCase()}</strong></>}<span className="preview-chip">Open canvas</span></span><span className="board-card-copy"><strong>{board.name}</strong><small>Edited {new Date(board.updatedAt).toLocaleString()}</small></span></button>
 						<div className="board-card-actions"><Button variant="ghost" size="sm" type="button" onClick={() => renameBoard(board)}><Pencil size={14} />Rename</Button><Button variant="ghost" size="icon" type="button" onClick={() => deleteBoard(board)} aria-label={`Remove ${board.name}`}><Trash2 size={15} /></Button></div>
 					</article>)}
 					{cloudBoards.filter((remote) => !boards.some((board) => board.cloud?.id === remote.id && (board.cloud.rev === remote.rev || board.cloudDirty === null))).map((remote) =>

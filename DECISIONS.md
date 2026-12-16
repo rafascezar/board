@@ -60,7 +60,7 @@ This file records decisions that future work must preserve unless Rafael explici
 
 ## Current verified release
 
-Board v1.0.3 is the current release as of December 15, 2026. The canonical live status and remaining work are in `ROADMAP.md`; do not treat this dated sentence as a substitute for checking `package.json` and Git history.
+Board v1.1.0 is the current release as of December 15, 2026. The canonical live status and remaining work are in `ROADMAP.md`; do not treat this dated sentence as a substitute for checking `package.json` and Git history.
 
 
 ## Desktop direction · 2026-12-14
@@ -86,3 +86,9 @@ Keep the newest 50 document versions per board in local IndexedDB. Save the curr
 - The desktop webview runs under a content security policy (`src-tauri/tauri.conf.json`): scripts only from the app itself (no inline scripts or `eval`), iframes only from the supported embed players, and no plugins. Add a host to `frame-src` and to `EMBED_HOSTS` in `BoardLinkCardShape.tsx` together when adding an embed provider.
 - Treat every shape prop as untrusted because boards arrive from backups, cloud pulls and pastes. Link cards load only `https` embeds on known player hosts, in a sandboxed iframe, and open only `http(s)` links. Imported HTML (Miro) is parsed with `DOMParser`, never assigned to `innerHTML`.
 - Resolving a cloud conflict never discards local work. The conflicted board stays in Home as "(local copy)" with a new cloud id and syncs as its own board; the latest cloud version is added beside it.
+
+## Interface design pass · 2026-12-15
+
+- Board's own selection bar is the single selection toolbar. It floats above the selection like tldraw's contextual toolbars; tldraw's `ImageToolbar` and `VideoToolbar` are disabled. Add selection actions to this bar rather than re-enabling tldraw's.
+- Canvas text uses DM Sans through tldraw's `sans` font in `boardThemes`, and `sans` is the default font for new shapes. Never rewrite the font of existing shapes without the user's action.
+- Home thumbnails are schematic renders (largest 200 items, from the cached 96/384 px previews) stored in the `board.thumbnails.v1` IndexedDB store. They never embed originals, so they stay cheap on 10,000-image boards, and they are a local cache: not part of backups, versions or cloud sync.

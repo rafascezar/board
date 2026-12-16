@@ -71,6 +71,15 @@ Fixes from a full code review, focused on safety and preserving work:
 - **Cloud conflicts keep your work:** Choosing **Use latest cloud versions** keeps your edits on this device as a separate "(local copy)" board, which syncs as its own cloud board, and adds the cloud version beside it.
 - **Site build on Windows:** The packaged Site now serves its scripts, styles and fonts correctly when built on Windows.
 
+## Board v1.1.0
+
+A design pass to make Board feel finished:
+
+- **Floating selection bar:** The selection bar (count, Arrange, Crop, Focus, Download, Duplicate, Delete) now floats just above whatever you select, like tldraw's own toolbars. It flips below when the header is in the way, follows the canvas as you pan and zoom, and hides while you drag or resize. It replaces tldraw's separate image toolbar, so there is one set of controls.
+- **Canvas text in DM Sans:** New text, sticky notes and labels use Board's interface typeface instead of tldraw's handwriting font. Existing shapes keep their font.
+- **Board thumbnails on Home:** Each board card shows a picture of the board, kept up to date as you edit. Boards you haven't opened since updating show the letter tile until their next visit.
+- **Home on narrow windows:** Home now uses the full width below 900 px instead of squeezing into a narrow column.
+
 ## Portable backups
 
 Open a board and select **Board backup → Download backup**. The dated `.board` file contains the editable canvas, its settings, and the original bytes of locally stored or embedded media. Save it in a private folder such as Dropbox. From **Home → Restore backup**, select the file to create a separate board in the current browser. Each transfer uses the file you select.

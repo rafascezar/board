@@ -4,7 +4,7 @@
 **Working name:** Board  
 **Goal:** Reliable single-user FigJam-style creative canvas, with early high-fidelity Miro migration.
 
-**Current release:** Board v1.0.3 fixes the highest-severity findings of a full code review: link cards and Miro import treat board content as untrusted, the desktop app runs under a content security policy, resolving a cloud conflict keeps local edits as a separate "(local copy)" board, and the Site package builds correctly on Windows.
+**Current release:** Board v1.1.0 is a design pass: one floating selection bar above the selection (replacing tldraw's duplicate image toolbar), canvas text in DM Sans instead of the handwriting font, real board thumbnails on Home, and a Home layout that works below 900 px.
 
 Durable product and engineering choices are recorded in `DECISIONS.md`. Repository continuation instructions are in `AGENTS.md`.
 
@@ -336,3 +336,14 @@ Profiled with Chrome traces (headless Chrome 159 through CDP, plus the Onlook El
 - `npx tsc --noEmit` and `npm run build` passed.
 
 **Open review follow-ups (not yet fixed):** media play/pause recorded in undo history; a malformed GIF code size can hang the JS decoder; animated-image decode memory and bitmap leaks; data-URL assets from Miro/cloud import and still grabs; cloud pulls fork boards and orphan local versions; link-preview redirects to local addresses and non-atomic media writes in Rust; Focus View arrow keys also nudge the selection; minimap drag drift; side panel covering the minimap; no `prefers-reduced-motion`; weak focus rings; leftover `whiteboard.css` overrides.
+
+### Board v1.1.0 · Design pass · 2026-12-15
+
+- Ran a UI sweep of every surface (Home, canvas, selection, panels, dialogs, dark mode, Focus View, Present mode, narrow widths) in Chrome with a populated board, and fixed the four biggest issues.
+- **Floating selection bar (`BoardCanvasControls.tsx`):** Board's selection bar floats 12 px above the selection, centred, flips below under the header, clamps between header and bottom controls, follows the camera without React re-renders, and hides while dragging, resizing or editing. tldraw's `ImageToolbar`/`VideoToolbar` are disabled. Verified in Chrome: centred within 2 px on single and multi-selections, flips below the title at the top, moves with a camera pan, hidden during a drag and back after, correct in Dark Board.
+- **Canvas typography (`BoardGuides.ts`):** tldraw's `sans` font maps to bundled DM Sans Variable and is the default for new shapes. Verified new notes and text use `sans` and render in DM Sans.
+- **Home thumbnails (`boardThumbnails.ts`, `App.tsx`):** schematic 640×320 renders of the largest 200 items from cached previews, stored in IndexedDB `board.thumbnails.v1`, captured after opening, 2 s after edits settle and when leaving a board, shown letterboxed on the board's own background. Verified a populated board shows its thumbnail on Home.
+- **Narrow Home (`designSystem.css`):** the two-column grid now collapses below 900 px. Verified Home fills the width at 900 and 600 px.
+- `npx tsc --noEmit` and `npm run build` passed.
+
+**Design follow-ups (not yet done):** relative "Edited" times and a "⋯" card menu; one privacy badge instead of three; move "Import from Miro" and the version label out of the canvas header; empty-board hint; side-panel tab wrapping, hover-only lock icons and layer thumbnails; Miro dialog pre-filled URL and "never in chat" placeholders; link dialog text-box padding; Backup as a menu item; hide Restore on the current version; mask outside the frame in Present mode; focus rings and reduced motion.

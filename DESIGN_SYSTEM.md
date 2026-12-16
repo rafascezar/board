@@ -74,6 +74,7 @@ All tokens live on `:root` / `.board-view` in `src/uiThemes.css` (loaded last as
 - **Strict Two-Weight System:** Use **`400` (Regular)** for body copy, buttons, menu items, page labels, and metadata, and **`700` (Bold)** for headings, board titles, active tabs, counts, and primary actions.
 - **Tabular / Technical Numbers:** `font-variant-numeric: tabular-nums` on all zoom readouts, frame counters (`18/37`), video timecodes (`0:04/0:12`), pixel badges (`24`), and counts.
 - **No decorative serifs.** All headings, titles, labels, and menus use the unified two-weight geometric neo-grotesque stack.
+- **Canvas text uses the interface typeface.** tldraw's `sans` font is mapped to `DM Sans Variable` in `boardThemes` and is the default for new text, notes and labels. tldraw's handwriting (`draw`) font is no longer the default; existing shapes keep the font they were made with.
 
 | Role | Size | Weight | Line Height | Tracking |
 | --- | --- | --- | --- | --- |
@@ -114,7 +115,7 @@ All tokens live on `:root` / `.board-view` in `src/uiThemes.css` (loaded last as
    - **Left cluster:** Back + Board Title/Version capsule (`whiteboard-title`) + Page switcher capsule (`board-page-trigger`), `8px` gap.
    - **Right cluster:** Sync status pill (`whiteboard-sync`) + Unified action capsule (`whiteboard-canvas-actions`: Search, Layers, Present, Dark toggle, Import Miro, Version History, Backup), `8px` gap.
 3. **Left Edge Rail:** Vertically centered (`top: 50%; left: 14px; transform: translateY(-50%)`), single-column monochrome icon capsule (`44px` wide) with instant right-side hover tooltips (`data-tip`) showing tool name + keyboard shortcut.
-4. **Top-Right Contextual Selection Bar:** Positioned cleanly below the top chrome (`top: 66px; right: 14px`), `40px` height capsule.
+4. **Floating Contextual Selection Bar:** `40px` capsule that floats `12px` above the selection, centred on it, like tldraw's contextual toolbars. It flips below the selection when the top chrome is in the way, stays clamped between the header and the bottom controls, follows the camera, and hides while shapes are dragged, resized or edited. It is the only selection toolbar; tldraw's image and video toolbars are disabled.
 5. **Right Inspector Drawer (Layers / Search & Tags / Similar):** `top: 66px; right: 14px; bottom: 66px; width: 312px`.
 6. **Bottom-Right Controls:** Camera + History unified `40px` capsule (`bottom: 14px; right: 14px`). Minimap docks right above it (`bottom: 66px; right: 14px`).
 
@@ -129,7 +130,7 @@ All tokens live on `:root` / `.board-view` in `src/uiThemes.css` (loaded last as
   - Arrive paused on open/refresh with a minimal translucent obsidian center Play button (`rgb(17 17 17 / 86%)`) and crisp monochrome pill badge (`GIF` / `Video`).
   - Bottom scrub bar (`rgb(15 15 17 / 92%)`, `border-radius: 999px`) appears only after first play, hides gently (`380ms` fade) while playing unless hovered, and stays visible when paused. Play/Pause sits cleanly inside the bar.
 - **Smart Selection Handles:** Pink `#e92784` vertical (`|`) / horizontal (`—`) gutter pills and center swap dots (`◉`) with white protective halos so they remain readable on both bright and dark photography.
-- **Home Gallery:** Pure `#f6f6f4` canvas, quiet `#fafaf8` sidebar (`232px` wide), Helvetica display title, monochrome tonal card previews (`#efefe9`–`#e6e6e0`) with crisp micro-grid and hover `Open canvas` pill.
+- **Home Gallery:** Pure `#f6f6f4` canvas, quiet `#fafaf8` sidebar (`232px` wide), Helvetica display title, board thumbnails (whole board, letterboxed on the board's own background, `1px` hairline) with the monochrome tonal letter tile (`#efefe9`–`#e6e6e0`, micro-grid) as the fallback for boards not yet opened, and a hover `Open canvas` pill.
 
 ---
 

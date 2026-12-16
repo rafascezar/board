@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { withInferredMediaType } from './folderImport'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './components/ui/dialog'
 import * as Dropdown from '@radix-ui/react-dropdown-menu'
@@ -7,7 +7,7 @@ import {
 	ImagePlus, Layers3, Link2, Map, Maximize, Maximize2, Minus, MousePointer2, Pencil, PlayCircle, Plus, Redo2,
 	Square, StickyNote, Trash2, Type, Undo2,
 } from 'lucide-react'
-import { PageRecordType, getIndexAbove, getIndexBelow, getIndexBetween, useValue, type Editor, type TLPage } from 'tldraw'
+import { PageRecordType, getIndexAbove, getIndexBelow, getIndexBetween, react, useValue, type Editor, type TLPage } from 'tldraw'
 import {
 	applyCropPreset, autoLayoutBoard, downloadSelectedOriginals, matchSelectionSize, pushAlignSelection, sortSelection,
 	type CropPreset, type MatchSizeMode, type SortMode,
@@ -255,6 +255,89 @@ function CropMaskMenu({ editor }: { editor: Editor }) {
 	)
 }
 
+const SELECTION_BAR_GAP = 12
+const SELECTION_BAR_MARGIN = 8
+
+/**
+ * Keeps the selection bar floating just above the selection, like tldraw's contextual
+ * toolbars: centred on it, flipped below when the top chrome is in the way, clamped to
+ * the free canvas area, and hidden while shapes are being dragged, resized or edited.
+ * Position is written straight to the DOM so camera moves don't re-render React.
+ */
+function useFloatingSelectionBar(editor: Editor, ref: RefObject<HTMLDivElement | null>) {
+	useLayoutEffect(() => {
+		const el = ref.current
+		if (!el) return
+		const place = () => {
+			const bounds = editor.getSelectionScreenBounds()
+			const idle = editor.isInAny('select.idle', 'select.pointing_selection', 'select.pointing_shape',
+				'select.pointing_canvas') && !editor.getEditingShapeId()
+			if (!bounds || !idle) {
+				el.dataset.visible = 'false'
+				return
+			}
+			const view = el.closest('.board-view')?.getBoundingClientRect() ?? editor.getViewportScreenBounds()
+			const header = el.closest('.board-view')?.querySelector('.board-header-left')?.getBoundingClientRect()
+			const footer = el.closest('.board-view')?.querySelector('.board-view-controls')?.getBoundingClientRect()
+			const top = (header ? header.bottom : view.top) + SELECTION_BAR_MARGIN
+			const bottom = (footer ? footer.top : view.bottom) - SELECTION_BAR_MARGIN
+			const { offsetWidth: w, offsetHeight: h } = el
+			const x = Math.min(Math.max(bounds.midX - w / 2, view.left + SELECTION_BAR_MARGIN), view.right - w - SELECTION_BAR_MARGIN)
+			let y = bounds.minY - h - SELECTION_BAR_GAP
+			if (y < top) y = bounds.maxY + SELECTION_BAR_GAP
+			if (y + h > bottom) y = Math.max(top, Math.min(bounds.minY + SELECTION_BAR_GAP, bottom - h))
+			el.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`
+			el.dataset.visible = 'true'
+		}
+		const stop = react('Board selection bar position', place)
+		// The bar changes width with its contents (count, Crop, Download), so re-centre then too.
+		const observer = new ResizeObserver(place)
+		observer.observe(el)
+		window.addEventListener('resize', place)
+		return () => {
+			stop()
+			observer.disconnect()
+			window.removeEventListener('resize', place)
+		}
+	}, [editor, ref])
+}
+
+function SelectionBar({ editor, grid, setGrid }: { editor: Editor; grid: GridSettings; setGrid: (next: GridSettings) => void }) {
+	const bar = useRef<HTMLDivElement>(null)
+	const selection = useValue('Board selection', () => editor.getSelectedShapeIds(), [editor])
+	const selectedMedia = useValue(
+		'Board selected media',
+		() => editor.getSelectedShapes().filter((s) => s.type === 'image' || s.type === 'video' || s.type === 'board-link'),
+		[editor],
+	)
+	useFloatingSelectionBar(editor, bar)
+	return <div ref={bar} className="board-selection-controls" role="group" aria-label="Selection actions" data-visible="false">
+		<span>{selection.length} selected</span>
+		<ArrangeMenu editor={editor} grid={grid} setGrid={setGrid} />
+		<CropMaskMenu editor={editor} />
+		{selectedMedia.length > 0 && (
+			<button type="button" title="Focus view (Space)" aria-label="Focus view" onClick={() => openInFocusView(selectedMedia[0].id)}>
+				<Maximize2 size={16} />
+			</button>
+		)}
+		{selectedMedia.some((s) => s.type === 'image' || s.type === 'video') && (
+			<button type="button" title="Download original file(s)" aria-label="Download originals" onClick={() => void downloadSelectedOriginals(editor)}>
+				<Download size={16} />
+			</button>
+		)}
+		<button type="button" title="Duplicate selection" aria-label="Duplicate selection" onClick={() => {
+			editor.markHistoryStoppingPoint('Duplicate selection')
+			editor.duplicateShapes(selection, { x: 16, y: 16 })
+			editor.focus()
+		}}><Copy size={17} /></button>
+		<button type="button" title="Delete selection" aria-label="Delete selection" onClick={() => {
+			editor.markHistoryStoppingPoint('Delete selection')
+			editor.deleteShapes(selection)
+			editor.focus()
+		}}><Trash2 size={17} /></button>
+	</div>
+}
+
 function ZoomReadout({ editor }: { editor: Editor }) {
 	const zoom = useValue('Board zoom', () => editor.getZoomLevel() * 100, [editor])
 	const zoomLabel = zoom < 1 ? zoom.toFixed(1) : Math.floor(zoom)
@@ -282,12 +365,7 @@ export function BoardCanvasControls({
 	const folderInput = useRef<HTMLInputElement>(null)
 	const activeTool = useValue('active Board tool', () => editor.getCurrentToolId(), [editor])
 	const readOnly = useValue('Board read only', () => editor.getIsReadonly(), [editor])
-	const selection = useValue('Board selection', () => editor.getSelectedShapeIds(), [editor])
-	const selectedMedia = useValue(
-		'Board selected media',
-		() => editor.getSelectedShapes().filter((s) => s.type === 'image' || s.type === 'video' || s.type === 'board-link'),
-		[editor],
-	)
+	const hasSelection = useValue('Board has selection', () => editor.getSelectedShapeIds().length > 0, [editor])
 	const canUndo = useValue('Board can undo', () => editor.canUndo(), [editor])
 	const canRedo = useValue('Board can redo', () => editor.canRedo(), [editor])
 	const [smartAuto, setSmartAuto] = useState(getSmartAutoplay)
@@ -414,31 +492,7 @@ export function BoardCanvasControls({
 				</button>
 			</>}
 		</div>
-		{!readOnly && selection.length > 0 && <div className="board-selection-controls" role="group" aria-label="Selection actions">
-			<span>{selection.length} selected</span>
-			<ArrangeMenu editor={editor} grid={grid} setGrid={setGrid} />
-			<CropMaskMenu editor={editor} />
-			{selectedMedia.length > 0 && (
-				<button type="button" title="Focus view (Space)" aria-label="Focus view" onClick={() => openInFocusView(selectedMedia[0].id)}>
-					<Maximize2 size={16} />
-				</button>
-			)}
-			{selectedMedia.some((s) => s.type === 'image' || s.type === 'video') && (
-				<button type="button" title="Download original file(s)" aria-label="Download originals" onClick={() => void downloadSelectedOriginals(editor)}>
-					<Download size={16} />
-				</button>
-			)}
-			<button type="button" title="Duplicate selection" aria-label="Duplicate selection" onClick={() => {
-				editor.markHistoryStoppingPoint('Duplicate selection')
-				editor.duplicateShapes(selection, { x: 16, y: 16 })
-				editor.focus()
-			}}><Copy size={17} /></button>
-			<button type="button" title="Delete selection" aria-label="Delete selection" onClick={() => {
-				editor.markHistoryStoppingPoint('Delete selection')
-				editor.deleteShapes(selection)
-				editor.focus()
-			}}><Trash2 size={17} /></button>
-		</div>}
+		{!readOnly && hasSelection && <SelectionBar editor={editor} grid={grid} setGrid={setGrid} />}
 		<div className="board-view-controls" role="group" aria-label="View and history">
 			{!readOnly && <div className="board-history">
 				<button type="button" aria-label="Undo" title="Undo" disabled={!canUndo} onClick={() => { editor.undo(); editor.focus() }}><Undo2 size={17} /></button>

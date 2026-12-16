@@ -418,10 +418,21 @@ body,
 	box-shadow: var(--ds-shadow-glass);
 }
 
+/* Floats above the selection like tldraw's contextual toolbars. useFloatingSelectionBar
+   (BoardCanvasControls.tsx) sets the translate3d position and data-visible. */
 .board-selection-controls {
-	inset: 66px var(--ds-edge) auto auto;
+	position: fixed;
+	inset: 0 auto auto 0;
 	padding: 0 5px 0 12px;
 	gap: 3px;
+	white-space: nowrap;
+	box-shadow: var(--ds-shadow-popover);
+	will-change: transform;
+	transition: opacity 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.board-selection-controls[data-visible='false'] {
+	opacity: 0;
+	pointer-events: none;
 }
 .board-selection-controls > span {
 	padding: 0 4px 0 0;
@@ -1017,6 +1028,12 @@ body,
 	background: var(--ds-canvas);
 	color: var(--ds-ink);
 }
+/* The sidebar hides below 900px (index.css); drop its column too, or the content is
+   squeezed into the 14.5rem sidebar track. */
+@media (max-width: 900px) {
+	.home-shell { grid-template-columns: minmax(0, 1fr); }
+	.home-header { flex-wrap: wrap; row-gap: 1.25rem; }
+}
 .home-sidebar {
 	background: var(--ds-surface-subtle);
 	border-right: 1px solid var(--ds-border);
@@ -1146,6 +1163,17 @@ body,
 	font-weight: 700;
 	letter-spacing: -0.04em;
 	opacity: 0.82;
+}
+/* Board thumbnails (boardThumbnails.ts) fill the preview; the hairline keeps light boards
+   from melting into the card. */
+.board-preview.has-thumbnail { background: var(--ds-canvas); outline: 1px solid var(--ds-border); outline-offset: -1px; }
+.board-preview-image {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	/* Show the whole board; its own background colour fills the letterbox. */
+	object-fit: contain;
 }
 .preview-chip {
 	background: var(--ds-ink);
@@ -1350,8 +1378,5 @@ html.is-dark-board .board-grid-dialog button[type=submit]:hover {
 	}
 	.board-view .board-view-controls {
 		bottom: calc(64px + env(safe-area-inset-bottom));
-	}
-	.board-view .board-selection-controls {
-		inset: 60px var(--ds-edge) auto auto;
 	}
 }
