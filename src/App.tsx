@@ -867,7 +867,7 @@ function App() {
 					</div>
 				</div>
 			</header>
-			<div className="canvas-workspace" style={{ '--board-background': darkBoard ? '#0f0f10' : getBoardBackground(activeBoard.settings) } as React.CSSProperties}>
+			<div className="canvas-workspace" style={{ '--board-background': getBoardBackground(activeBoard.settings, darkBoard) } as React.CSSProperties}>
 				<div className="canvas-area" onDropCapture={handleCanvasDropCapture}>
 					{syncNotice}
 					{folderProgress && (

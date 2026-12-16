@@ -99,7 +99,9 @@ function planThumbnail(editor: Editor, dark: boolean) {
 		const base = { transform, w: geometry.w, h: geometry.h }
 		items.push(describe(editor, shape, base, Math.max(geometry.w, geometry.h) * scale, colors))
 	}
-	return { items, background: dark ? '#0f0f10' : '#f6f6f4', dark }
+	// The board's own background colour (set on the canvas workspace), with the defaults as fallback.
+	const background = getComputedStyle(editor.getContainer()).getPropertyValue('--board-background').trim()
+	return { items, background: background || (dark ? '#0f0f10' : '#f6f6f4'), dark }
 }
 
 function describe(

@@ -2,7 +2,7 @@
 // and the Canvas menu that picks the background colour, pattern, spacing and grid snapping.
 // The pattern is separate from tldraw's grid mode, which only controls snapping here.
 import * as Dropdown from '@radix-ui/react-dropdown-menu'
-import { Grid3x3 } from 'lucide-react'
+import { Grid3x3, Moon, Sun } from 'lucide-react'
 import { useId, useLayoutEffect, useRef } from 'react'
 import { atom, react, useEditor, useValue } from 'tldraw'
 import type { BoardMeta } from './boards'
@@ -15,10 +15,26 @@ export type BoardSettings = NonNullable<BoardMeta['settings']>
 export const boardGrid = atom<{ style: GridStyle; size: number }>('board grid', { style: 'dots', size: 20 })
 
 export const DEFAULT_BACKGROUND = '#f6f6f4'
+export const DEFAULT_DARK_BACKGROUND = '#0f0f10'
 const LEGACY_BACKGROUNDS = new Set(['#f8fafc', '#f9f7f2'])
 
-/** The board's light background colour. Older boards stored values that now mean "Paper". */
-export function getBoardBackground(settings: BoardMeta['settings']) {
+/** Each mode has its own set of backgrounds; a board remembers one colour per mode. */
+const LIGHT_BACKGROUNDS = [
+	{ value: DEFAULT_BACKGROUND, label: 'Paper' },
+	{ value: '#ffffff', label: 'White' },
+	{ value: '#f5f0e6', label: 'Warm' },
+	{ value: '#edf0f4', label: 'Cool' },
+] as const
+const DARK_BACKGROUNDS = [
+	{ value: DEFAULT_DARK_BACKGROUND, label: 'Charcoal' },
+	{ value: '#1c1c1f', label: 'Graphite' },
+	{ value: '#1a1714', label: 'Warm' },
+	{ value: '#0e141c', label: 'Cool' },
+] as const
+
+/** The board's background colour for the current mode. Older boards stored light values that now mean "Paper". */
+export function getBoardBackground(settings: BoardMeta['settings'], dark = Boolean(settings?.darkMode)) {
+	if (dark) return settings?.darkBackground || DEFAULT_DARK_BACKGROUND
 	const value = settings?.background
 	return !value || LEGACY_BACKGROUNDS.has(value) ? DEFAULT_BACKGROUND : value
 }
@@ -86,12 +102,6 @@ export function BoardGridPattern() {
 	</svg>
 }
 
-const BACKGROUNDS = [
-	{ value: DEFAULT_BACKGROUND, label: 'Paper' },
-	{ value: '#ffffff', label: 'White' },
-	{ value: '#f5f0e6', label: 'Warm' },
-	{ value: '#edf0f4', label: 'Cool' },
-] as const
 const PATTERNS: { value: GridStyle; label: string }[] = [
 	{ value: 'dots', label: 'Dots' }, { value: 'lines', label: 'Lines' }, { value: 'none', label: 'None' },
 ]
@@ -119,27 +129,35 @@ export function CanvasMenu({ settings, dark, onChange, onDark }: {
 	onChange: (patch: Partial<BoardSettings>) => void
 	onDark: (dark: boolean) => void
 }) {
-	const background = getBoardBackground(settings)
+	const background = getBoardBackground(settings, dark)
+	const backgrounds = dark ? DARK_BACKGROUNDS : LIGHT_BACKGROUNDS
 	return <Dropdown.Root modal={false}>
 		<Dropdown.Trigger asChild>
 			<Button variant="ghost" size="icon" type="button" aria-label="Canvas settings" title="Canvas: background and grid"><Grid3x3 size={16} /></Button>
 		</Dropdown.Trigger>
 		<Dropdown.Portal>
 			<Dropdown.Content className="board-control-menu board-style-menu board-canvas-menu" align="end" sideOffset={10} collisionPadding={10}>
+				<div className="board-style-row" role="group" aria-label="Mode">
+					<span className="board-style-row-title">Mode</span>
+					<div className="board-style-options">
+						{([false, true] as const).map(value => (
+							<Dropdown.Item key={String(value)} className="board-style-option board-canvas-mode" aria-label={`Mode: ${value ? 'Dark' : 'Light'}`}
+								data-active={dark === value} onSelect={event => { event.preventDefault(); if (dark !== value) onDark(value) }}>
+								{value ? <Moon size={13} /> : <Sun size={13} />}{value ? 'Dark' : 'Light'}
+							</Dropdown.Item>
+						))}
+					</div>
+				</div>
 				<div className="board-style-row" role="group" aria-label="Background">
 					<span className="board-style-row-title">Background</span>
 					<div className="board-style-swatches">
-						{BACKGROUNDS.map(option => (
+						{backgrounds.map(option => (
 							<Dropdown.Item key={option.value} className="board-style-swatch" aria-label={`Background: ${option.label}`} title={option.label}
-								data-active={!dark && background === option.value}
-								onSelect={event => { event.preventDefault(); if (dark) onDark(false); onChange({ background: option.value }) }}>
+								data-active={background === option.value}
+								onSelect={event => { event.preventDefault(); onChange(dark ? { darkBackground: option.value } : { background: option.value }) }}>
 								<span style={{ background: option.value }} />
 							</Dropdown.Item>
 						))}
-						<Dropdown.Item className="board-style-swatch" aria-label="Background: Dark" title="Dark" data-active={dark}
-							onSelect={event => { event.preventDefault(); onDark(true) }}>
-							<span style={{ background: '#0f0f10' }} />
-						</Dropdown.Item>
 					</div>
 				</div>
 				<Row title="Pattern" options={PATTERNS} current={getGridStyle(settings)} onPick={gridStyle => onChange({ gridStyle })} />

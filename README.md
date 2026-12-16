@@ -171,6 +171,11 @@ Each choice is one undo step and also becomes the style for the next thing you d
 - **Moon button is back** in the header for one-click dark and light. Dark is still in the Canvas menu too.
 - **New boards start with snapping off**, as in FigJam. Turn it on under Canvas → Snap. Existing boards, restored backups and duplicates keep their own setting.
 
+## Board v1.7.3
+
+- **Backgrounds follow Light and Dark mode:** the Canvas menu has a **Mode** row (Light / Dark, the same switch as the moon button). The Background row shows colours for the current mode: Paper, White, Warm, Cool in Light; Charcoal, Graphite, Warm, Cool in Dark. Each board remembers one colour per mode, so switching back and forth keeps both.
+- Home thumbnails use the board's actual background colour.
+
 ## Portable backups
 
 Open a board and select **Board backup → Download backup**. The dated `.board` file contains the editable canvas, its settings, and the original bytes of locally stored or embedded media. Save it in a private folder such as Dropbox. From **Home → Restore backup**, select the file to create a separate board in the current browser. Each transfer uses the file you select.

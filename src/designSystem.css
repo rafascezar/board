@@ -667,6 +667,9 @@ body,
 .board-canvas-menu { width: 312px; }
 .board-canvas-menu .board-style-swatches { display: flex; gap: 6px; }
 .board-canvas-menu .board-style-swatch { width: 24px; }
+.board-control-menu .board-canvas-mode { gap: 5px; }
+/* Dark backgrounds need a light hairline to read on the dark menu. */
+html.is-dark-board .board-style-swatch > span { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 18%); }
 
 /* The grid pattern sits on the background colour, under shapes (and under the GPU image layer). */
 .board-grid-pattern {
