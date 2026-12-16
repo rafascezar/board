@@ -17,7 +17,7 @@ Then inspect `package.json`, Git status, recent commits, and the relevant source
 - Do not claim a feature or migration is complete without evidence.
 - Update `ROADMAP.md` only for work that was actually verified.
 - Record any new lasting product or architecture decision in `DECISIONS.md`.
-- For functional releases, follow the versioning, testing, Git tagging, GitHub mirroring, and private publication rules in `DECISIONS.md`.
+- For functional releases, follow the versioning, testing, Git tagging, public GitHub release, and private Site publication rules in `DECISIONS.md`.
 - Never expose or persist secrets, tokens, license keys, private board data, or imported user assets.
 - Maintain the private, single-user, local-first product model unless Rafael explicitly changes it.
 

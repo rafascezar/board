@@ -53,7 +53,7 @@ This file records decisions that future work must preserve unless Rafael explici
 - Use semantic versions from `package.json`, and always display the version with the product name as `Board vX.Y.Z`.
 - Increment the patch version for fixes and small compatible improvements; use minor/major versions for broader or incompatible changes.
 - Every functional release must update `README.md` and `ROADMAP.md`, pass the production build and relevant checks, be committed, and receive a matching Git tag.
-- Mirror verified releases to the private GitHub repository.
+- Publish verified source releases and their Git tags to the public GitHub repository, rafascezar/board.
 - Publish functional changes to the existing private Site by default, preserving owner-only access. Documentation-only commits do not require a Site deployment.
 - Do not introduce paid services, public access, destructive migrations, or materially different architecture without explicit approval.
 - Existing local boards must remain backward-compatible or receive an explicit migration path.
