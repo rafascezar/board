@@ -86,7 +86,7 @@ export async function collectBoardBackup(editor: Editor | null, board: BoardMeta
 	}
 	const manifest: BackupManifest = {
 		format: FORMAT, version: VERSION, name: board.name,
-		settings: board.settings ?? { background: '#f8fafc', gridEnabled: true, gridSize: 20 },
+		settings: board.settings ?? { background: '#f8fafc', gridEnabled: false, gridSize: 20 },
 		document, media: [],
 	}
 	const parts: Blob[] = []

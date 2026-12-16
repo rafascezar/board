@@ -166,6 +166,11 @@ Each choice is one undo step and also becomes the style for the next thing you d
 
 - **Gentler dot grid:** the dots are smaller (1.5 px) and lighter, and stay further apart when you zoom out (at least 18 px on screen), so the canvas reads as quiet paper. Lines are lighter too.
 
+## Board v1.7.2
+
+- **Moon button is back** in the header for one-click dark and light. Dark is still in the Canvas menu too.
+- **New boards start with snapping off**, as in FigJam. Turn it on under Canvas → Snap. Existing boards, restored backups and duplicates keep their own setting.
+
 ## Portable backups
 
 Open a board and select **Board backup → Download backup**. The dated `.board` file contains the editable canvas, its settings, and the original bytes of locally stored or embedded media. Save it in a private folder such as Dropbox. From **Home → Restore backup**, select the file to create a separate board in the current browser. Each transfer uses the file you select.

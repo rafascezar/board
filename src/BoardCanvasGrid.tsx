@@ -144,7 +144,7 @@ export function CanvasMenu({ settings, dark, onChange, onDark }: {
 				</div>
 				<Row title="Pattern" options={PATTERNS} current={getGridStyle(settings)} onPick={gridStyle => onChange({ gridStyle })} />
 				<Row title="Spacing" options={SPACINGS} current={settings?.gridSize ?? 20} onPick={gridSize => onChange({ gridSize })} />
-				<Row title="Snap" options={[{ value: true, label: 'To grid' }, { value: false, label: 'Off' }]} current={settings?.gridEnabled ?? true}
+				<Row title="Snap" options={[{ value: true, label: 'To grid' }, { value: false, label: 'Off' }]} current={settings?.gridEnabled ?? false}
 					onPick={gridEnabled => onChange({ gridEnabled })} />
 			</Dropdown.Content>
 		</Dropdown.Portal>

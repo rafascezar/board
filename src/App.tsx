@@ -37,7 +37,7 @@ import { VersionHistoryDialog, useAutoVersions } from './VersionHistory'
 import { createThumbnailScheduler, loadBoardThumbnails } from './boardThumbnails'
 import { Button } from './components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './components/ui/dialog'
-import { ArrowLeft, Check, Cloud, CloudDownload, Download, FolderOpen, History, Layers, LayoutDashboard, Plus, Search, Sparkles, Upload, X } from 'lucide-react'
+import { ArrowLeft, Check, Cloud, CloudDownload, Download, FolderOpen, History, Layers, LayoutDashboard, Moon, Plus, Search, Sparkles, Sun, Upload, X } from 'lucide-react'
 
 const LICENSE_STORAGE_KEY = 'board.tldraw.license.v1'
 // Local development runs without the Site backend; tldraw needs no key on localhost.
@@ -403,7 +403,7 @@ function App() {
 		editorRef.current = editor
 		registerFrameAutoGrow(editor)
 		if (getUserPreferences().isSnapMode == null) editor.user.updateUserPreferences({ isSnapMode: true })
-		const settings = activeBoard?.settings ?? { background: '#f8fafc', gridEnabled: true, gridSize: 20 }
+		const settings = activeBoard?.settings ?? { background: '#f8fafc', gridEnabled: false, gridSize: 20 }
 		editor.updateDocumentSettings({ name: activeBoard?.name ?? BOARD_NAME, gridSize: settings.gridSize })
 		editor.setCameraOptions({ zoomSteps: BOARD_ZOOM_STEPS, zoomSpeed: BOARD_ZOOM_SPEED })
 		editor.updateInstanceState({ isGridMode: settings.gridEnabled })
@@ -438,7 +438,7 @@ function App() {
 
 	const gridStyle = getGridStyle(activeBoard?.settings)
 	const gridSize = activeBoard?.settings?.gridSize ?? 20
-	const gridSnap = activeBoard?.settings?.gridEnabled ?? true
+	const gridSnap = activeBoard?.settings?.gridEnabled ?? false
 	useEffect(() => {
 		boardGrid.set({ style: gridStyle, size: gridSize })
 		if (!editor) return
@@ -453,7 +453,7 @@ function App() {
 		if (!activeBoard) return
 		commitBoards(loadBoards().map((b) => b.id === activeBoard.id ? {
 			...b,
-			settings: { background: b.settings?.background ?? '#f6f6f4', gridEnabled: b.settings?.gridEnabled ?? true, gridSize: b.settings?.gridSize ?? 20, ...b.settings, ...patch },
+			settings: { background: b.settings?.background ?? '#f6f6f4', gridEnabled: b.settings?.gridEnabled ?? false, gridSize: b.settings?.gridSize ?? 20, ...b.settings, ...patch },
 		} : b))
 	}
 
@@ -859,6 +859,7 @@ function App() {
 					<div className="whiteboard-canvas-actions">
 						<Button variant="ghost" size="icon" type="button" aria-label="Search and tags" title="Search & tags (Ctrl+K)" onClick={() => setSidePanelTab((t) => (t === 'search' ? null : 'search'))}><Search size={16} /></Button>
 						<Button variant="ghost" size="icon" type="button" aria-label="Layers panel" title="Layers & Similar" onClick={() => setSidePanelTab((t) => (t === 'layers' ? null : 'layers'))}><Layers size={16} /></Button>
+						<Button variant="ghost" size="icon" type="button" aria-label={darkBoard ? 'Light board' : 'Dark board'} title={darkBoard ? 'Switch to light board' : 'Switch to dark board'} onClick={() => setDarkBoard(!darkBoard)}>{darkBoard ? <Sun size={16} /> : <Moon size={16} />}</Button>
 						<CanvasMenu settings={activeBoard.settings} dark={darkBoard} onChange={updateBoardSettings} onDark={setDarkBoard} />
 						<Button className="whiteboard-import" variant="ghost" size="sm" type="button" onClick={() => setShowMiroImport(true)} aria-label="Import from Miro" title="Import from Miro"><CloudDownload size={16} /><span>Import from Miro</span></Button>
 						<Button variant="ghost" size="icon" type="button" aria-label="Version history" title="Version history" onClick={() => setShowVersions(true)}><History size={16} /></Button>

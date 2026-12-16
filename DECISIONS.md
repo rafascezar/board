@@ -60,7 +60,7 @@ This file records decisions that future work must preserve unless Rafael explici
 
 ## Current verified release
 
-Board v1.7.1 is the current release as of December 15, 2026. The canonical live status and remaining work are in `ROADMAP.md`; do not treat this dated sentence as a substitute for checking `package.json` and Git history.
+Board v1.7.2 is the current release as of December 15, 2026. The canonical live status and remaining work are in `ROADMAP.md`; do not treat this dated sentence as a substitute for checking `package.json` and Git history.
 
 
 ## Desktop direction · 2026-12-14
@@ -130,4 +130,5 @@ Keep the newest 50 document versions per board in local IndexedDB. Save the curr
 
 - The background pattern (dots by default, lines, none) is drawn by Board and is independent of tldraw's grid mode, which now only means "snap to grid". Pattern spacing equals the snap size so snapped items sit on dots.
 - Canvas settings (colour, pattern, spacing, snap, dark) are per-board settings, not document edits: they're kept out of undo.
-- Dark mode lives in the Canvas menu's background row; there's no separate moon button.
+- Dark mode is in the Canvas menu's background row and on the header moon button (Rafael wants the one-click toggle).
+- New boards start with snapping off, as in FigJam. Existing boards keep their stored choice.
