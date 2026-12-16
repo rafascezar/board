@@ -126,6 +126,10 @@ Each choice is one undo step and also becomes the style for the next thing you d
 
 - **P shortcut for piles:** Press **P** to pile the selected group or items, and **P** again to spread a selected pile. The Pile up and Spread buttons and the pile badge show the shortcut in their tooltips.
 
+## Board v1.5.2
+
+- **G shortcut for groups:** Press **G** to group the selected items, and **G** again to ungroup a selected group (or pile). With nothing to group, G still picks the Shape tool, as before. Ctrl+G and Ctrl+Shift+G (⌘ on Mac) still work. Tooltips and the Arrange menu show G.
+
 ## Portable backups
 
 Open a board and select **Board backup → Download backup**. The dated `.board` file contains the editable canvas, its settings, and the original bytes of locally stored or embedded media. Save it in a private folder such as Dropbox. From **Home → Restore backup**, select the file to create a separate board in the current browser. Each transfer uses the file you select.

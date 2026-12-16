@@ -184,8 +184,8 @@ function ArrangeMenu({ editor, grid, setGrid }: { editor: Editor; grid: GridSett
 					<Dropdown.Item key={mode} disabled={!multiple} onSelect={() => void sortSelection(editor, mode, grid.gap)}>{label}</Dropdown.Item>
 				))}
 				<Dropdown.Separator />
-				{action('Group', () => editor.groupShapes(selectedIds), selectedIds.length > 1, `${modKey}G`)}
-				{action('Ungroup', () => editor.ungroupShapes(selectedIds), grouped, `${modKey}${shiftKey}G`)}
+				{action('Group', () => editor.groupShapes(selectedIds), selectedIds.length > 1, 'G')}
+				{action('Ungroup', () => editor.ungroupShapes(selectedIds), grouped, 'G')}
 				<Dropdown.Separator />
 				{alignments.map(([direction, name, shortcut]) =>
 					direction === 'center-horizontal' || direction === 'center-vertical'
@@ -387,12 +387,12 @@ function SelectionBar({ editor, grid, setGrid }: { editor: Editor; grid: GridSet
 			</button>
 		)}
 		{!readOnly && grouped && (
-			<button type="button" title={`Ungroup (${modKey}${shiftKey}G)`} aria-label="Ungroup" onClick={() => run('Ungroup', () => editor.ungroupShapes(selection))}>
+			<button type="button" title="Ungroup (G)" aria-label="Ungroup" onClick={() => run('Ungroup', () => editor.ungroupShapes(selection))}>
 				<Ungroup size={17} />
 			</button>
 		)}
 		{!readOnly && !grouped && selection.length > 1 && (
-			<button type="button" title={`Group (${modKey}G)`} aria-label="Group" onClick={() => run('Group', () => editor.groupShapes(selection))}>
+			<button type="button" title="Group (G)" aria-label="Group" onClick={() => run('Group', () => editor.groupShapes(selection))}>
 				<Group size={17} />
 			</button>
 		)}
@@ -477,6 +477,21 @@ export function BoardCanvasControls({
 				event.preventDefault()
 				event.stopPropagation()
 				tidyGrid(editor, grid)
+				return
+			}
+
+			// G toggles grouping: ungroup a selected group (or pile), group several items. With
+			// nothing to group it falls through to tldraw's G (the Shape tool).
+			if (!mod && !event.altKey && !event.shiftKey && key === 'g') {
+				const only = editor.getOnlySelectedShape()
+				const selected = editor.getSelectedShapeIds()
+				if (only?.type === 'group' || selected.length > 1) {
+					event.preventDefault()
+					event.stopPropagation()
+					editor.markHistoryStoppingPoint(only ? 'Ungroup' : 'Group')
+					if (only) editor.ungroupShapes([only.id])
+					else editor.groupShapes(selected)
+				}
 				return
 			}
 

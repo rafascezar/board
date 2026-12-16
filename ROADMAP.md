@@ -4,7 +4,7 @@
 **Working name:** Board  
 **Goal:** Reliable single-user FigJam-style creative canvas, with early high-fidelity Miro migration.
 
-**Current release:** Board v1.5.1 adds the P shortcut to piles. Board v1.5.0 added piles: a group can collapse into a tilted stack of its items (Pile up) and spread back to its exact layout (Spread pile or the count badge).
+**Current release:** Board v1.5.2 adds G to group and ungroup. Board v1.5.1 added the P shortcut to piles. Board v1.5.0 added piles: a group can collapse into a tilted stack of its items (Pile up) and spread back to its exact layout (Spread pile or the count badge).
 
 Durable product and engineering choices are recorded in `DECISIONS.md`. Repository continuation instructions are in `AGENTS.md`.
 
@@ -392,3 +392,8 @@ Profiled with Chrome traces (headless Chrome 159 through CDP, plus the Onlook El
 
 - **`BoardCanvasControls.tsx`:** plain **P** (no modifiers, select tool idle, not editing text) spreads a selected pile, or piles a selected group or several items; it does nothing for a single plain shape. Tooltips show "(P)". Ctrl/⌘+P (tidy / auto-layout) is unchanged.
 - Verified in headless Chrome 159 over CDP (`7 / 7`, 0 runtime errors): P ignored on one plain shape; P piled four items; the Spread tooltip reads "Spread pile (P)"; P spread the pile; P re-piled the group; one undo reverted it; typing "p" while editing a sticky note didn't pile. The pile suite still passes `18 / 18`. `npx tsc --noEmit` and `npm run build` passed.
+
+### Board v1.5.2 · G shortcut for groups · 2026-12-15
+
+- **`BoardCanvasControls.tsx`:** plain **G** (select tool idle, not editing text) groups several selected items or ungroups a selected group or pile, as one undo step. With nothing selected or a single ordinary shape, the key falls through to tldraw's G (Shape tool), so that behaviour is unchanged. Group/Ungroup tooltips and Arrange menu hints now show G; Ctrl/⌘+G and Ctrl/⌘+Shift+G still work.
+- Verified in headless Chrome 159 over CDP (`11 / 11`, 0 runtime errors): G with nothing or one shape selected opened the Shape tool; G grouped three items; the Ungroup tooltip reads "Ungroup (G)"; G ungrouped with the items still selected; undo steps; Ctrl+G and Ctrl+Shift+G; G ungrouped a pile; typing "g" in a sticky note was text. Group `22 / 22` and pile `18 / 18` suites still pass. `npx tsc --noEmit` and `npm run build` passed.

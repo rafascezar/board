@@ -1,6 +1,6 @@
 [package]
 name = "board"
-version = "1.5.1"
+version = "1.5.2"
 description = "Board desktop app"
 authors = ["Board"]
 license = ""
