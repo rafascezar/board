@@ -114,7 +114,7 @@ export async function collectBoardBackup(editor: Editor | null, board: BoardMeta
 	return { manifest, parts }
 }
 
-export async function exportBoardBackup(editor: Editor, board: BoardMeta) {
+export async function exportBoardBackup(editor: Editor | null, board: BoardMeta) {
 	const { manifest, parts } = await collectBoardBackup(editor, board)
 	const metadata = new Blob([JSON.stringify(manifest)])
 	if (metadata.size > 0xffffffff) throw new Error('The board document is too large to back up.')

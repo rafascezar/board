@@ -130,6 +130,16 @@ Each choice is one undo step and also becomes the style for the next thing you d
 
 - **G shortcut for groups:** Press **G** to group the selected items, and **G** again to ungroup a selected group (or pile). With nothing to group, G still picks the Shape tool, as before. Ctrl+G and Ctrl+Shift+G (⌘ on Mac) still work. Tooltips and the Arrange menu show G.
 
+## Board v1.6.0
+
+**Home polish:** a calmer Home that scales past a handful of boards.
+
+- **One privacy indicator:** the "Local-first" badge and the sidebar "Private workspace" card are gone; the **Local only** pill next to the buttons says it once.
+- **Relative times:** cards read "Edited just now", "Edited 2 hours ago", "Edited 3 days ago", then a date. Hover for the exact time.
+- **Card menu (⋯):** Rename, **Duplicate**, **Download backup** and Remove from Home, instead of the always-visible Rename and Delete buttons. Duplicate copies the whole board, media included, as "Name copy". Download backup works from Home without opening the board.
+- **Search and sort:** with six or more boards, a search box filters by name (Escape clears it) and a sort menu switches between Last edited, Name and Date created. The sort choice is remembered.
+- **New board card:** a dashed "New board" card closes the grid.
+
 ## Portable backups
 
 Open a board and select **Board backup → Download backup**. The dated `.board` file contains the editable canvas, its settings, and the original bytes of locally stored or embedded media. Save it in a private folder such as Dropbox. From **Home → Restore backup**, select the file to create a separate board in the current browser. Each transfer uses the file you select.

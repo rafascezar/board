@@ -4,7 +4,7 @@
 **Working name:** Board  
 **Goal:** Reliable single-user FigJam-style creative canvas, with early high-fidelity Miro migration.
 
-**Current release:** Board v1.5.2 adds G to group and ungroup. Board v1.5.1 added the P shortcut to piles. Board v1.5.0 added piles: a group can collapse into a tilted stack of its items (Pile up) and spread back to its exact layout (Spread pile or the count badge).
+**Current release:** Board v1.6.0 polishes Home: one privacy indicator, relative edit times, a ⋯ card menu with Duplicate and Download backup, search and sort from six boards, and a New board card. Board v1.5.2 added G to group and ungroup. Board v1.5.1 added the P shortcut to piles. Board v1.5.0 added piles: a group can collapse into a tilted stack of its items (Pile up) and spread back to its exact layout (Spread pile or the count badge).
 
 Durable product and engineering choices are recorded in `DECISIONS.md`. Repository continuation instructions are in `AGENTS.md`.
 
@@ -397,3 +397,12 @@ Profiled with Chrome traces (headless Chrome 159 through CDP, plus the Onlook El
 
 - **`BoardCanvasControls.tsx`:** plain **G** (select tool idle, not editing text) groups several selected items or ungroups a selected group or pile, as one undo step. With nothing selected or a single ordinary shape, the key falls through to tldraw's G (Shape tool), so that behaviour is unchanged. Group/Ungroup tooltips and Arrange menu hints now show G; Ctrl/⌘+G and Ctrl/⌘+Shift+G still work.
 - Verified in headless Chrome 159 over CDP (`11 / 11`, 0 runtime errors): G with nothing or one shape selected opened the Shape tool; G grouped three items; the Ungroup tooltip reads "Ungroup (G)"; G ungrouped with the items still selected; undo steps; Ctrl+G and Ctrl+Shift+G; G ungrouped a pile; typing "g" in a sticky note was text. Group `22 / 22` and pile `18 / 18` suites still pass. `npx tsc --noEmit` and `npm run build` passed.
+
+### Board v1.6.0 · Home polish · 2026-12-15
+
+- Closes three of the v1.1.0 design follow-ups: relative "Edited" times, a "⋯" card menu, and one privacy indicator instead of three.
+- **`BoardHome.tsx` (new):** relative edit times (`Intl.RelativeTimeFormat`, refreshed each minute, exact time as tooltip), sort and search (`sortBoards`, sort kept in `localStorage` `board.home-sort.v1`), the search/sort bar, and the card menu.
+- **`App.tsx`:** removed the Local-first badge and sidebar privacy card; card actions moved into the menu; **Duplicate** collects the stored board like a backup and restores it as a new board ("Name copy"); **Download backup** now works for any board from Home (no live editor needed; the canvas dialog still uses the live editor); dashed **New board** card at the end of the grid; search and sort appear from 6 boards; "N of M boards" while searching and a no-match message.
+- Verified in headless Chrome 159 over CDP against the dev server (`30 / 30` checks plus a canvas backup check, 0 runtime errors): one privacy indicator; "Edited just now" with tooltip; menu items; Duplicate copies content and stays independent of the original; Download backup from Home; Rename and Remove from the menu; tools hidden below 6 boards and shown at 6; hours/days/date/date-with-year labels; sort by last edited, name (case-insensitive, 9 before 10) and date created; sort persists across reload; search, count, no-match message, Escape clears; the New board card creates and opens a board; no horizontal overflow at 560 px. The canvas "Download backup" still works.
+- `npx tsc --noEmit` and `npm run build` passed. Not yet checked: WebKit/Mac, the desktop app's download path for Home backups, and Duplicate on a large media-heavy board (it copies every media file, so it takes as long as a backup).
+- Still open from v1.1.0: move "Import from Miro" and the version label out of the canvas header; empty-board hint.

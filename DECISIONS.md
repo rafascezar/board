@@ -60,7 +60,7 @@ This file records decisions that future work must preserve unless Rafael explici
 
 ## Current verified release
 
-Board v1.5.2 is the current release as of December 15, 2026. The canonical live status and remaining work are in `ROADMAP.md`; do not treat this dated sentence as a substitute for checking `package.json` and Git history.
+Board v1.6.0 is the current release as of December 15, 2026. The canonical live status and remaining work are in `ROADMAP.md`; do not treat this dated sentence as a substitute for checking `package.json` and Git history.
 
 
 ## Desktop direction · 2026-12-14
@@ -118,3 +118,10 @@ Keep the newest 50 document versions per board in local IndexedDB. Save the curr
 - A pile is a display state of an ordinary group, not a new shape type: the children really move, and their spread layout is kept in the group's `meta.boardPile` so backups, sync and Miro export paths need nothing new.
 - Pile and Spread are explicit, animated, one-step-undo actions. A pile is arranged as one unit until it's spread.
 - Pile layouts are deterministic per item id; don't use `Math.random` for them.
+
+## Home · 2026-12-15
+
+- Privacy is stated once on Home (the Local only pill, or the cloud button on the Site). Don't add more privacy badges.
+- Board actions on Home live in a per-card "⋯" menu. "Remove from Home" only drops the board from the list; its local data stays recoverable.
+- Duplicate is a backup restored straight away (same document and media, new id and storage), so it adds no second copy path to maintain.
+- Search and sort appear only from six boards. Below that they're clutter.

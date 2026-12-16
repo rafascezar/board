@@ -1135,14 +1135,6 @@ body,
 	color: var(--ds-ink-on-solid);
 	font-weight: 700;
 }
-.sidebar-security {
-	border-color: var(--ds-border);
-	border-radius: var(--ds-radius-card);
-	background: var(--ds-surface);
-	color: var(--ds-ink-muted);
-}
-.sidebar-security strong { color: var(--ds-ink); }
-.sidebar-security svg { color: var(--ds-ink); }
 
 .home-screen {
 	background: var(--ds-canvas);
@@ -1255,15 +1247,130 @@ body,
 }
 .board-card-copy strong { color: var(--ds-ink); font-weight: 700; letter-spacing: -0.02em; }
 .board-card-copy small { color: var(--ds-ink-muted); }
-.board-card-actions { border-top-color: var(--ds-border); }
-.board-card-actions .ui-button { border-radius: var(--ds-radius-pill); color: var(--ds-ink-secondary); }
-.board-card-actions .ui-button:hover { background: var(--ds-surface-muted); color: var(--ds-ink); }
 .empty-home {
 	border-color: var(--ds-border-strong);
 	border-radius: var(--ds-radius-panel);
 	background: var(--ds-surface);
 }
 .empty-icon { background: var(--ds-surface-muted); color: var(--ds-ink); }
+
+/* Home (BoardHome.tsx): search and sort beside the section heading, a "⋯" menu on each
+   card, and a dashed "New board" card at the end of the grid. */
+.home-section-heading {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	min-height: var(--ds-btn-h);
+}
+.home-tools { display: flex; align-items: center; gap: 8px; }
+.home-search {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 220px;
+	height: var(--ds-btn-h);
+	padding: 0 6px 0 10px;
+	border: 1px solid var(--ds-border);
+	border-radius: var(--ds-radius-pill);
+	background: var(--ds-surface);
+	color: var(--ds-ink-muted);
+}
+.home-search:focus-within { border-color: var(--ds-border-strong); color: var(--ds-ink); }
+.home-search input {
+	flex: 1;
+	min-width: 0;
+	border: 0;
+	outline: none;
+	background: transparent;
+	color: var(--ds-ink);
+	font: inherit;
+	font-size: 13px;
+}
+.home-search input::-webkit-search-cancel-button { display: none; }
+.home-search button,
+.home-sort,
+.board-card-menu-trigger {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border: 0;
+	background: transparent;
+	color: var(--ds-ink-muted);
+	font: inherit;
+	cursor: pointer;
+}
+.home-search button { width: 22px; height: 22px; border-radius: var(--ds-radius-pill); }
+.home-search button:hover { background: var(--ds-surface-muted); color: var(--ds-ink); }
+.home-sort {
+	gap: 6px;
+	height: var(--ds-btn-h);
+	padding: 0 12px;
+	border: 1px solid var(--ds-border);
+	border-radius: var(--ds-radius-pill);
+	background: var(--ds-surface);
+	color: var(--ds-ink-secondary);
+	font-size: 13px;
+	white-space: nowrap;
+}
+.home-sort:hover,
+.home-sort[data-state='open'] { border-color: var(--ds-border-strong); color: var(--ds-ink); }
+.home-menu { width: auto; min-width: 190px; }
+.home-menu [data-radix-collection-item] {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	cursor: pointer;
+}
+.home-menu svg { color: var(--ds-ink-muted); }
+.home-menu .home-menu-danger,
+.home-menu .home-menu-danger svg { color: var(--ds-danger); }
+/* The card's open button covers the whole card; the menu sits over its title row. */
+.board-card-copy { padding-right: 36px; }
+.board-card-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-card-menu-trigger {
+	position: absolute;
+	right: 12px;
+	bottom: 14px;
+	width: 28px;
+	height: 28px;
+	border-radius: var(--ds-radius-control);
+}
+.board-card-menu-trigger:hover,
+.board-card-menu-trigger[data-state='open'] { background: var(--ds-surface-muted); color: var(--ds-ink); }
+.board-card-menu-trigger:disabled { opacity: 0.42; cursor: default; }
+.board-card-new {
+	display: grid;
+	place-content: center;
+	justify-items: center;
+	gap: 10px;
+	min-height: 220px;
+	border: 1px dashed var(--ds-border-strong);
+	background: transparent;
+	box-shadow: none;
+	color: var(--ds-ink-secondary);
+	font: inherit;
+	font-size: 14px;
+	font-weight: 600;
+	cursor: pointer;
+}
+.board-card-new:hover { border-color: var(--ds-ink-muted); background: var(--ds-surface); color: var(--ds-ink); }
+.board-card-new:disabled { opacity: 0.5; cursor: default; transform: none; }
+.board-card-new-icon {
+	display: grid;
+	width: 40px;
+	height: 40px;
+	place-items: center;
+	border-radius: var(--ds-radius-pill);
+	background: var(--ds-surface-muted);
+	color: var(--ds-ink);
+}
+.home-no-results { grid-column: 1 / -1; margin: 24px 0; color: var(--ds-ink-muted); font-size: 14px; }
+@media (max-width: 640px) {
+	.home-section-heading { flex-wrap: wrap; }
+	.home-tools { width: 100%; }
+	.home-search { flex: 1; width: auto; }
+}
 
 .license-screen {
 	background: var(--ds-canvas);
