@@ -1341,6 +1341,38 @@ body,
 	pointer-events: none;
 }
 
+/* Pile count badges (boardPiles.tsx): an ink pill with a surface halo on each pile's top-right
+   corner, readable on any photo. Clicking one spreads the pile. */
+.board-pile-badges {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	z-index: 17;
+}
+.board-view .board-pile-badge {
+	position: absolute;
+	left: 0;
+	top: 0;
+	min-width: 22px;
+	height: 22px;
+	padding: 0 7px;
+	border: 2px solid var(--ds-surface);
+	border-radius: var(--ds-radius-pill);
+	background: var(--ds-ink);
+	color: var(--ds-ink-on-solid);
+	font-family: var(--ds-font);
+	font-size: 11px;
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+	line-height: 18px;
+	box-shadow: var(--ds-shadow-glass);
+	pointer-events: auto;
+	cursor: pointer;
+}
+.board-view .board-pile-badge:hover {
+	background: var(--ds-ink-secondary);
+}
+
 /* Faint hairline around a group while editing inside it (boardGroups.tsx). Groups are glue,
    so it stays quieter than a selection and never looks like a frame. */
 .board-view .board-group-outline {

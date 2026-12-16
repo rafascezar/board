@@ -60,7 +60,7 @@ This file records decisions that future work must preserve unless Rafael explici
 
 ## Current verified release
 
-Board v1.4.0 is the current release as of December 15, 2026. The canonical live status and remaining work are in `ROADMAP.md`; do not treat this dated sentence as a substitute for checking `package.json` and Git history.
+Board v1.5.0 is the current release as of December 15, 2026. The canonical live status and remaining work are in `ROADMAP.md`; do not treat this dated sentence as a substitute for checking `package.json` and Git history.
 
 
 ## Desktop direction · 2026-12-14
@@ -112,3 +112,9 @@ Keep the newest 50 document versions per board in local IndexedDB. Save the curr
 - Every style choice applies to the selection and to the next shapes, as one undo step.
 - The palette shows a muted subset of tldraw's named colours; don't add custom colour values to shapes (they wouldn't survive Miro mapping, backups or dark mode). Magenta stays reserved for spatial guides.
 - Frame background and title size are Board settings stored in the frame's `meta`; a frame's tint uses its native `color` prop.
+
+## Piles · 2026-12-15
+
+- A pile is a display state of an ordinary group, not a new shape type: the children really move, and their spread layout is kept in the group's `meta.boardPile` so backups, sync and Miro export paths need nothing new.
+- Pile and Spread are explicit, animated, one-step-undo actions. A pile is arranged as one unit until it's spread.
+- Pile layouts are deterministic per item id; don't use `Math.random` for them.

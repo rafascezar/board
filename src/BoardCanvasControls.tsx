@@ -5,7 +5,7 @@ import * as Dropdown from '@radix-ui/react-dropdown-menu'
 import {
 	ArrowDown, ArrowUp, ArrowUpRight, Check, ChevronDown, Copy, Crop, Download, Eraser, FolderUp, Frame, Hand,
 	ImagePlus, Layers3, Link2, Map, Maximize, Maximize2, Minus, MousePointer2, Pencil, PlayCircle, Plus, Redo2,
-	Square, StickyNote, Trash2, Type, Undo2, Group, Ungroup, Scan, SquareDashed,
+	Square, StickyNote, Trash2, Type, Undo2, Group, Ungroup, Scan, SquareDashed, Layers2, Expand,
 } from 'lucide-react'
 import { PageRecordType, fitFrameToContent, getIndexAbove, getIndexBelow, getIndexBetween, react, removeFrame, useValue, type Editor, type TLPage, type TLShape } from 'tldraw'
 import {
@@ -14,6 +14,7 @@ import {
 } from './boardPowerTools'
 import { getSmartAutoplay, openInFocusView, setSmartAutoplay, subscribeSmartAutoplay } from './BoardMediaOverlay'
 import { StyleMenu } from './BoardStyleMenu'
+import { getPile, pileSelection, spreadGroup } from './boardPiles'
 import { getFrameTitleScale } from './BoardFrameShape'
 import { smoothResetZoom, smoothStepZoom, smoothZoomToBounds, smoothZoomToFit } from './boardCamera'
 
@@ -327,11 +328,17 @@ function SelectionBar({ editor, grid, setGrid }: { editor: Editor; grid: GridSet
 		const only = editor.getOnlySelectedShape()
 		return only?.type === 'frame' ? { id: only.id, empty: editor.getSortedChildIdsForParent(only.id).length === 0 } : null
 	}, [editor])
+	// 'spread': a lone pile; 'pile': a lone (unpiled) group or several loose items.
+	const pileAction = useValue('Board pile action', () => {
+		const only = editor.getOnlySelectedShape()
+		if (only) return getPile(only) ? { kind: 'spread' as const, id: only.id } : only.type === 'group' ? { kind: 'pile' as const } : null
+		return editor.getSelectedShapeIds().length > 1 ? { kind: 'pile' as const } : null
+	}, [editor])
 	const summary = useValue('Board selection summary', () => {
 		const only = editor.getOnlySelectedShape()
 		if (only && (editor.isShapeOfType(only, 'group') || editor.isShapeOfType(only, 'frame'))) {
 			const count = editor.getSortedChildIdsForParent(only.id).length
-			const kind = only.type === 'group' ? 'Group' : 'Frame'
+			const kind = getPile(only) ? 'Pile' : only.type === 'group' ? 'Group' : 'Frame'
 			return count ? `${kind} · ${count} ${count === 1 ? 'item' : 'items'}` : `${kind} · empty`
 		}
 		const count = editor.getSelectedShapeIds().length
@@ -369,6 +376,16 @@ function SelectionBar({ editor, grid, setGrid }: { editor: Editor; grid: GridSet
 			<button type="button" title="Remove frame, keep contents" aria-label="Remove frame, keep contents"
 				onClick={() => run('Remove frame', () => removeFrame(editor, [frame.id]))}><SquareDashed size={16} /></button>
 		</>}
+		{!readOnly && pileAction?.kind === 'pile' && (
+			<button type="button" title="Pile up" aria-label="Pile up" onClick={() => { pileSelection(editor); editor.focus() }}>
+				<Layers2 size={16} />
+			</button>
+		)}
+		{!readOnly && pileAction?.kind === 'spread' && (
+			<button type="button" title="Spread pile" aria-label="Spread pile" onClick={() => { spreadGroup(editor, pileAction.id); editor.focus() }}>
+				<Expand size={16} />
+			</button>
+		)}
 		{!readOnly && grouped && (
 			<button type="button" title={`Ungroup (${modKey}${shiftKey}G)`} aria-label="Ungroup" onClick={() => run('Ungroup', () => editor.ungroupShapes(selection))}>
 				<Ungroup size={17} />

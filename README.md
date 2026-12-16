@@ -113,6 +113,15 @@ A **Style** menu brings back styling, which had no controls since the UI redesig
 
 Each choice is one undo step and also becomes the style for the next thing you draw. Styling a group styles everything inside it.
 
+## Board v1.5.0
+
+**Piles:** a group can collapse into a messy stack of its items and spread back out.
+
+- **Pile up:** Select a group, or several loose items, and click **Pile up** in the selection bar. The items gather into a stack around the group's centre with small random tilts, the largest at the bottom so smaller ones stay visible. Loose items are grouped and piled in one step.
+- **Spread:** A selected pile reads **Pile · 6 items**. Click **Spread pile**, or the count badge on the pile's corner, to put every item back exactly where it was, relative to wherever the pile is now.
+- A pile moves, resizes and styles as one unit. Arrange and the spacing handles leave it alone until you spread it.
+- Piling and spreading animate, each is one undo step, and piles survive reloads, backups and sync.
+
 ## Portable backups
 
 Open a board and select **Board backup → Download backup**. The dated `.board` file contains the editable canvas, its settings, and the original bytes of locally stored or embedded media. Save it in a private folder such as Dropbox. From **Home → Restore backup**, select the file to create a separate board in the current browser. Each transfer uses the file you select.

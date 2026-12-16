@@ -14,6 +14,7 @@ import { getGifController } from './gifDecoder'
 import { BoardLinkCardShapeUtil, parseLinkEmbed, fetchLinkMetadata } from './BoardLinkCardShape'
 import { BoardMediaOverlay, registerFocusViewHandler } from './BoardMediaOverlay'
 import { BoardGutterSpacing } from './BoardGutterSpacing'
+import { BoardPileBadges } from './boardPiles'
 import { BoardCanvasControls, BoardPages } from './BoardCanvasControls'
 import { BoardMinimap } from './BoardMinimap'
 import { BoardSidePanel, type SidePanelTab } from './BoardPowerPanels'
@@ -70,6 +71,7 @@ function BoardCanvasOverlays() {
 		<>
 			<BoardMediaOverlay />
 			<BoardGutterSpacing />
+			<BoardPileBadges />
 		</>
 	)
 }

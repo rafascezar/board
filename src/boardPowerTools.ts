@@ -11,6 +11,7 @@ import {
 } from 'tldraw'
 import type { GifController } from './gifDecoder'
 import { smoothZoomToFit } from './boardCamera'
+import { getPile } from './boardPiles'
 
 /**
  * Groups and frames are containers: selected on their own they move as one, but arranging
@@ -19,6 +20,8 @@ import { smoothZoomToFit } from './boardCamera'
  */
 export function getArrangeShapes(editor: Editor): TLShape[] {
 	const only = editor.getOnlySelectedShape()
+	// A pile is one unit: arranging its contents would scatter it (Spread it first).
+	if (getPile(only)) return [only!]
 	if (only && (editor.isShapeOfType(only, 'group') || editor.isShapeOfType(only, 'frame'))) {
 		return editor.getSortedChildIdsForParent(only.id).map((id) => editor.getShape(id)!).filter(Boolean)
 	}
