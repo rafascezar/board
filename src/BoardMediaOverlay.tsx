@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useEditor, useValue, type Editor, type TLImageShape, type TLShapeId, type TLVideoShape } from 'tldraw'
-import { Camera, Check, Maximize2, MessageSquarePlus, Pause, Play, Repeat, SkipBack, SkipForward, Trash2, Volume2, VolumeX, X } from 'lucide-react'
+import { Camera, Check, Maximize2, MessageSquarePlus, Pause, Pencil, Play, Repeat, SkipBack, SkipForward, Trash2, Undo2, Volume2, VolumeX, X } from 'lucide-react'
+import { BoardReviewDrawing } from './BoardReviewDrawing'
 import { isAnimatedImage } from './BoardImageShape'
 import { getGifController, subscribeGifRegistry } from './gifDecoder'
 import { grabGifStillToCanvas, grabVideoStillToCanvas } from './boardPowerTools'
 import { croppingVideoIdAtom, getSavedVideoTime, mediaLabelsAtom, pauseAllBoardMedia, persistVideoTime, reviewingVideoAtom, smartAutoplayAtom } from './boardMediaState'
-import { addNote, clearRange, deleteNote, formatTimecode, getReview, registerReviewPlayer, setRangePoint, toggleNoteDone } from './boardVideoReview'
+import { addNote, clearRange, deleteNote, formatTimecode, getReview, registerReviewPlayer, setRangePoint, toggleNoteDone, type ReviewStroke } from './boardVideoReview'
 
 const videoSteppers = new Map<string, (delta: number) => void>()
 export function stepVideoShape(shapeId: string, delta: number) {
@@ -369,6 +370,8 @@ function VideoControl({
 	rangeRef.current = review
 	const [composing, setComposing] = useState(false)
 	const [draft, setDraft] = useState('')
+	const [drawing, setDrawing] = useState(false)
+	const [strokes, setStrokes] = useState<ReviewStroke[]>([])
 	const noteTimeRef = useRef(0)
 
 	const pauseHere = () => {
@@ -418,6 +421,8 @@ function VideoControl({
 			reviewRef.current.onMarkPlayed()
 			noteTimeRef.current = reviewRef.current.pauseHere()
 			setDraft('')
+			setDrawing(false)
+			setStrokes([])
 			setComposing(true)
 		},
 	}), [editor, shape])
@@ -617,15 +622,20 @@ function VideoControl({
 	const noteHere = !playing && !composing ? review.notes.find(n => Math.abs(n.t - currentTime) <= frameTolerance) : undefined
 	const noteNumber = (id: string) => review.notes.findIndex(n => n.id === id) + 1
 	const saveDraft = () => {
-		addNote(editor, shape, noteTimeRef.current, draft)
+		addNote(editor, shape, noteTimeRef.current, draft, strokes)
 		setComposing(false)
 		setDraft('')
+		setDrawing(false)
+		setStrokes([])
 		editor.focus()
 	}
 
 	return (
 		<div className={`board-video-overlay ${barVisible ? 'is-bar-visible' : ''}`} style={overlayStyle(bounds)}>
 			{showMediaLabels && <span className="board-video-badge">Video</span>}
+			{composing && (drawing || strokes.length > 0) && <BoardReviewDrawing strokes={strokes}
+				onDraw={drawing && strokes.length < 50 ? stroke => setStrokes(current => [...current, stroke]) : undefined} />}
+			{noteHere?.strokes?.length ? <BoardReviewDrawing strokes={noteHere.strokes} /> : null}
 			{composing && (
 				<form className="board-video-note is-composing" onPointerDown={e => e.stopPropagation()}
 					onSubmit={e => { e.preventDefault(); saveDraft() }}>
@@ -633,13 +643,15 @@ function VideoControl({
 					<input autoFocus value={draft} placeholder="Note on this frame…" aria-label="Note on this frame"
 						onChange={e => setDraft(e.target.value)}
 						onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape') { setComposing(false); editor.focus() } }} />
-					<button type="submit" disabled={!draft.trim()} aria-label="Save note" title="Save note (Enter)"><Check size={13} /></button>
+					<button type="button" aria-label="Draw on this frame" aria-pressed={drawing} onClick={() => setDrawing(current => !current)}><Pencil size={13} /></button>
+					{strokes.length > 0 && <button type="button" aria-label="Undo last stroke" onClick={() => setStrokes(current => current.slice(0, -1))}><Undo2 size={13} /></button>}
+					<button type="submit" disabled={!draft.trim() && !strokes.length} aria-label="Save note" title="Save note (Enter)"><Check size={13} /></button>
 				</form>
 			)}
 			{noteHere && (
 				<div className="board-video-note" data-done={noteHere.done ? 'true' : undefined} onPointerDown={e => e.stopPropagation()}>
 					<span className="board-video-note-n">{noteNumber(noteHere.id)}</span>
-					<span className="board-video-note-text">{noteHere.text}</span>
+					<span className="board-video-note-text">{noteHere.text || 'Drawing'}</span>
 					<button type="button" aria-label={noteHere.done ? 'Reopen note' : 'Resolve note'} title={noteHere.done ? 'Reopen' : 'Resolve'}
 						onClick={() => toggleNoteDone(editor, shape, noteHere.id)}><Check size={12} /></button>
 					<button type="button" aria-label="Delete note" title="Delete note" onClick={() => deleteNote(editor, shape, noteHere.id)}><Trash2 size={12} /></button>
@@ -735,7 +747,7 @@ function VideoControl({
 						/>
 						{duration > 0 && review.notes.map((note, i) => (
 							<button key={note.id} type="button" className="board-media-marker" data-done={note.done ? 'true' : undefined}
-								style={{ left: pct(note.t) }} aria-label={`Note ${i + 1}: ${note.text}`} title={`${i + 1} · ${note.text}`}
+							style={{ left: pct(note.t) }} aria-label={`Note ${i + 1}: ${note.text || 'Drawing'}`} title={`${i + 1} · ${note.text || 'Drawing'}`}
 								onClick={(e) => { e.currentTarget.blur(); seekTo(note.t) }} />
 						))}
 					</div>
@@ -749,7 +761,15 @@ function VideoControl({
 						</button>
 					)}
 					<button type="button" aria-label="Add note on this frame" title="Note on this frame (M)"
-						onClick={(e) => { e.currentTarget.blur(); onMarkPlayed(); noteTimeRef.current = pauseHere(); setDraft(''); setComposing(true) }}>
+						onClick={(e) => {
+							e.currentTarget.blur()
+							onMarkPlayed()
+							noteTimeRef.current = pauseHere()
+							setDraft('')
+							setDrawing(false)
+							setStrokes([])
+							setComposing(true)
+						}}>
 						<MessageSquarePlus size={13} />
 					</button>
 					{bounds.width >= 420 && <input type="range" aria-label="Video volume" min={0} max={1} step={0.01}

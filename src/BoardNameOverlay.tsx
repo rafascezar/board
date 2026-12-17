@@ -7,7 +7,7 @@ import { mediaLabelsAtom } from './boardMediaState'
 import {
 	applyNamesToTargets,
 	boardNamingAtom,
-	buildItemName,
+	buildPatternName,
 	formatSuffixSample,
 	getNamingTargets,
 	getShapeCustomName,
@@ -238,6 +238,10 @@ export function BoardRenamePopover({
 	const [targets, setTargets] = useState<TLShape[]>([])
 	const [draft, setDraft] = useState('')
 	const [showConfig, setShowConfig] = useState(false)
+	const [mode, setMode] = useState<'pattern' | 'replace'>('pattern')
+	const [find, setFind] = useState('')
+	const [replacement, setReplacement] = useState('')
+	const [order, setOrder] = useState<'rows' | 'columns' | 'selected'>('rows')
 	const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
 	const cardRef = useRef<HTMLDivElement>(null)
 	const inputRef = useRef<HTMLInputElement>(null)
@@ -245,6 +249,10 @@ export function BoardRenamePopover({
 	useEffect(() => {
 		if (!open) {
 			setShowConfig(false)
+			setMode('pattern')
+			setFind('')
+			setReplacement('')
+			setOrder('rows')
 			return
 		}
 		const found = getNamingTargets(editor)
@@ -311,18 +319,24 @@ export function BoardRenamePopover({
 
 	const multiple = targets.length > 1
 	const hasExistingNames = targets.some((t) => Boolean(getShapeCustomName(t)))
-	const trimmed = draft.trim()
-	const previewNames = trimmed
-		? multiple
-			? targets.length <= 3
-				? targets.map((_, i) => buildItemName(trimmed, i, targets.length, config)).join(' · ')
-				: `${buildItemName(trimmed, 0, targets.length, config)} · ${buildItemName(trimmed, 1, targets.length, config)} … ${buildItemName(trimmed, targets.length - 1, targets.length, config)}`
-			: trimmed
-		: ''
+	const rank = new Map(editor.getSelectedShapeIds().map((id, index) => [id, index]))
+	const ordered = order === 'rows' ? targets : [...targets].sort((a, b) => {
+		if (order === 'selected') return (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity) || 0
+		const aa = editor.getShapePageBounds(a)
+		const bb = editor.getShapePageBounds(b)
+		return aa && bb ? aa.x - bb.x || aa.y - bb.y : 0
+	})
+	const preview = ordered.slice(0, 6).map((shape, index) => {
+		const before = getShapeDisplayName(editor, shape)?.name || shape.type
+		const after = mode === 'replace' ? find ? before.split(find).join(replacement) : before
+			: buildPatternName(editor, shape, draft, index, targets.length, config)
+		return { id: shape.id, before, after }
+	})
 
 	const submit = (event: React.FormEvent) => {
 		event.preventDefault()
-		applyNamesToTargets(editor, targets, draft, config)
+		if (mode === 'replace' && !find) return
+		applyNamesToTargets(editor, ordered, draft, config, mode === 'replace' ? { find, with: replacement } : undefined)
 		onClose()
 		editor.focus()
 	}
@@ -342,18 +356,28 @@ export function BoardRenamePopover({
 			style={{ left: pos.left, top: pos.top }}
 			onPointerDown={(e) => e.stopPropagation()}
 		>
+			{multiple && <div className="board-rename-pattern-controls">
+				<button type="button" aria-pressed={mode === 'pattern'} onClick={() => setMode('pattern')}>Pattern</button>
+				<button type="button" aria-pressed={mode === 'replace'} onClick={() => setMode('replace')}>Find &amp; replace</button>
+				<select aria-label="Rename order" value={order} onChange={event => setOrder(event.target.value as typeof order)}>
+					<option value="rows">Left to right</option>
+					<option value="columns">Top to bottom</option>
+					<option value="selected">As selected</option>
+				</select>
+			</div>}
 			<form className="board-rename-row" onSubmit={submit}>
 				<TextCursorInput size={14} className="board-rename-icon" />
 				<input
 					ref={inputRef}
 					type="text"
-					value={draft}
-					placeholder={multiple ? `Name ${targets.length} items…` : 'Name item…'}
-					aria-label={multiple ? 'Base name for selection' : 'Item name'}
+					value={mode === 'replace' ? find : draft}
+					placeholder={mode === 'replace' ? 'Find text…' : multiple ? `Name ${targets.length} items…` : 'Name item…'}
+					aria-label={mode === 'replace' ? 'Find text' : multiple ? 'Base name for selection' : 'Item name'}
 					spellCheck={false}
-					onChange={(e) => setDraft(e.target.value)}
+					onChange={(e) => mode === 'replace' ? setFind(e.target.value) : setDraft(e.target.value)}
 				/>
-				{multiple && (
+				{mode === 'replace' && <input aria-label="Replace with" placeholder="Replace with…" value={replacement} onChange={event => setReplacement(event.target.value)} />}
+				{multiple && mode === 'pattern' && (
 					<button
 						type="button"
 						className={`board-rename-suffix-btn ${showConfig ? 'is-active' : ''}`}
@@ -378,9 +402,18 @@ export function BoardRenamePopover({
 				</button>
 			</form>
 
-			{(previewNames || hasExistingNames) && (
+			{multiple && mode === 'pattern' && <div className="board-rename-pattern-controls">
+				{([['frame', 'Frame'], ['section', 'Section'], ['number', 'Number'], ['original', 'Original name'], ['size', 'Size'], ['date', 'Date']] as const)
+					.map(([token, label]) => <button key={token} type="button" onClick={() => {
+						setDraft(value => value + `{${token}}`)
+						inputRef.current?.focus()
+					}}>+ {label}</button>)}
+			</div>}
+			{(draft.trim() || find || hasExistingNames) && (
 				<div className="board-rename-preview">
-					<span>{previewNames || 'Leave empty and press Enter to clear names'}</span>
+					<div className="board-rename-preview-list">
+						{preview.map(({ id, before, after }) => <div key={id}><span title={before}>{before}</span><span aria-hidden="true">→</span><b title={after}>{after || 'Unnamed'}</b></div>)}
+					</div>
 					{hasExistingNames && (
 						<button type="button" onClick={clearNames}>Clear</button>
 					)}

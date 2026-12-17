@@ -22,6 +22,7 @@ export type BoardVersionSummary = {
 	reason: VersionReason
 	shapeCount: number
 	pageCount: number
+	name?: string
 }
 
 type StoredVersion = BoardVersionSummary & {
@@ -73,8 +74,8 @@ async function loadAllVersions(boardId: string): Promise<StoredVersion[]> {
 	return all.sort((a, b) => b.createdAt - a.createdAt)
 }
 
-const summarize = ({ id, boardId, createdAt, reason, shapeCount, pageCount }: StoredVersion): BoardVersionSummary =>
-	({ id, boardId, createdAt, reason, shapeCount, pageCount })
+const summarize = ({ id, boardId, createdAt, reason, shapeCount, pageCount, name }: StoredVersion): BoardVersionSummary =>
+	({ id, boardId, createdAt, reason, shapeCount, pageCount, name })
 
 export async function listVersions(boardId: string): Promise<BoardVersionSummary[]> {
 	return (await loadAllVersions(boardId)).map(summarize)
@@ -99,7 +100,7 @@ function fingerprintOf(records: TLRecord[]): string {
  * Save the board's current document as a version. Skips it (returns null) when nothing changed since the
  * newest version, unless `force` is set. Keeps the newest MAX_VERSIONS.
  */
-export async function saveVersion(editor: Editor, boardId: string, reason: VersionReason, force = false): Promise<BoardVersionSummary | null> {
+export async function saveVersion(editor: Editor, boardId: string, reason: VersionReason, force = false, name?: string): Promise<BoardVersionSummary | null> {
 	const snapshot = editor.store.getStoreSnapshot('document')
 	const all = Object.values(snapshot.store) as TLRecord[]
 	const records = all.filter((record) => record.typeName !== 'asset')
@@ -120,6 +121,7 @@ export async function saveVersion(editor: Editor, boardId: string, reason: Versi
 		boardId,
 		createdAt: Math.max(Date.now(), (existing[0]?.createdAt ?? 0) + 1),
 		reason,
+		name: name?.trim() || undefined,
 		shapeCount: records.filter((record) => record.typeName === 'shape').length,
 		pageCount: records.filter((record) => record.typeName === 'page').length,
 		schema: snapshot.schema,
@@ -152,6 +154,25 @@ export async function saveVersion(editor: Editor, boardId: string, reason: Versi
 	}
 	await done(tx)
 	return summarize(version)
+}
+
+export async function compareVersion(editor: Editor, boardId: string, versionId: string) {
+	const db = await openDb()
+	const version = await req(db.transaction(VERSIONS).objectStore(VERSIONS).get(versionId)) as StoredVersion | undefined
+	if (!version || version.boardId !== boardId) throw new Error('That version is no longer available.')
+	const records = version.records ?? await req(db.transaction(DOCUMENTS).objectStore(DOCUMENTS).get(versionId)) as TLRecord[] | undefined
+	if (!records) throw new Error('This version is missing its document.')
+	const before = new Map(records.filter(record => record.typeName === 'shape').map(record => [record.id, JSON.stringify(record)]))
+	const current = Object.values(editor.store.getStoreSnapshot('document').store).filter(record => record.typeName === 'shape')
+	let added = 0
+	let changed = 0
+	for (const record of current) {
+		const previous = before.get(record.id)
+		if (!previous) added++
+		else if (previous !== JSON.stringify(record)) changed++
+		before.delete(record.id)
+	}
+	return { added, changed, removed: before.size }
 }
 
 /** Replace the board's document with a saved version. Saves the current state first so this can be undone. */

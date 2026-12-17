@@ -24,6 +24,42 @@ export type FrameTitleSize = 'label' | 'heading'
 /** A heading title is this many times the size of the default 12 px label. */
 export const FRAME_HEADING_SCALE = 1.75
 
+export type FrameGrid = { columns: number; gap: number }
+
+export function getFrameGrid(shape: TLShape): FrameGrid | null {
+	const grid = (shape.meta as { boardFrameGrid?: Partial<FrameGrid> } | undefined)?.boardFrameGrid
+	if (!grid || typeof grid.columns !== 'number' || typeof grid.gap !== 'number'
+		|| !Number.isInteger(grid.columns) || grid.columns < 0 || grid.columns > 100
+		|| !Number.isFinite(grid.gap) || grid.gap < 0 || grid.gap > 500) return null
+	return { columns: grid.columns, gap: grid.gap }
+}
+
+export function layoutFrameGrid(editor: Editor, frame: TLFrameShape, grid: FrameGrid) {
+	if (editor.getIsReadonly() || editor.isShapeOrAncestorLocked(frame) || editor.getShapePageTransform(frame).rotation() !== 0) return []
+	const items = editor.getSortedChildIdsForParent(frame.id).flatMap(id => {
+		const shape = editor.getShape(id)
+		const bounds = editor.getShapePageBounds(id)
+		return shape && bounds ? [{ shape, bounds }] : []
+	})
+	if (!items.length || items.some(({ shape }) => editor.isShapeOrAncestorLocked(shape))) return []
+	const columns = Math.min(grid.columns || Math.ceil(Math.sqrt(items.length)), items.length)
+	const padding = Math.max(12, grid.gap)
+	const width = Math.max(...items.map(({ bounds }) => bounds.w))
+	const height = Math.max(...items.map(({ bounds }) => bounds.h))
+	const rows = Math.ceil(items.length / columns)
+	const updates: import('tldraw').TLShapePartial[] = []
+	items.forEach(({ shape, bounds }, index) => {
+		const local = editor.getPointInShapeSpace(frame, bounds)
+		const x = shape.x + padding + (index % columns) * (width + grid.gap) - local.x
+		const y = shape.y + padding + Math.floor(index / columns) * (height + grid.gap) - local.y
+		if (Math.abs(x - shape.x) > 0.1 || Math.abs(y - shape.y) > 0.1) updates.push({ id: shape.id, type: shape.type, x, y })
+	})
+	const w = Math.max(frame.props.w, 2 * padding + columns * width + (columns - 1) * grid.gap)
+	const h = Math.max(frame.props.h, 2 * padding + rows * height + (rows - 1) * grid.gap)
+	if (w !== frame.props.w || h !== frame.props.h) updates.push({ id: frame.id, type: 'frame', props: { w, h } })
+	return updates
+}
+
 export function getFrameBackground(shape: TLShape): FrameBackground {
 	const value = (shape.meta as { boardFrameFill?: unknown } | undefined)?.boardFrameFill
 	return value === 'none' || value === 'tint' ? value : 'white'
@@ -83,6 +119,11 @@ function FrameBody({ shape, children }: { shape: TLFrameShape; children: ReactNo
 }
 
 export class BoardFrameShapeUtil extends FrameShapeUtil {
+	override onChildrenChange(shape: TLFrameShape) {
+		const grid = getFrameGrid(shape)
+		if (grid) return layoutFrameGrid(this.editor, shape, grid)
+	}
+
 	override component(shape: TLFrameShape) {
 		const base = super.component(shape) as ReactElement<{ children?: ReactNode }>
 		const [body, heading] = Children.toArray(base.props.children)

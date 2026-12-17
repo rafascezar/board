@@ -6,7 +6,8 @@ import type { Editor, TLShape, TLShapeId, TLVideoShape } from 'tldraw'
  * Review data lives in the video's `meta.boardReview`, so it travels with backups, sync and
  * copy/paste, and every change is one undo step.
  */
-export type ReviewNote = { id: string; t: number; text: string; done?: boolean }
+export type ReviewStroke = { x: number; y: number }[]
+export type ReviewNote = { id: string; t: number; text: string; done?: boolean; strokes?: ReviewStroke[] }
 export type VideoReview = { in: number | null; out: number | null; notes: ReviewNote[] }
 
 const EMPTY: VideoReview = { in: null, out: null, notes: [] }
@@ -44,10 +45,10 @@ export function clearRange(editor: Editor, shape: TLVideoShape) {
 	writeReview(editor, shape.id, { ...review, in: null, out: null }, 'Clear range')
 }
 
-export function addNote(editor: Editor, shape: TLVideoShape, t: number, text: string) {
+export function addNote(editor: Editor, shape: TLVideoShape, t: number, text: string, strokes: ReviewStroke[] = []) {
 	const review = getReview(shape)
-	const note = { id: Math.random().toString(36).slice(2, 10), t, text: text.trim() }
-	if (!note.text) return
+	const note = { id: Math.random().toString(36).slice(2, 10), t, text: text.trim(), ...(strokes.length ? { strokes } : {}) }
+	if (!note.text && !strokes.length) return
 	writeReview(editor, shape.id, { ...review, notes: [...review.notes, note] }, 'Add note')
 }
 
@@ -86,6 +87,10 @@ const players = new Map<string, ReviewPlayer>()
 export function registerReviewPlayer(id: string, player: ReviewPlayer) {
 	players.set(id, player)
 	return () => { if (players.get(id) === player) players.delete(id) }
+}
+
+export function getReviewPlayer(shapeId: TLShapeId) {
+	return players.get(shapeId)
 }
 
 /**

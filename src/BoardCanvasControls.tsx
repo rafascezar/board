@@ -6,8 +6,9 @@ import {
 	ArrowDown, ArrowUp, ArrowUpRight, Check, ChevronDown, Copy, Crop, Download, Eraser, FolderUp, Frame, Hand,
 	ImagePlus, Layers3, Link2, Map, Maximize, Maximize2, Minus, MousePointer2, Pencil, Play, PlayCircle, Plus, Redo2,
 	Square, StickyNote, TextCursorInput, Trash2, Type, Undo2, Group, Ungroup, Scan, SquareDashed, Layers2, Expand, Film,
+	Columns2, Flag, Highlighter, Lasso, PenLine, CornerUpRight, Spline,
 } from 'lucide-react'
-import { PageRecordType, fitFrameToContent, getIndexAbove, getIndexBelow, getIndexBetween, react, removeFrame, useValue, type Editor, type TLPage, type TLShape } from 'tldraw'
+import { DefaultColorStyle, DefaultSizeStyle, PageRecordType, fitFrameToContent, getIndexAbove, getIndexBelow, getIndexBetween, react, removeFrame, useValue, type Editor, type TLPage, type TLShape } from 'tldraw'
 import {
 	applyCropPreset, autoLayoutBoard, downloadSelectedOriginals, getArrangeShapes, matchSelectionSize, pushAlignSelection, sortSelection,
 	type CropPreset, type MatchSizeMode, type SortMode,
@@ -16,7 +17,7 @@ import { openInFocusView } from './BoardMediaOverlay'
 import { croppingVideoIdAtom, reviewingVideoAtom, setSmartAutoplayEnabled, smartAutoplayAtom } from './boardMediaState'
 import { StyleMenu } from './BoardStyleMenu'
 import { getPile, pileSelection, spreadGroup } from './boardPiles'
-import { getFrameTitleScale } from './BoardFrameShape'
+import { getFrameGrid, getFrameTitleScale, layoutFrameGrid } from './BoardFrameShape'
 import { frameSelection, getFrameableSelection } from './boardFrameSelection'
 import { smoothResetZoom, smoothStepZoom, smoothZoomToBounds, smoothZoomToFit } from './boardCamera'
 import { isAnimatedImage } from './BoardImageShape'
@@ -25,13 +26,18 @@ import { handleEnhancedBoardPaste, handleEnhancedMediaCopy } from './boardClipbo
 import type { NamingConfig } from './boardNaming'
 import { applyFlag } from './boardFlags'
 import { BoardViewpoints, goToViewpointNumber } from './boardViewpoints'
+import { BoardCompare, type CompareItem, type MediaReview } from './BoardCompare'
+import { BoardImageTools } from './BoardImageTools'
+import { BoardLasso } from './BoardLasso'
 
 // The bottom dock, in groups: navigate | organise | make. A divider is drawn between groups.
 const tools = [
 	{ id: 'select', label: 'Select', shortcut: 'V', icon: MousePointer2, group: 0 },
 	{ id: 'hand', label: 'Pan', shortcut: 'H', icon: Hand, group: 0 },
 	{ id: 'frame', label: 'Frame', shortcut: 'F', icon: Frame, group: 1 },
-	{ id: 'draw', label: 'Draw', shortcut: 'D', icon: Pencil, group: 2 },
+	{ id: 'draw', label: 'Pen', shortcut: 'D', icon: Pencil, group: 2 },
+	{ id: 'marker', label: 'Marker', shortcut: '', icon: PenLine, group: 2 },
+	{ id: 'highlight', label: 'Highlighter', shortcut: '', icon: Highlighter, group: 2 },
 	{ id: 'eraser', label: 'Eraser', shortcut: 'E', icon: Eraser, group: 2 },
 	{ id: 'note', label: 'Sticky', shortcut: 'N', icon: StickyNote, group: 2 },
 	{ id: 'text', label: 'Text', shortcut: 'T', icon: Type, group: 2 },
@@ -170,7 +176,7 @@ function ArrangeMenu({ editor, grid, setGrid }: { editor: Editor; grid: GridSett
 	}
 
 	return <><Dropdown.Root modal={false}>
-		<Dropdown.Trigger className="board-arrange">Arrange <ChevronDown size={14} /></Dropdown.Trigger>
+		<Dropdown.Trigger className="board-arrange" aria-label="Arrange">Arrange <ChevronDown size={14} /></Dropdown.Trigger>
 		<Dropdown.Portal>
 			<Dropdown.Content className="board-control-menu board-arrange-menu" align="end" sideOffset={10}
 				collisionPadding={10} onCloseAutoFocus={event => { event.preventDefault(); editor.focus() }}>
@@ -370,6 +376,7 @@ function SelectionBar({
 }) {
 	const bar = useRef<HTMLDivElement>(null)
 	const selection = useValue('Board selection', () => editor.getSelectedShapeIds(), [editor])
+	const [mediaReview, setMediaReview] = useState<MediaReview | null>(null)
 	const selectedMedia = useValue(
 		'Board selected media',
 		() => editor.getSelectedShapes().filter((s) => s.type === 'image' || s.type === 'video' || s.type === 'board-link'),
@@ -377,6 +384,11 @@ function SelectionBar({
 	)
 	const hasDownloadable = useValue('Board downloadable media',
 		() => getArrangeShapes(editor).some((s) => s.type === 'image' || s.type === 'video'), [editor])
+	const reviewItems = useValue('board review selection', () => getArrangeShapes(editor)
+		.filter((shape): shape is CompareItem => shape.type === 'image' || shape.type === 'video'), [editor])
+	const canCompare = reviewItems.length >= 2 && (reviewItems.every(item => item.type === 'image')
+		|| (reviewItems.length === 2 && reviewItems.every(item => item.type === 'video')))
+	const selectedImages = reviewItems.filter(item => item.type === 'image')
 	const readOnly = useValue('Board read only', () => editor.getIsReadonly(), [editor])
 	const video = selection.length === 1 && selectedMedia[0]?.type === 'video' ? selectedMedia[0] : null
 	const reviewTarget = useValue(reviewingVideoAtom)
@@ -387,7 +399,7 @@ function SelectionBar({
 	const grouped = useValue('Board selected group', () => editor.getSelectedShapes().some((s) => s.type === 'group'), [editor])
 	const frame = useValue('Board selected frame', () => {
 		const only = editor.getOnlySelectedShape()
-		return only?.type === 'frame' ? { id: only.id, empty: editor.getSortedChildIdsForParent(only.id).length === 0 } : null
+		return only?.type === 'frame' ? { id: only.id, empty: editor.getSortedChildIdsForParent(only.id).length === 0, autoGrid: getFrameGrid(only) } : null
 	}, [editor])
 	const frameable = useValue('Board frameable selection', () => getFrameableSelection(editor) !== null, [editor])
 	// 'spread': a lone pile; 'pile': a lone (unpiled) group or several loose items.
@@ -406,6 +418,16 @@ function SelectionBar({
 		const count = editor.getSelectedShapeIds().length
 		return editor.getFocusedGroup() ? `${count} selected · in group` : `${count} selected`
 	}, [editor])
+	const selectionKind = useValue('selection kind', () => editor.getOnlySelectedShape()?.type, [editor])
+	const arrow = useValue('selected arrow', () => {
+		const shape = editor.getOnlySelectedShape()
+		return shape?.type === 'arrow' && !editor.isShapeOrAncestorLocked(shape) ? shape : null
+	}, [editor])
+	const attachable = useValue('attachable drawing selection', () => {
+		const shapes = editor.getSelectedShapes()
+		return shapes.length > 1 && shapes.filter(shape => shape.type === 'image').length === 1
+			&& shapes.every(shape => ['image', 'draw', 'highlight'].includes(shape.type) && !editor.isShapeOrAncestorLocked(shape))
+	}, [editor])
 	useFloatingSelectionBar(editor, bar)
 	const run = (label: string, fn: () => void) => {
 		editor.markHistoryStoppingPoint(label)
@@ -415,8 +437,28 @@ function SelectionBar({
 	return <div ref={bar} className="board-selection-controls" role="group" aria-label="Selection actions" data-visible="false">
 		<span>{summary}</span>
 		<StyleMenu editor={editor} />
+		{arrow && !readOnly && <div className="board-arrow-routes" role="group" aria-label="Arrow route">
+			{([['Straight', 'arc', 0, Minus], ['Elbow', 'elbow', 0, CornerUpRight], ['Curve', 'arc', arrow.props.bend || 40, Spline]] as const)
+				.map(([label, kind, bend, Icon]) => <button key={label} type="button" aria-label={`${label} arrow`} title={label}
+					aria-pressed={arrow.props.kind === kind && (kind === 'elbow' || arrow.props.bend === bend)}
+					onClick={() => run(`${label} arrow`, () => editor.updateShape({ id: arrow.id, type: 'arrow', props: { kind, bend } }))}><Icon size={15} /></button>)}
+			<button type="button" aria-label="Edit arrow label" title="Edit arrow label" onClick={() => { editor.setEditingShape(arrow.id); editor.focus() }}><Type size={15} /></button>
+		</div>}
+		{selectedImages.length > 0 && selectedImages.length === reviewItems.length && <BoardImageTools editor={editor} images={selectedImages} />}
 		<ArrangeMenu editor={editor} grid={grid} setGrid={setGrid} />
 		<CropMaskMenu editor={editor} />
+		{selectionKind && <button type="button" title="Select items of the same type" aria-label="Select items of the same type"
+			onClick={() => {
+				const ids = editor.getSortedChildIdsForParent(editor.getFocusedGroupId())
+					.filter(id => editor.getShape(id)?.type === selectionKind && !editor.isShapeOrAncestorLocked(id))
+				editor.setSelectedShapes(ids)
+				editor.focus()
+			}}><Scan size={16} /></button>}
+		{canCompare && <button type="button" aria-label="Compare media" title="Compare"
+			onClick={() => setMediaReview({ kind: 'compare', items: reviewItems })}><Columns2 size={16} /></button>}
+		{reviewItems.length > 0 && !readOnly && <button type="button" aria-label="Cull media" title="Cull"
+			onClick={() => setMediaReview({ kind: 'cull', items: reviewItems })}><Flag size={16} /></button>}
+		{mediaReview && <BoardCompare editor={editor} review={mediaReview} onClose={() => setMediaReview(null)} />}
 		{video && !readOnly && (
 			<button type="button" title="Video review" aria-label="Video review" aria-pressed={reviewing}
 				onClick={() => {
@@ -446,6 +488,16 @@ function SelectionBar({
 			</button>
 		)}
 		{!readOnly && frame && <>
+			<button type="button" aria-label="Auto grid" title="Auto grid for this frame" aria-pressed={!!frame.autoGrid}
+				onClick={() => {
+					const shape = editor.getShape(frame.id)
+					if (shape?.type !== 'frame' || editor.isShapeOrAncestorLocked(shape)) return
+					const next = frame.autoGrid ? null : { columns: grid.columns, gap: grid.gap }
+					run(next ? 'Enable frame auto grid' : 'Disable frame auto grid', () => {
+						editor.updateShape({ id: frame.id, type: 'frame', meta: { boardFrameGrid: next } })
+						if (next) editor.updateShapes(layoutFrameGrid(editor, shape, next))
+					})
+				}}><Layers2 size={16} /></button>
 			<button type="button" title="Rename frame" aria-label="Rename frame" onClick={() => {
 				editor.select(frame.id)
 				editor.setEditingShape(frame.id)
@@ -472,7 +524,8 @@ function SelectionBar({
 			</button>
 		)}
 		{!readOnly && !grouped && selection.length > 1 && (
-			<button type="button" title="Group (G)" aria-label="Group" onClick={() => run('Group', () => editor.groupShapes(selection))}>
+			<button type="button" title={attachable ? 'Attach drawings (G)' : 'Group (G)'} aria-label={attachable ? 'Attach drawings' : 'Group'}
+				onClick={() => run(attachable ? 'Attach drawings' : 'Group', () => editor.groupShapes(selection))}>
 				<Group size={17} />
 			</button>
 		)}
@@ -528,6 +581,9 @@ export function BoardCanvasControls({
 	const input = useRef<HTMLInputElement>(null)
 	const folderInput = useRef<HTMLInputElement>(null)
 	const activeTool = useValue('active Board tool', () => editor.getCurrentToolId(), [editor])
+	const drawSize = useValue('drawing size', () => editor.getStyleForNextShape(DefaultSizeStyle), [editor])
+	const strokeColor = useValue('drawing colour', () => editor.getStyleForNextShape(DefaultColorStyle), [editor])
+	const activeDockTool = activeTool === 'draw' && drawSize === 'l' ? 'marker' : activeTool
 	const readOnly = useValue('Board read only', () => editor.getIsReadonly(), [editor])
 	const hasSelection = useValue('Board has selection', () => editor.getSelectedShapeIds().length > 0, [editor])
 	const canUndo = useValue('Board can undo', () => editor.canUndo(), [editor])
@@ -535,6 +591,7 @@ export function BoardCanvasControls({
 	const smartAuto = useValue('Board smart autoplay', () => smartAutoplayAtom.get(), [])
 	const isCroppingVideo = useValue('Board cropping video', () => croppingVideoIdAtom.get() !== null, [])
 	const [grid, setGrid] = useState(defaultGrid)
+	const [lasso, setLasso] = useState(false)
 	const [renameOpen, setRenameOpen] = useState(false)
 	const [namesToast, setNamesToast] = useState<string | null>(null)
 	const namesToastTimer = useRef<number | null>(null)
@@ -547,7 +604,11 @@ export function BoardCanvasControls({
 	const onMediaLabelsChangeRef = useRef(onMediaLabelsChange)
 	onMediaLabelsChangeRef.current = onMediaLabelsChange
 	const selectTool = (id: string) => {
-		editor.setCurrentTool(id)
+		setLasso(false)
+		if (id === 'draw' || id === 'marker' || id === 'highlight') {
+			editor.setStyleForNextShapes(DefaultSizeStyle, id === 'draw' ? 's' : id === 'marker' ? 'l' : 'xl')
+		}
+		editor.setCurrentTool(id === 'marker' ? 'draw' : id)
 		editor.focus()
 	}
 	const showToast = (message: string | null, ms = 1300) => {
@@ -778,12 +839,25 @@ export function BoardCanvasControls({
 	const dockTools = tools.filter(tool => !readOnly || tool.id === 'select' || tool.id === 'hand')
 	return <div className="board-canvas-controls">
 		<BoardViewpoints editor={editor} />
+		{lasso && <BoardLasso editor={editor} onClose={() => setLasso(false)} />}
+		{!lasso && (activeTool === 'draw' || activeTool === 'highlight') && <div className="board-stroke-options" role="toolbar" aria-label="Drawing options">
+			{([['black', '#222'], ['grey', '#777'], ['red', '#a73733'], ['orange', '#bb6b2c'], ['green', '#507354']] as const)
+				.map(([color, hex]) => <button key={color} type="button" aria-label={`Stroke colour: ${color}`} aria-pressed={strokeColor === color}
+					onClick={() => { editor.setStyleForNextShapes(DefaultColorStyle, color); editor.focus() }}>
+					<span style={{ background: hex }} />
+				</button>)}
+			{activeTool === 'draw' && <span><kbd>Shift</kbd> Straight stroke</span>}
+		</div>}
 		<div className="board-tool-rail" role="toolbar" aria-label="Tools">
 			{dockTools.map(({ id, label, shortcut, icon: Icon, group }, i) => <Fragment key={id}>
 				{i > 0 && dockTools[i - 1].group !== group && <span className="board-tool-divider" aria-hidden="true" />}
-				<button type="button" className="board-tool" data-tool={id} data-tip={`${label} · ${shortcut}`} aria-label={label} aria-pressed={activeTool === id} title={`${label} (${shortcut})`} onClick={() => selectTool(id)}>
+				<button type="button" className="board-tool" data-tool={id} data-tip={shortcut ? `${label} · ${shortcut}` : label} aria-label={label} aria-pressed={activeDockTool === id} title={shortcut ? `${label} (${shortcut})` : label} onClick={() => selectTool(id)}>
 					<Icon size={17} strokeWidth={1.7} /><span>{label}</span><kbd>{shortcut}</kbd>
 				</button>
+				{id === 'select' && <button type="button" className="board-tool" aria-label="Lasso selection" title="Lasso selection"
+					data-tip="Lasso selection" aria-pressed={lasso} onClick={() => { editor.setCurrentTool('select'); setLasso(value => !value) }}>
+					<Lasso size={17} strokeWidth={1.7} />
+				</button>}
 			</Fragment>)}
 			{!readOnly && <>
 				<input ref={input} type="file" accept="image/*,video/*" multiple hidden onChange={event => {

@@ -31,14 +31,14 @@ function sortReadingOrder(frames: { id: TLShapeId; x: number; y: number; h: numb
 	return rows.flatMap(row => row.sort((a, b) => a.x - b.x)).map(frame => frame.id)
 }
 
-export function getViewpointIds(editor: Editor) {
+export function getViewpointIds(editor: Editor, limit = MAX_VIEWPOINTS) {
 	const frames: { id: TLShapeId; x: number; y: number; h: number }[] = []
 	for (const id of editor.getSortedChildIdsForParent(editor.getCurrentPageId())) {
 		const shape = editor.getShape(id)
 		const b = shape?.type === 'frame' ? editor.getShapePageBounds(shape) : null
 		if (b) frames.push({ id, x: b.minX, y: b.minY, h: b.h })
 	}
-	return sortReadingOrder(frames).slice(0, MAX_VIEWPOINTS)
+	return sortReadingOrder(frames).slice(0, limit)
 }
 
 export function goToViewpoint(editor: Editor, id: TLShapeId | 'overview') {

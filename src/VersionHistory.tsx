@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import type { Editor } from 'tldraw'
-import { History, RotateCcw } from 'lucide-react'
+import { Plus, RotateCcw } from 'lucide-react'
 import { Button } from './components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './components/ui/dialog'
 import {
 	AUTO_VERSION_INTERVAL_MS,
 	MAX_VERSIONS,
+	compareVersion,
 	listVersions,
 	restoreVersion,
 	saveVersion,
@@ -62,11 +63,16 @@ export function VersionHistoryDialog({ editor, boardId, open, onOpenChange }: { 
 	const [versions, setVersions] = useState<BoardVersionSummary[] | null>(null)
 	const [busy, setBusy] = useState<string | null>(null)
 	const [message, setMessage] = useState('')
+	const [name, setName] = useState('')
+	const [selected, setSelected] = useState<string | null>(null)
+	const current = versions?.find(version => version.id === selected)
 
 	const refresh = () => listVersions(boardId).then(setVersions).catch(() => setVersions([]))
 	useEffect(() => {
 		if (!open) return
 		setMessage('')
+		setSelected(null)
+		setName('')
 		void refresh()
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [open, boardId])
@@ -75,11 +81,26 @@ export function VersionHistoryDialog({ editor, boardId, open, onOpenChange }: { 
 		if (!editor) return
 		setBusy('save')
 		try {
-			await saveVersion(editor, boardId, 'manual', true)
+			const saved = await saveVersion(editor, boardId, 'manual', true, name)
+			setName('')
+			setSelected(saved?.id ?? null)
 			setMessage('Version saved.')
 			await refresh()
 		} catch (error) {
 			setMessage(error instanceof Error ? error.message : 'Could not save a version.')
+		} finally {
+			setBusy(null)
+		}
+	}
+
+	const compare = async () => {
+		if (!editor || !current) return
+		setBusy('compare')
+		try {
+			const change = await compareVersion(editor, boardId, current.id)
+			setMessage(`${change.added} added · ${change.changed} changed · ${change.removed} removed since this version`)
+		} catch (error) {
+			setMessage(error instanceof Error ? error.message : 'Could not compare versions.')
 		} finally {
 			setBusy(null)
 		}
@@ -101,35 +122,33 @@ export function VersionHistoryDialog({ editor, boardId, open, onOpenChange }: { 
 
 	return (
 		<Dialog open={open} onOpenChange={(next) => { if (!busy) onOpenChange(next) }}>
-			<DialogContent className="miro-modal whiteboard-dialog board-versions-dialog">
-				<div className="modal-icon"><History size={20} /></div>
-				<DialogTitle>Version history</DialogTitle>
+			<DialogContent className="whiteboard-dialog board-versions-dialog">
+				<DialogTitle>History</DialogTitle>
 				<DialogDescription>
-					Board saves a version when you open it and every 10 minutes while you edit, keeping the last {MAX_VERSIONS}. Restoring saves the current board first, so you can always go back.
+					The latest {MAX_VERSIONS} versions stay on this device. Restoring saves the current board first.
 				</DialogDescription>
-				<Button className="dialog-action" type="button" disabled={!editor || busy !== null} onClick={saveNow}>
-					{busy === 'save' ? 'Saving…' : 'Save version now'}
-				</Button>
+				<form className="board-history-actions" onSubmit={event => { event.preventDefault(); void saveNow() }}>
+					<input aria-label="Version name" placeholder="Name this version" value={name} maxLength={80} onChange={event => setName(event.target.value)} />
+					<Button type="submit" disabled={!editor || busy !== null}><Plus size={15} />{busy === 'save' ? 'Saving…' : 'Save'}</Button>
+				</form>
 				{message && <p role="status">{message}</p>}
 				<ol className="board-versions-list" aria-label="Saved versions">
 					{versions === null && <li className="board-versions-empty">Loading…</li>}
 					{versions?.length === 0 && <li className="board-versions-empty">No versions yet.</li>}
 					{versions?.map((version, index) => (
 						<li key={version.id}>
-							<div>
-								<strong>{formatWhen(version.createdAt)}</strong>
-								<span>
-									{REASON_LABEL[version.reason]} · {version.shapeCount} {version.shapeCount === 1 ? 'item' : 'items'}
-									{version.pageCount > 1 ? ` · ${version.pageCount} pages` : ''}
-									{index === 0 ? ' · Latest' : ''}
-								</span>
-							</div>
-							<Button variant="ghost" size="sm" type="button" disabled={!editor || busy !== null} onClick={() => void restore(version)} aria-label={`Restore version from ${formatWhen(version.createdAt)}`}>
-								<RotateCcw size={14} />{busy === version.id ? 'Restoring…' : 'Restore'}
-							</Button>
+							<button type="button" className="board-history-row" aria-pressed={selected === version.id} disabled={busy !== null}
+								onClick={() => { setSelected(version.id); setMessage('') }}>
+								<strong>{version.name || formatWhen(version.createdAt)}</strong>
+								<span>{version.name ? `${formatWhen(version.createdAt)} · ` : ''}{REASON_LABEL[version.reason]} · {version.shapeCount} {version.shapeCount === 1 ? 'item' : 'items'}{index === 0 ? ' · Latest' : ''}</span>
+							</button>
 						</li>
 					))}
 				</ol>
+				{current && <footer className="board-history-actions">
+					<Button variant="outline" type="button" disabled={!editor || busy !== null} onClick={() => void compare()}>Compare with now</Button>
+					<Button type="button" disabled={!editor || busy !== null} onClick={() => void restore(current)}><RotateCcw size={14} />{busy === current.id ? 'Restoring…' : 'Restore this version'}</Button>
+				</footer>}
 			</DialogContent>
 		</Dialog>
 	)

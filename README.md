@@ -6,6 +6,13 @@ Board is a single-user-first infinite canvas for visual thinking, research, crea
 
 Board follows semantic versioning (`major.minor.patch`). The canonical version is the `version` field in `package.json`; the interface and browser title always render it together with the product name, such as `Board v0.2.0`. Increment the patch for fixes, minor for backward-compatible features, and major for incompatible document or workflow changes.
 
+## Board v1.10.0
+
+- Outline, optional frame auto-grid, lasso selection, drawing presets and contextual arrow controls extend the sandbox canvas.
+- Rename uses pattern tokens or find-and-replace, with a before-and-after preview. Images have a dedicated menu for transforms and inspection.
+- Cull adds picks, rejects, ratings and a filmstrip. Compare images in rounds or synchronize two videos with a frame offset.
+- Video review pins text and drawings to frames. History supports named versions and comparing what changed before restoring.
+
 ## Board v1.9.0
 
 - Boards opens in a full-width gallery with larger previews, a compact header, and a solid New board tile.

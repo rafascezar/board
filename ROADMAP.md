@@ -479,3 +479,39 @@ Profiled with Chrome traces (headless Chrome 159 through CDP, plus the Onlook El
 - The production app's Boards screen uses a compact header and a full-width gallery with three desktop columns, unframed previews, and a solid New board tile. Verified the heading, preview grid, board menus and backup entry point in the live Windows preview.
 - The versioned production build passed. Native desktop verification, on-frame drawing and synchronized take comparison remain open.
 - Published the v1.9.0 source release on GitHub and verified the owner-only Board Site deployment from the same release tree. The Site retained its existing access policy.
+
+### Board v1.10.0 · Design Explo_04 screen review
+
+Compared the 25 Explo_04 reference frames against the pre-redesign v1.8.0 source and the live app. The studies cover canvas states and tools as well as full app screens.
+
+| Reference | Live app |
+| --- | --- |
+| Board overview | Bottom dock, numbered frame viewpoints, and a neutral file-drop cue. |
+| Outline & viewpoints | Outline lists top-level sections in spatial order, with child counts and numbered shortcuts. |
+| Frames & groups | Groups and piles reuse the existing model. Frames can opt into automatic layout with the current Tidy columns and gap. |
+| Selecting | Freeform lasso and a same-type action join the existing selection and grouping controls. The lasso matches item centres. |
+| Drawing | Pen, Marker, and Highlighter share a contextual colour strip. Shift draws a straight segment, and the selection bar can attach strokes to an image by grouping them. |
+| Arrows | Selected connectors expose straight, elbow and curved routes and a label action. Style retains endpoints, stroke and colour. |
+| Rename | Pattern tokens and find-and-replace share the existing naming flow, with ordering and before-and-after rows. |
+| Cull | The selection opens a media review stage with a filmstrip, flags, stars and keyboard navigation. |
+| Flags on board | Picks, rejects and unflagged items use the existing board filter and marks. |
+| Compare | Images support side by side, wipe, overlay and difference. Keep A or B flags a winner and advances through the remaining selection. |
+| Video review | The on-canvas transport opens a notes rail. Notes and drawings are pinned to the paused time and can be resolved. |
+| Compare takes | A pair of videos shares transport and frame stepping, with a configurable offset, frame rate and comparison layout. |
+| Image tools | Images expose flip, 90° rotation, actual-size zoom, greyscale preview and colour picking where supported. Crop and opacity retain their existing controls. |
+| Arrange | Alignment, spacing, stacking, sorting, sizing and grouping remain in the existing selection menu. |
+| Tidy | Grid settings and live canvas spacing retain their existing controls. |
+| Layers | Contiguous selections form one ink block. Reordering, locking, Search and Similar retain their existing controls. |
+| Style | Shared monochrome options continue to reflect the selected shape type. |
+| Frames & menu | The frame actions and context menu remain available, alongside Auto grid. |
+| Crop | Freeform crop, aspect presets, masks and reset remain available. |
+| Video on canvas | The existing paused-frame transport remains available outside review. |
+| Boards | Full-width preview gallery, compact app bar, board menus and backup restore. |
+| New board & pages | Existing creation and page management remain available through the gallery and canvas header. |
+| History | A named history drawer with ink-selected rows, compare counts and an explicit restore action. |
+| Dark & canvas | The same controls use inverse ink and the saved canvas background, grid and snap settings. |
+| System | Shared monochrome chrome, contextual controls and spatial magenta across the app. |
+
+Verified in the live Windows web preview: outline navigation controls, auto-grid reflow on child addition, lasso selection, image wipe, cull flag and advance, two-take play/pause and offset, drawing-note persistence in the shape record, rename token preview, history comparison, drawing tool activation, and the Pages, Arrange, Crop, Style, Canvas and Image entry points. The dark ink tokens were checked on the live canvas. Existing media used for review was restored after testing.
+
+The history comparison reports record changes. Ghosted historical content and per-version thumbnails remain in the study. Canvas sections stay as frames on the board. Native desktop and physical touch verification remain open.

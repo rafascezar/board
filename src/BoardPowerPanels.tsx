@@ -10,8 +10,9 @@ import {
 	getShapeSearchLabel, getShapeTags, removeTagFromShapes, searchBoardShapes,
 	type DuplicateGroup, type SimilarMatch,
 } from './boardDelight'
+import { getViewpointIds, goToViewpoint, MAX_VIEWPOINTS } from './boardViewpoints'
 
-export type SidePanelTab = 'layers' | 'search' | 'similar'
+export type SidePanelTab = 'outline' | 'layers' | 'search' | 'similar'
 const LAYER_FILTERS = ['image', 'video', 'board-link', 'frame', 'note'] as const
 
 function ShapeIcon({ type }: { type: string }) {
@@ -66,6 +67,7 @@ export function BoardSidePanel({
 	const selectedIds = useValue('side panel selected', () => editor.getSelectedShapeIds(), [editor])
 	const readOnly = useValue('side panel read only', () => editor.getIsReadonly(), [editor])
 	const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds])
+	const sectionIds = useMemo(() => tab === 'outline' ? getViewpointIds(editor, Infinity) : [], [editor, shapes, tab])
 
 	const allTags = useMemo(() => {
 		const counts = new Map<string, number>()
@@ -364,6 +366,7 @@ export function BoardSidePanel({
 		<aside className="board-side-panel" aria-label="Board inspector">
 			<header className="board-side-panel-header">
 				<div className="board-side-tabs" role="tablist">
+					<button type="button" role="tab" aria-selected={tab === 'outline'} onClick={() => onTabChange('outline')}>Outline</button>
 					<button type="button" role="tab" aria-selected={tab === 'layers'} onClick={() => onTabChange('layers')}>
 						<Layers size={15} /> Layers
 					</button>
@@ -378,6 +381,26 @@ export function BoardSidePanel({
 					<X size={16} />
 				</button>
 			</header>
+
+			{tab === 'outline' && <div className="board-side-body" role="tabpanel" aria-label="Outline">
+				<ul className="board-layer-list board-outline-list">
+					<li><button type="button" className="board-layer-item" onClick={() => goToViewpoint(editor, 'overview')}>
+						<Layers size={14} /><span>Overview</span>
+					</button></li>
+					{sectionIds.map((id, index) => {
+						const shape = shapes.find(item => item.id === id)
+						if (shape?.type !== 'frame') return null
+						const count = editor.getSortedChildIdsForParent(id).length
+						return <li className={selectedSet.has(id) ? 'is-selected' : undefined} key={id}>
+							<button type="button" className="board-layer-item" onClick={() => { editor.select(id); goToViewpoint(editor, id) }}>
+								<Frame size={14} /><span>{shape.props.name.trim() || 'Frame'}<small>{count} {count === 1 ? 'item' : 'items'}</small></span>
+								{index < MAX_VIEWPOINTS && <kbd>{index + 1}</kbd>}
+							</button>
+						</li>
+					})}
+					{sectionIds.length === 0 && <li className="board-side-empty">Add a frame to create a section.</li>}
+				</ul>
+			</div>}
 
 			{tab === 'layers' && (
 				<div className="board-side-body">

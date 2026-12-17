@@ -27,6 +27,7 @@ import { handleVideoReviewKey } from './boardVideoReview'
 import { BoardCanvasControls, BoardPages } from './BoardCanvasControls'
 import { BoardMinimap } from './BoardMinimap'
 import { BoardSidePanel, type SidePanelTab } from './BoardPowerPanels'
+import { BoardReviewNotes } from './BoardReviewNotes'
 import { FocusView } from './FocusView'
 import { CloudImportDialog } from './CloudImportDialog'
 import {
@@ -217,6 +218,8 @@ function App() {
 	const [focusShapeId, setFocusShapeId] = useState<TLShapeId | null>(null)
 	const [showMinimap, setShowMinimap] = useState(false)
 	const [sidePanelTab, setSidePanelTab] = useState<SidePanelTab | null>(null)
+	const [isFileOverCanvas, setIsFileOverCanvas] = useState(false)
+	const fileDragDepth = useRef(0)
 	const [showCloudImport, setShowCloudImport] = useState(false)
 	const darkBoard = darkOverride ?? Boolean(activeBoard?.settings?.darkMode)
 
@@ -552,7 +555,7 @@ function App() {
 			case 'focus': if (media[0]) setFocusShapeId(media[0].id); break
 			case 'arrange':
 				editor.select(...media.slice(0, 6).map((shape) => shape.id))
-				later(() => pressTrigger('.board-selection-controls .board-arrange'))
+				later(() => pressTrigger('.board-selection-controls [aria-label="Arrange"]'))
 				break
 			case 'canvas': later(() => pressTrigger('button[aria-label="Canvas settings"]')); break
 			case 'link': setShowCloudImport(true); break
@@ -757,6 +760,8 @@ function App() {
 	}
 
 	const handleCanvasDropCapture = (event: React.DragEvent<HTMLDivElement>) => {
+		fileDragDepth.current = 0
+		setIsFileOverCanvas(false)
 		if (!editorRef.current || editorRef.current.getIsReadonly()) return
 		// While placeholders wait for their files, any file drop goes through the folder import so it can fill them.
 		const resuming = event.dataTransfer.types.includes('Files') && findUnfinishedImports(editorRef.current).length > 0
@@ -1021,7 +1026,7 @@ function App() {
 					{editor && <BoardPages editor={editor} />}
 				</div>
 				<div className="board-header-actions">
-					{LOCAL_ONLY ? <span className="whiteboard-sync"><span className="sync-dot" aria-hidden="true" />Local only</span> : <Button className="whiteboard-sync" variant="ghost" size="sm" type="button" onClick={() => setShowCloud(true)} aria-label="Cloud sync" title={cloudLabel} data-synced={cloudLabel === 'Synced'}>
+						{!LOCAL_ONLY && <Button className="whiteboard-sync" variant="ghost" size="sm" type="button" onClick={() => setShowCloud(true)} aria-label="Cloud sync" title={cloudLabel} data-synced={cloudLabel === 'Synced'}>
 						{cloudLabel === 'Synced' ? <Check size={15} /> : <Cloud size={15} />}<span>{cloudLabel}</span>
 					</Button>}
 					<div className="whiteboard-canvas-actions">
@@ -1036,7 +1041,17 @@ function App() {
 				</div>
 			</header>
 			<div className="canvas-workspace" style={{ '--board-background': getBoardBackground(activeBoard.settings, darkBoard) } as React.CSSProperties}>
-				<div className="canvas-area" onDropCapture={handleCanvasDropCapture}>
+				<div className="canvas-area" onDropCapture={handleCanvasDropCapture}
+					onDragEnterCapture={event => {
+						if (!editorRef.current || editorRef.current.getIsReadonly() || !event.dataTransfer.types.includes('Files')) return
+						fileDragDepth.current++
+						setIsFileOverCanvas(true)
+					}}
+					onDragLeaveCapture={() => {
+						fileDragDepth.current = Math.max(0, fileDragDepth.current - 1)
+						if (fileDragDepth.current === 0) setIsFileOverCanvas(false)
+					}}>
+					{isFileOverCanvas && <div className="board-drop-cue" role="status">Drop files on the canvas</div>}
 					{syncNotice}
 					{folderProgress && (
 						<div className="board-folder-progress" role="status" aria-live="polite">
@@ -1075,9 +1090,9 @@ function App() {
 						/>
 					)}
 					{editor && showMinimap && <BoardMinimap editor={editor} onClose={() => setShowMinimap(false)} />}
-					{editor && sidePanelTab && (
+					{editor && <BoardReviewNotes editor={editor} fallback={sidePanelTab &&
 						<BoardSidePanel editor={editor} tab={sidePanelTab} onTabChange={setSidePanelTab} onClose={() => setSidePanelTab(null)} />
-					)}
+					} />}
 					{editor && focusShapeId && <FocusView editor={editor} initialShapeId={focusShapeId} onClose={() => setFocusShapeId(null)} />}
 				</div>
 			</div>

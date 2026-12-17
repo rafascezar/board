@@ -87,6 +87,22 @@ export function buildItemName(baseName: string, index: number, total: number, co
 	return `${clean}${config.separator}${formatCounter(config.start + index, config.format)}`
 }
 
+export function buildPatternName(editor: Editor, shape: TLShape, pattern: string, index: number, total: number, config: NamingConfig) {
+	const tokens = /\{(number|original|frame|section|size|date)\}/g
+	if (!pattern.match(tokens)) return buildItemName(pattern, index, total, config)
+	const frame = shape.type === 'frame' ? shape : editor.findShapeAncestor(shape, item => item.type === 'frame')
+	const bounds = editor.getShapePageBounds(shape)
+	const values: Record<string, string> = {
+		number: formatCounter(config.start + index, config.format),
+		original: stripFileExtension(getShapeOriginalName(editor, shape) || getShapeCustomName(shape) || shape.type),
+		frame: frame?.type === 'frame' ? frame.props.name : '',
+		section: frame?.type === 'frame' ? frame.props.name : '',
+		size: bounds ? `${Math.round(bounds.w)}x${Math.round(bounds.h)}` : '',
+		date: new Date().toLocaleDateString('sv-SE'),
+	}
+	return pattern.replace(tokens, (_, token) => values[token]).trim()
+}
+
 const GENERATED_PLACEHOLDER_NAMES = new Set(['tldrawfile', 'blob'])
 
 export function stripFileExtension(name: string): string {
@@ -178,17 +194,20 @@ export function inferInitialBaseName(editor: Editor, targets: TLShape[]): string
 	return ''
 }
 
-export function applyNamesToTargets(editor: Editor, targets: TLShape[], baseName: string, config: NamingConfig) {
+export function applyNamesToTargets(editor: Editor, targets: TLShape[], baseName: string, config: NamingConfig, replace?: { find: string; with: string }) {
 	if (!targets.length || editor.getIsReadonly()) return
 	const clean = baseName.trim()
 	editor.markHistoryStoppingPoint(clean ? (targets.length > 1 ? 'Batch name selection' : 'Name item') : 'Clear names')
-	const updates = targets.map((shape, index) => {
-		const nextName = clean ? buildItemName(clean, index, targets.length, config) : ''
+	const updates = targets.flatMap((shape, index) => {
+		const source = getShapeDisplayName(editor, shape)?.name || ''
+		if (replace && (!replace.find || !source.includes(replace.find))) return []
+		const nextName = replace?.find ? source.split(replace.find).join(replace.with).trim()
+			: clean ? buildPatternName(editor, shape, clean, index, targets.length, config) : ''
 		const nextMeta = { ...(shape.meta ?? {}), boardName: nextName || null }
 		if (shape.type === 'frame' && nextName) {
-			return { id: shape.id, type: shape.type, meta: nextMeta, props: { name: nextName } }
+			return [{ id: shape.id, type: shape.type, meta: nextMeta, props: { name: nextName } }]
 		}
-		return { id: shape.id, type: shape.type, meta: nextMeta }
+		return [{ id: shape.id, type: shape.type, meta: nextMeta }]
 	})
 	editor.updateShapes(updates as never)
 }
