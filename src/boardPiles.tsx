@@ -155,7 +155,7 @@ export function BoardPileBadges() {
 		<div className="board-pile-badges">
 			{badges.map(badge => (
 				<button key={badge.id} type="button" className="board-pile-badge" style={{ transform: `translate3d(${Math.round(badge.x)}px, ${Math.round(badge.y)}px, 0) translate(-60%, -40%)` }}
-					title="Spread pile (P)" aria-label={`Spread pile of ${badge.count} items`}
+					title="Spread pile (Shift+P)" aria-label={`Spread pile of ${badge.count} items`}
 					onPointerDown={event => event.stopPropagation()}
 					onClick={() => { editor.select(badge.id); spreadGroup(editor, badge.id); editor.focus() }}>
 					{badge.count}

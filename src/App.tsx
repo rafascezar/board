@@ -22,6 +22,8 @@ import { BoardVideoCropOverlay } from './BoardVideoCropOverlay'
 import { boardNamingAtom, getBoardNamingConfig, saveNamingDefaults, type NamingConfig } from './boardNaming'
 import { getBoardMediaLabels, mediaLabelsAtom, saveDefaultMediaLabels } from './boardMediaState'
 import { BoardPileBadges } from './boardPiles'
+import { BoardFlagMarks } from './boardFlags'
+import { handleVideoReviewKey } from './boardVideoReview'
 import { BoardCanvasControls, BoardPages } from './BoardCanvasControls'
 import { BoardMinimap } from './BoardMinimap'
 import { BoardSidePanel, type SidePanelTab } from './BoardPowerPanels'
@@ -134,6 +136,7 @@ function BoardCanvasOverlays() {
 			<BoardVideoCropOverlay />
 			<BoardGutterSpacing />
 			<BoardPileBadges />
+			<BoardFlagMarks />
 		</>
 	)
 }
@@ -669,8 +672,14 @@ function App() {
 			})
 		}
 		const onArrow = (event: KeyboardEvent) => {
-			if (!['ArrowLeft', 'ArrowRight'].includes(event.key) || event.altKey || event.shiftKey || event.ctrlKey || event.metaKey ||
-				(event.target instanceof Element && event.target.closest('input,textarea,[contenteditable],[role="dialog"],[role="menu"]'))) return
+			const inField = event.target instanceof Element && event.target.closest('input,textarea,[contenteditable],[role="dialog"],[role="menu"]')
+			// I / O / M / J / K / L review a lone selected video (boardVideoReview.ts).
+			if (!inField && !event.repeat && handleVideoReviewKey(editor, event)) {
+				event.preventDefault()
+				event.stopPropagation()
+				return
+			}
+			if (!['ArrowLeft', 'ArrowRight'].includes(event.key) || event.altKey || event.shiftKey || event.ctrlKey || event.metaKey || inField) return
 			const shape = editor.getOnlySelectedShape()
 			const editingId = editor.getEditingShapeId()
 			if (!shape || (editingId && editingId !== shape.id)) return

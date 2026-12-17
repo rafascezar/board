@@ -293,20 +293,20 @@ body,
 
 
 /* ==========================================================================
-   2. SLIM LEFT MONOCHROME TOOL CAPSULE + INSTANT HOVER TOOLTIPS
+   2. BOTTOM-CENTRE TOOL DOCK + INSTANT HOVER TOOLTIPS
+   One dock for every tool (FigJam / PureRef style). Each tool shows its key.
    ========================================================================== */
 .board-tool-rail {
-	inset: 50% auto auto var(--ds-edge);
-	transform: translateY(-50%);
+	inset: auto auto calc(var(--ds-edge) + env(safe-area-inset-bottom)) 50%;
+	transform: translateX(-50%);
 	display: flex;
-	flex-direction: column;
+	flex-direction: row;
 	align-items: center;
 	gap: 2px;
-	width: 44px;
+	height: 48px;
 	padding: 5px;
 	border: 1px solid var(--ds-border);
-	border-bottom-width: 1px;
-	border-radius: var(--ds-radius-pill);
+	border-radius: 18px;
 	background: var(--ds-glass);
 	backdrop-filter: none;
 	-webkit-backdrop-filter: none;
@@ -317,9 +317,9 @@ body,
 
 .board-tool-divider {
 	display: block;
-	width: 18px;
-	height: 1px;
-	margin: 3px 0;
+	width: 1px;
+	height: 22px;
+	margin: 0 5px;
 	background: var(--ds-border);
 	flex-shrink: 0;
 }
@@ -329,17 +329,32 @@ body,
 .board-tool[data-tool='draw'],
 .board-tool[data-tool='media'] {
 	position: relative;
-	width: 34px;
-	min-width: 34px;
-	height: 34px;
-	min-height: 34px;
+	width: 36px;
+	min-width: 36px;
+	height: 36px;
+	min-height: 36px;
 	padding: 0;
-	border-radius: var(--ds-radius-pill);
+	border-radius: 12px;
 	color: var(--ds-ink-secondary);
 	transition: background-color 140ms ease, color 140ms ease, transform 120ms ease;
 }
 .board-tool-rail .board-tool span {
 	display: none;
+}
+.board-tool-rail .board-tool kbd {
+	position: absolute;
+	right: 3px;
+	top: 2px;
+	font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+	font-size: 8.5px;
+	line-height: 1;
+	color: var(--ds-ink-muted);
+	opacity: .7;
+	pointer-events: none;
+}
+.board-tool-rail .board-tool[aria-pressed='true'] kbd {
+	color: var(--ds-ink-on-solid);
+	opacity: .5;
 }
 .board-tool-rail .board-tool:hover {
 	background: var(--ds-surface-muted);
@@ -354,28 +369,22 @@ body,
 	box-shadow: none;
 }
 
-@media (max-height: 620px) {
+/* Too narrow for a centred dock beside the camera bar: dock to the left instead. */
+@media (max-width: 1180px) and (min-width: 641px) {
 	.board-tool-rail {
-		width: 40px;
-		padding: 4px;
-		gap: 1px;
-	}
-	.board-tool-rail .board-tool {
-		width: 30px;
-		min-width: 30px;
-		height: 30px;
-		min-height: 30px;
+		left: var(--ds-edge);
+		transform: none;
 	}
 }
 
-/* Crisp Swiss side tooltip on desktop hover */
+/* Crisp Swiss tooltip above the dock on desktop hover */
 @media (hover: hover) and (min-width: 641px) {
 	.board-tool-rail .board-tool[data-tip]::after {
 		content: attr(data-tip);
 		position: absolute;
-		left: calc(100% + 10px);
-		top: 50%;
-		transform: translateY(-50%) translateX(-3px);
+		left: 50%;
+		bottom: calc(100% + 12px);
+		transform: translateX(-50%) translateY(3px);
 		padding: 5px 9px;
 		border-radius: 7px;
 		background: var(--ds-ink);
@@ -393,8 +402,135 @@ body,
 	}
 	.board-tool-rail .board-tool[data-tip]:hover::after {
 		opacity: 1;
-		transform: translateY(-50%) translateX(0);
+		transform: translateX(-50%) translateY(0);
 	}
+}
+
+/* Viewpoints (boardViewpoints.tsx): the page's frames as numbered places, top centre. */
+.board-viewpoints {
+	position: absolute;
+	top: var(--ds-edge);
+	left: 50%;
+	transform: translateX(-50%);
+	z-index: 46;
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	height: var(--ds-pill-h);
+	max-width: min(720px, calc(100% - 820px));
+	padding: 0 4px;
+	border: 1px solid var(--ds-border);
+	border-radius: var(--ds-radius-pill);
+	background: var(--ds-glass);
+	color: var(--ds-ink);
+	box-shadow: var(--ds-shadow-glass);
+	overflow: hidden;
+}
+.board-canvas-controls .board-viewpoints button.board-viewpoint {
+	flex: 0 1 auto;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	height: var(--ds-btn-h);
+	padding: 0 11px;
+	border-radius: var(--ds-radius-pill);
+	color: var(--ds-ink-secondary);
+	font-size: 13px;
+	font-weight: 450;
+	white-space: nowrap;
+	transition: background-color 140ms ease, color 140ms ease;
+}
+.board-viewpoint span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	max-width: 14ch;
+}
+.board-viewpoint kbd {
+	display: inline-grid;
+	place-items: center;
+	min-width: 16px;
+	height: 16px;
+	padding: 0 3px;
+	border-radius: 5px;
+	background: var(--ds-surface-muted);
+	color: var(--ds-ink-muted);
+	font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+	font-size: 9.5px;
+}
+.board-canvas-controls .board-viewpoints button.board-viewpoint:hover {
+	background: var(--ds-surface-muted);
+	color: var(--ds-ink);
+}
+.board-canvas-controls .board-viewpoints button.board-viewpoint[aria-pressed='true'] {
+	background: var(--ds-ink);
+	color: var(--ds-ink-on-solid);
+}
+.board-viewpoint[aria-pressed='true'] kbd {
+	background: var(--ds-surface);
+	color: var(--ds-ink);
+}
+.board-viewpoint-divider {
+	flex-shrink: 0;
+	width: 1px;
+	height: 18px;
+	margin: 0 3px;
+	background: var(--ds-border);
+}
+.board-canvas-controls .board-viewpoints button.board-flag-filter {
+	flex-shrink: 0;
+	gap: 8px;
+	font-variant-numeric: tabular-nums;
+}
+.board-canvas-controls .board-viewpoints button.board-flag-filter[data-filtered='true'] {
+	background: var(--ds-surface-muted);
+	color: var(--ds-ink);
+}
+.board-flag-count { color: var(--ds-ink); font-weight: 550; }
+.board-flag-count.is-reject { color: var(--ds-ink-muted); font-weight: 450; }
+.board-control-menu .board-flag-keys {
+	font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+	font-size: 10.5px;
+	letter-spacing: 0;
+	text-transform: none;
+}
+@media (max-width: 1100px) {
+	.board-viewpoints { display: none; }
+}
+
+/* Flag marks (boardFlags.tsx): pick = ink disc with a check, reject = smoke disc with a cross. */
+.board-flag-marks {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	z-index: 16;
+}
+.board-flag-mark {
+	position: absolute;
+	left: 0;
+	top: 0;
+	display: grid;
+	place-items: center;
+	width: 22px;
+	height: 22px;
+	border-radius: 50%;
+}
+.board-flag-mark[data-flag='pick'] {
+	background: var(--ds-ink);
+	color: var(--ds-ink-on-solid);
+	box-shadow: 0 0 0 2px var(--ds-surface), 0 2px 6px rgb(0 0 0 / 18%);
+}
+.board-flag-mark[data-flag='reject'] {
+	background: rgb(0 0 0 / 50%);
+	color: #fff;
+	backdrop-filter: blur(8px);
+	-webkit-backdrop-filter: blur(8px);
+}
+.board-view.is-dark-board .board-flag-mark[data-flag='pick'] {
+	background: #fff;
+	color: #111;
+	box-shadow: 0 0 0 2px var(--ds-dark-canvas), 0 2px 6px rgb(0 0 0 / 30%);
 }
 
 
@@ -826,6 +962,7 @@ html.is-dark-board .board-grid-pattern.is-lines { stroke: rgb(255 255 255 / 5%);
 }
 .board-layer-list {
 	position: relative;
+	gap: 0;
 }
 .board-layer-list li {
 	position: relative;
@@ -871,11 +1008,23 @@ html.is-dark-board .board-grid-pattern.is-lines { stroke: rgb(255 255 255 / 5%);
 .board-layer-list li:hover {
 	background: rgb(18 18 18 / 4%);
 }
-.board-view.is-dark-board .board-layer-list li:hover {
+.board-view.is-dark-board .board-layer-list li:not(.is-selected):hover {
 	background: rgb(255 255 255 / 5%);
 }
-.board-layer-list li.is-selected {
-	background: var(--ds-surface-muted);
+.board-layer-list li.is-selected:not(.is-dragging) {
+	background: var(--ds-ink);
+	color: var(--ds-ink-on-solid);
+}
+.board-layer-list li.is-selected:not(.is-dragging):has(+ li.is-selected:not(.is-dragging)) {
+	border-bottom-left-radius: 0;
+	border-bottom-right-radius: 0;
+}
+.board-layer-list li.is-selected:not(.is-dragging) + li.is-selected:not(.is-dragging) {
+	border-top-left-radius: 0;
+	border-top-right-radius: 0;
+}
+.board-layer-list li.is-selected:not(.is-dragging) .board-layer-grip {
+	color: inherit;
 }
 .board-layer-list li.is-dragging.is-selected {
 	background: var(--ds-surface);
@@ -1001,6 +1150,137 @@ html.is-dark-board .board-grid-pattern.is-lines { stroke: rgb(255 255 255 / 5%);
 .board-media-time {
 	color: rgb(255 255 255 / 66%);
 }
+
+/* Review (boardVideoReview.ts): the scrub track carries the loop range and numbered note markers. */
+.board-media-track {
+	position: relative;
+	display: flex;
+	align-items: center;
+	flex: 1 1 56px;
+	min-width: 56px;
+	height: 24px;
+}
+.board-media-track input[type='range'] {
+	position: relative;
+	z-index: 1;
+	flex: 1 1 auto;
+	width: 100%;
+}
+.board-media-range {
+	position: absolute;
+	top: 5px;
+	bottom: 5px;
+	border-radius: 4px;
+	background: rgb(255 255 255 / 16%);
+	box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 80%);
+	pointer-events: none;
+}
+.board-media-scrubbar .board-media-marker {
+	position: absolute;
+	z-index: 2;
+	top: -3px;
+	width: 8px;
+	height: 8px;
+	min-width: 0;
+	min-height: 0;
+	margin-left: -4px;
+	padding: 0;
+	border-radius: 50%;
+	background: #fff;
+	box-shadow: 0 0 0 1.5px rgb(17 17 17 / 85%);
+}
+.board-media-scrubbar .board-media-marker:hover {
+	background: #fff;
+	transform: scale(1.35);
+}
+.board-media-scrubbar .board-media-marker[data-done='true'] {
+	background: rgb(255 255 255 / 40%);
+}
+.board-media-scrubbar .board-media-range-chip {
+	width: 20px;
+	height: 20px;
+}
+
+/* A note pinned to the paused frame, and the composer (M), sit on the video's top-left. */
+.board-video-note {
+	position: absolute;
+	left: 10px;
+	top: 10px;
+	z-index: 3;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	max-width: calc(100% - 20px);
+	min-height: 30px;
+	padding: 4px 4px 4px 5px;
+	border-radius: 12px;
+	background: rgb(15 15 17 / 82%);
+	backdrop-filter: blur(12px);
+	-webkit-backdrop-filter: blur(12px);
+	color: #f4f4f5;
+	font-size: 12.5px;
+	line-height: 1.3;
+	pointer-events: auto;
+	box-shadow: 0 8px 24px rgb(0 0 0 / 24%);
+}
+.board-video-note[data-done='true'] .board-video-note-text {
+	color: rgb(255 255 255 / 50%);
+	text-decoration: line-through;
+}
+.board-video-note-n {
+	flex-shrink: 0;
+	display: grid;
+	place-items: center;
+	width: 20px;
+	height: 20px;
+	border-radius: 50%;
+	background: #fff;
+	color: #111;
+	font-size: 10.5px;
+	font-weight: 700;
+}
+.board-video-note-text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.board-video-note-tc {
+	flex-shrink: 0;
+	padding: 0 4px;
+	font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+	font-size: 10.5px;
+	color: rgb(255 255 255 / 62%);
+}
+.board-video-note input {
+	flex: 1 1 auto;
+	min-width: 120px;
+	width: 220px;
+	height: 22px;
+	padding: 0 2px;
+	border: 0;
+	outline: none;
+	background: transparent;
+	color: #fff;
+	font: inherit;
+}
+.board-video-note input::placeholder { color: rgb(255 255 255 / 45%); }
+.board-video-note button {
+	flex-shrink: 0;
+	display: grid;
+	place-items: center;
+	width: 22px;
+	height: 22px;
+	padding: 0;
+	border: 0;
+	border-radius: 8px;
+	background: transparent;
+	color: rgb(255 255 255 / 70%);
+	cursor: pointer;
+}
+.board-video-note button:hover { background: rgb(255 255 255 / 14%); color: #fff; }
+.board-video-note button[type='submit'] { background: #fff; color: #111; }
+.board-video-note button:disabled { opacity: .35; cursor: default; }
 
 /* Rich Link & YouTube Cards */
 .board-link-card {

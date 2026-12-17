@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useEditor, useValue, type Editor, type TLImageShape, type TLShapeId, type TLVideoShape } from 'tldraw'
-import { Camera, Maximize2, Pause, Play, Repeat, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react'
+import { Camera, Check, Maximize2, MessageSquarePlus, Pause, Play, Repeat, SkipBack, SkipForward, Trash2, Volume2, VolumeX, X } from 'lucide-react'
 import { isAnimatedImage } from './BoardImageShape'
 import { getGifController, subscribeGifRegistry } from './gifDecoder'
 import { grabGifStillToCanvas, grabVideoStillToCanvas } from './boardPowerTools'
-import { croppingVideoIdAtom, getSavedVideoTime, mediaLabelsAtom, pauseAllBoardMedia, persistVideoTime, smartAutoplayAtom } from './boardMediaState'
+import { croppingVideoIdAtom, getSavedVideoTime, mediaLabelsAtom, pauseAllBoardMedia, persistVideoTime, reviewingVideoAtom, smartAutoplayAtom } from './boardMediaState'
+import { addNote, clearRange, deleteNote, formatTimecode, getReview, registerReviewPlayer, setRangePoint, toggleNoteDone } from './boardVideoReview'
 
 const videoSteppers = new Map<string, (delta: number) => void>()
 export function stepVideoShape(shapeId: string, delta: number) {
@@ -362,6 +363,82 @@ function VideoControl({
 		}
 	}, [shape.id])
 
+	// ---- Review: in/out loop range, time-pinned notes, J/K/L shuttle (boardVideoReview.ts) ----
+	const review = getReview(shape)
+	const rangeRef = useRef(review)
+	rangeRef.current = review
+	const [composing, setComposing] = useState(false)
+	const [draft, setDraft] = useState('')
+	const noteTimeRef = useRef(0)
+
+	const pauseHere = () => {
+		const video = getVideoElement(editor, shape)
+		if (!video) return 0
+		if (!video.paused || shape.props.playing) {
+			video.pause()
+			video.playbackRate = 1
+			editor.run(() => { editor.updateShape({ id: shape.id, type: 'video', props: { playing: false } }) }, { history: 'ignore' })
+		}
+		const t = video.currentTime || 0
+		setCurrentTime(t)
+		persistVideoTime(editor, shape.id, t)
+		return t
+	}
+	const seekTo = (t: number) => {
+		const video = getVideoElement(editor, shape)
+		if (!video) return
+		onMarkPlayed()
+		pauseHere()
+		flushSeek(video, t)
+		persistVideoTime(editor, shape.id, t)
+	}
+	const reviewRef = useRef({ pauseHere, seekTo, onPlay, onMarkPlayed })
+	reviewRef.current = { pauseHere, seekTo, onPlay, onMarkPlayed }
+
+	useEffect(() => registerReviewPlayer(shape.id, {
+		time: () => getVideoElement(editor, shape)?.currentTime ?? 0,
+		fps: () => fpsRef.current,
+		seek: (t) => reviewRef.current.seekTo(t),
+		shuttle: (direction) => {
+			const video = getVideoElement(editor, shape)
+			if (!video) return
+			reviewRef.current.onMarkPlayed()
+			if (direction === 0) { reviewRef.current.pauseHere(); return }
+			if (direction < 0) {
+				// Browsers can't play backwards smoothly, so J steps back one second per press.
+				const t = reviewRef.current.pauseHere()
+				reviewRef.current.seekTo(Math.max(0, t - 1))
+				return
+			}
+			// L plays; pressing it again while playing speeds up 1× → 2× → 4×.
+			if (!video.paused) video.playbackRate = video.playbackRate >= 4 ? 1 : video.playbackRate * 2
+			else { video.playbackRate = 1; reviewRef.current.onPlay() }
+		},
+		compose: () => {
+			reviewRef.current.onMarkPlayed()
+			noteTimeRef.current = reviewRef.current.pauseHere()
+			setDraft('')
+			setComposing(true)
+		},
+	}), [editor, shape])
+
+	// While playing with a range set, loop between in and out (an open end runs to the clip's end).
+	useEffect(() => {
+		if (!playing) return
+		let raf = 0
+		const video = getVideoElement(editor, shape)
+		const { in: start, out: end } = rangeRef.current
+		if (video && start !== null && (video.currentTime < start || (end !== null && video.currentTime >= end))) video.currentTime = start
+		const tick = () => {
+			const el = getVideoElement(editor, shape)
+			const { in: a, out: b } = rangeRef.current
+			if (el && !scrubbingRef.current && b !== null && el.currentTime >= b) el.currentTime = a ?? 0
+			raf = requestAnimationFrame(tick)
+		}
+		raf = requestAnimationFrame(tick)
+		return () => cancelAnimationFrame(raf)
+	}, [editor, shape, playing])
+
 	useEffect(() => {
 		const container = editor.getContainer()
 		// The video may mount after its overlay while the original resolves.
@@ -523,16 +600,51 @@ function VideoControl({
 	}
 
 	const canShowScrub = bounds.width >= 150
-	const barVisible = canShowScrub && hasPlayed && (isHovered || barInteracting)
+	const reviewing = useValue('video review controls', () => {
+		const target = reviewingVideoAtom.get()
+		return target?.editor === editor && target.id === shape.id && !editor.getIsReadonly()
+	}, [editor, shape.id])
+	const showScrub = canShowScrub && (hasPlayed || reviewing)
+	const barVisible = showScrub && (reviewing || isHovered || barInteracting)
 	const suppressCenterPlay = isMultiSelected || (!playing && barVisible && (barHovered || barInteracting))
 
 	useEffect(() => {
 		if (!barVisible) setBarHovered(false)
 	}, [barVisible])
 
+	const pct = (t: number) => `${duration > 0 ? Math.min(100, Math.max(0, (t / duration) * 100)) : 0}%`
+	const frameTolerance = Math.max(1 / fpsRef.current, 0.05)
+	const noteHere = !playing && !composing ? review.notes.find(n => Math.abs(n.t - currentTime) <= frameTolerance) : undefined
+	const noteNumber = (id: string) => review.notes.findIndex(n => n.id === id) + 1
+	const saveDraft = () => {
+		addNote(editor, shape, noteTimeRef.current, draft)
+		setComposing(false)
+		setDraft('')
+		editor.focus()
+	}
+
 	return (
 		<div className={`board-video-overlay ${barVisible ? 'is-bar-visible' : ''}`} style={overlayStyle(bounds)}>
 			{showMediaLabels && <span className="board-video-badge">Video</span>}
+			{composing && (
+				<form className="board-video-note is-composing" onPointerDown={e => e.stopPropagation()}
+					onSubmit={e => { e.preventDefault(); saveDraft() }}>
+					<span className="board-video-note-tc">{formatTimecode(noteTimeRef.current, fpsRef.current)}</span>
+					<input autoFocus value={draft} placeholder="Note on this frame…" aria-label="Note on this frame"
+						onChange={e => setDraft(e.target.value)}
+						onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape') { setComposing(false); editor.focus() } }} />
+					<button type="submit" disabled={!draft.trim()} aria-label="Save note" title="Save note (Enter)"><Check size={13} /></button>
+				</form>
+			)}
+			{noteHere && (
+				<div className="board-video-note" data-done={noteHere.done ? 'true' : undefined} onPointerDown={e => e.stopPropagation()}>
+					<span className="board-video-note-n">{noteNumber(noteHere.id)}</span>
+					<span className="board-video-note-text">{noteHere.text}</span>
+					<button type="button" aria-label={noteHere.done ? 'Reopen note' : 'Resolve note'} title={noteHere.done ? 'Reopen' : 'Resolve'}
+						onClick={() => toggleNoteDone(editor, shape, noteHere.id)}><Check size={12} /></button>
+					<button type="button" aria-label="Delete note" title="Delete note" onClick={() => deleteNote(editor, shape, noteHere.id)}><Trash2 size={12} /></button>
+				</div>
+			)}
 			{!playing && (
 				<button
 					className={`board-video-play ${suppressCenterPlay ? 'is-suppressed' : ''}`}
@@ -565,7 +677,7 @@ function VideoControl({
 				</button>
 			)}
 
-			{canShowScrub && hasPlayed && (
+			{showScrub && (
 				<div
 					className={`board-media-scrubbar ${barVisible ? '' : 'is-hidden'}`}
 					aria-hidden={!barVisible}
@@ -599,17 +711,47 @@ function VideoControl({
 					>
 						<SkipForward size={13} />
 					</button>
-					<input
-						type="range"
-						min={0}
-						max={Math.max(duration, 0.1)}
-						step="any"
-						value={Math.min(currentTime, Math.max(duration, 0.1))}
-						aria-label="Scrub video frame by frame"
-						onPointerDown={beginScrub}
-						onChange={(e) => seek(Number(e.target.value))}
-					/>
-					<span className="board-media-time is-video">{formatPreciseTime(currentTime)}/{formatTime(duration)}</span>
+					{reviewing && (
+						<>
+							<button type="button" aria-label="Set in point" title="Set in point (I)"
+								onClick={() => setRangePoint(editor, shape, 'in', pauseHere())}>In</button>
+							<button type="button" aria-label="Set out point" title="Set out point (O)"
+								onClick={() => setRangePoint(editor, shape, 'out', pauseHere())}>Out</button>
+						</>
+					)}
+					<div className="board-media-track">
+						{(review.in !== null || review.out !== null) && duration > 0 && (
+							<span className="board-media-range" style={{ left: pct(review.in ?? 0), right: `calc(100% - ${pct(review.out ?? duration)})` }} />
+						)}
+						<input
+							type="range"
+							min={0}
+							max={Math.max(duration, 0.1)}
+							step="any"
+							value={Math.min(currentTime, Math.max(duration, 0.1))}
+							aria-label="Scrub video frame by frame"
+							onPointerDown={beginScrub}
+							onChange={(e) => seek(Number(e.target.value))}
+						/>
+						{duration > 0 && review.notes.map((note, i) => (
+							<button key={note.id} type="button" className="board-media-marker" data-done={note.done ? 'true' : undefined}
+								style={{ left: pct(note.t) }} aria-label={`Note ${i + 1}: ${note.text}`} title={`${i + 1} · ${note.text}`}
+								onClick={(e) => { e.currentTarget.blur(); seekTo(note.t) }} />
+						))}
+					</div>
+					<span className="board-media-time is-video" title={`Frame ${Math.round(currentTime * fpsRef.current) + 1} · ${fpsRef.current} fps · ${formatPreciseTime(currentTime)}`}>
+						{formatTimecode(currentTime, fpsRef.current)}/{formatTime(duration)}
+					</span>
+					{(review.in !== null || review.out !== null) && (
+						<button type="button" className="is-active board-media-range-chip" aria-label="Clear loop range" title="Loop range · Shift+I clears"
+							onClick={(e) => { e.currentTarget.blur(); clearRange(editor, shape) }}>
+							<X size={12} />
+						</button>
+					)}
+					<button type="button" aria-label="Add note on this frame" title="Note on this frame (M)"
+						onClick={(e) => { e.currentTarget.blur(); onMarkPlayed(); noteTimeRef.current = pauseHere(); setDraft(''); setComposing(true) }}>
+						<MessageSquarePlus size={13} />
+					</button>
 					{bounds.width >= 420 && <input type="range" aria-label="Video volume" min={0} max={1} step={0.01}
 						style={{ flex: '0 0 52px' }} value={muted ? 0 : volume}
 						onPointerUp={(e) => e.currentTarget.blur()}

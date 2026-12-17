@@ -1,11 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { withInferredMediaType } from './folderImport'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './components/ui/dialog'
 import * as Dropdown from '@radix-ui/react-dropdown-menu'
 import {
 	ArrowDown, ArrowUp, ArrowUpRight, Check, ChevronDown, Copy, Crop, Download, Eraser, FolderUp, Frame, Hand,
 	ImagePlus, Layers3, Link2, Map, Maximize, Maximize2, Minus, MousePointer2, Pencil, Play, PlayCircle, Plus, Redo2,
-	Square, StickyNote, TextCursorInput, Trash2, Type, Undo2, Group, Ungroup, Scan, SquareDashed, Layers2, Expand,
+	Square, StickyNote, TextCursorInput, Trash2, Type, Undo2, Group, Ungroup, Scan, SquareDashed, Layers2, Expand, Film,
 } from 'lucide-react'
 import { PageRecordType, fitFrameToContent, getIndexAbove, getIndexBelow, getIndexBetween, react, removeFrame, useValue, type Editor, type TLPage, type TLShape } from 'tldraw'
 import {
@@ -13,7 +13,7 @@ import {
 	type CropPreset, type MatchSizeMode, type SortMode,
 } from './boardPowerTools'
 import { openInFocusView } from './BoardMediaOverlay'
-import { croppingVideoIdAtom, setSmartAutoplayEnabled, smartAutoplayAtom } from './boardMediaState'
+import { croppingVideoIdAtom, reviewingVideoAtom, setSmartAutoplayEnabled, smartAutoplayAtom } from './boardMediaState'
 import { StyleMenu } from './BoardStyleMenu'
 import { getPile, pileSelection, spreadGroup } from './boardPiles'
 import { getFrameTitleScale } from './BoardFrameShape'
@@ -23,17 +23,20 @@ import { isAnimatedImage } from './BoardImageShape'
 import { BoardRenamePopover } from './BoardNameOverlay'
 import { handleEnhancedBoardPaste, handleEnhancedMediaCopy } from './boardClipboard'
 import type { NamingConfig } from './boardNaming'
+import { applyFlag } from './boardFlags'
+import { BoardViewpoints, goToViewpointNumber } from './boardViewpoints'
 
+// The bottom dock, in groups: navigate | organise | make. A divider is drawn between groups.
 const tools = [
-	{ id: 'select', label: 'Select', shortcut: 'V', icon: MousePointer2 },
-	{ id: 'hand', label: 'Pan', shortcut: 'H', icon: Hand },
-	{ id: 'draw', label: 'Draw', shortcut: 'D', icon: Pencil },
-	{ id: 'note', label: 'Sticky', shortcut: 'N', icon: StickyNote },
-	{ id: 'text', label: 'Text', shortcut: 'T', icon: Type },
-	{ id: 'geo', label: 'Shape', shortcut: 'R', icon: Square },
-	{ id: 'arrow', label: 'Connector', shortcut: 'A', icon: ArrowUpRight },
-	{ id: 'frame', label: 'Frame', shortcut: 'F', icon: Frame },
-	{ id: 'eraser', label: 'Eraser', shortcut: 'E', icon: Eraser },
+	{ id: 'select', label: 'Select', shortcut: 'V', icon: MousePointer2, group: 0 },
+	{ id: 'hand', label: 'Pan', shortcut: 'H', icon: Hand, group: 0 },
+	{ id: 'frame', label: 'Frame', shortcut: 'F', icon: Frame, group: 1 },
+	{ id: 'draw', label: 'Draw', shortcut: 'D', icon: Pencil, group: 2 },
+	{ id: 'eraser', label: 'Eraser', shortcut: 'E', icon: Eraser, group: 2 },
+	{ id: 'note', label: 'Sticky', shortcut: 'N', icon: StickyNote, group: 2 },
+	{ id: 'text', label: 'Text', shortcut: 'T', icon: Type, group: 2 },
+	{ id: 'geo', label: 'Shape', shortcut: 'R', icon: Square, group: 2 },
+	{ id: 'arrow', label: 'Arrow', shortcut: 'A', icon: ArrowUpRight, group: 2 },
 ]
 
 export function BoardPages({ editor }: { editor: Editor }) {
@@ -375,6 +378,12 @@ function SelectionBar({
 	const hasDownloadable = useValue('Board downloadable media',
 		() => getArrangeShapes(editor).some((s) => s.type === 'image' || s.type === 'video'), [editor])
 	const readOnly = useValue('Board read only', () => editor.getIsReadonly(), [editor])
+	const video = selection.length === 1 && selectedMedia[0]?.type === 'video' ? selectedMedia[0] : null
+	const reviewTarget = useValue(reviewingVideoAtom)
+	const reviewing = reviewTarget?.editor === editor && reviewTarget.id === video?.id
+	useEffect(() => {
+		if (reviewTarget?.editor === editor && reviewTarget.id !== video?.id) reviewingVideoAtom.set(null)
+	}, [editor, reviewTarget, video?.id])
 	const grouped = useValue('Board selected group', () => editor.getSelectedShapes().some((s) => s.type === 'group'), [editor])
 	const frame = useValue('Board selected frame', () => {
 		const only = editor.getOnlySelectedShape()
@@ -408,6 +417,19 @@ function SelectionBar({
 		<StyleMenu editor={editor} />
 		<ArrangeMenu editor={editor} grid={grid} setGrid={setGrid} />
 		<CropMaskMenu editor={editor} />
+		{video && !readOnly && (
+			<button type="button" title="Video review" aria-label="Video review" aria-pressed={reviewing}
+				onClick={() => {
+					reviewingVideoAtom.set(reviewing ? null : { editor, id: video.id })
+					const bounds = editor.getShapePageBounds(video)
+					if (!reviewing && bounds && bounds.width * editor.getZoomLevel() < 360) {
+						editor.zoomToBounds(bounds, { inset: 96, targetZoom: 360 / bounds.width })
+					}
+					editor.focus()
+				}}>
+				<Film size={16} />
+			</button>
+		)}
 		{selectedMedia.length > 0 && (
 			<button type="button" title="Focus view (Space)" aria-label="Focus view" onClick={() => openInFocusView(selectedMedia[0].id)}>
 				<Maximize2 size={16} />
@@ -435,12 +457,12 @@ function SelectionBar({
 				onClick={() => run('Remove frame', () => removeFrame(editor, [frame.id]))}><SquareDashed size={16} /></button>
 		</>}
 		{!readOnly && pileAction?.kind === 'pile' && (
-			<button type="button" title="Pile up (P)" aria-label="Pile up" onClick={() => { pileSelection(editor); editor.focus() }}>
+			<button type="button" title={`Pile up (${shiftKey}P)`} aria-label="Pile up" onClick={() => { pileSelection(editor); editor.focus() }}>
 				<Layers2 size={16} />
 			</button>
 		)}
 		{!readOnly && pileAction?.kind === 'spread' && (
-			<button type="button" title="Spread pile (P)" aria-label="Spread pile" onClick={() => { spreadGroup(editor, pileAction.id); editor.focus() }}>
+			<button type="button" title={`Spread pile (${shiftKey}P)`} aria-label="Spread pile" onClick={() => { spreadGroup(editor, pileAction.id); editor.focus() }}>
 				<Expand size={16} />
 			</button>
 		)}
@@ -528,6 +550,12 @@ export function BoardCanvasControls({
 		editor.setCurrentTool(id)
 		editor.focus()
 	}
+	const showToast = (message: string | null, ms = 1300) => {
+		if (!message) return
+		setNamesToast(message)
+		if (namesToastTimer.current) window.clearTimeout(namesToastTimer.current)
+		namesToastTimer.current = window.setTimeout(() => setNamesToast(null), ms)
+	}
 
 	useEffect(() => {
 		if (!hasSelection) setRenameOpen(false)
@@ -599,6 +627,16 @@ export function BoardCanvasControls({
 				setNamesToast(next ? 'Labels: On' : 'Labels: Off')
 				if (namesToastTimer.current) window.clearTimeout(namesToastTimer.current)
 				namesToastTimer.current = window.setTimeout(() => setNamesToast(null), 1300)
+				return
+			}
+
+			// 1–9 fly to the page's frames in reading order (viewpoints). Shift+1 stays tldraw's fit.
+			const digit = /^Digit([1-9])$/.exec(event.code)?.[1] ?? /^Numpad([1-9])$/.exec(event.code)?.[1]
+			if (digit && !mod && !event.altKey && !event.shiftKey && editor.getInstanceState().isFocused) {
+				if (goToViewpointNumber(editor, Number(digit))) {
+					event.preventDefault()
+					event.stopPropagation()
+				}
 				return
 			}
 
@@ -679,8 +717,17 @@ export function BoardCanvasControls({
 				return
 			}
 
-			// P toggles a pile: spread a selected pile, or pile a group / several items.
-			if (!mod && !event.altKey && !event.shiftKey && key === 'p') {
+			// P / X / U flag the selection: pick, reject, clear (a lone frame or group flags its contents).
+			// Without a selection X stays tldraw's draw-tool alias.
+			if (!mod && !event.altKey && !event.shiftKey && (key === 'p' || key === 'x' || key === 'u') && editor.getSelectedShapeIds().length > 0) {
+				event.preventDefault()
+				event.stopPropagation()
+				showToast(applyFlag(editor, key === 'p' ? 'pick' : key === 'x' ? 'reject' : null))
+				return
+			}
+
+			// Shift+P toggles a pile: spread a selected pile, or pile a group / several items.
+			if (!mod && !event.altKey && event.shiftKey && key === 'p') {
 				const only = editor.getOnlySelectedShape()
 				const pile = getPile(only)
 				if (pile || only?.type === 'group' || editor.getSelectedShapeIds().length > 1) {
@@ -728,13 +775,16 @@ export function BoardCanvasControls({
 		return () => window.removeEventListener('keydown', onKey, true)
 	}, [editor, readOnly, grid])
 
+	const dockTools = tools.filter(tool => !readOnly || tool.id === 'select' || tool.id === 'hand')
 	return <div className="board-canvas-controls">
-		<div className="board-tool-rail" role="toolbar" aria-label="Drawing tools">
-			{tools.filter(tool => !readOnly || tool.id === 'select' || tool.id === 'hand').map(({ id, label, shortcut, icon: Icon }) =>
-				<button type="button" key={id} className="board-tool" data-tool={id} data-tip={`${label} (${shortcut})`} aria-label={label} aria-pressed={activeTool === id} title={`${label} (${shortcut})`} onClick={() => selectTool(id)}>
-					<Icon size={17} strokeWidth={1.7} /><span>{label}</span>
+		<BoardViewpoints editor={editor} />
+		<div className="board-tool-rail" role="toolbar" aria-label="Tools">
+			{dockTools.map(({ id, label, shortcut, icon: Icon, group }, i) => <Fragment key={id}>
+				{i > 0 && dockTools[i - 1].group !== group && <span className="board-tool-divider" aria-hidden="true" />}
+				<button type="button" className="board-tool" data-tool={id} data-tip={`${label} · ${shortcut}`} aria-label={label} aria-pressed={activeTool === id} title={`${label} (${shortcut})`} onClick={() => selectTool(id)}>
+					<Icon size={17} strokeWidth={1.7} /><span>{label}</span><kbd>{shortcut}</kbd>
 				</button>
-			)}
+			</Fragment>)}
 			{!readOnly && <>
 				<input ref={input} type="file" accept="image/*,video/*" multiple hidden onChange={event => {
 					const files = Array.from(event.currentTarget.files ?? [], withInferredMediaType)

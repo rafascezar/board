@@ -1,7 +1,7 @@
 # BOARD — Design System
 
 **Aesthetic direction:** Quiet Swiss Gallery (inspired by Cosmos.so, set in Helvetica / neo-grotesque)  
-**Scope:** Every surface in Board — Home, Canvas Chrome, Tool Rail, Selection Bar, Menus, Drawers, Media Controls, Link Cards, Minimap, Frames, Focus View, Dialogs, and Dark Board mode.
+**Scope:** Every surface in Board — Home, Canvas Chrome, Tool Dock, Selection Bar, Menus, Drawers, Media Controls, Link Cards, Minimap, Frames, Focus View, Dialogs, and Dark Board mode.
 
 ---
 
@@ -10,7 +10,7 @@
 1. **The work carries the color.** All application chrome is strictly achromatic (alabaster, pure white, stone neutrals, deep ink, obsidian dark). Interface elements must never compete visually with photography, color studies, motion clips, or typography on the canvas.
 2. **One mathematical baseline.** Every floating capsule in the top bar and bottom bar shares the exact same **`40px` (`2.5rem`)** outer height with **`32px` (`2rem`)** inner hit targets. Never mix arbitrary pill heights in the same visual row.
 3. **Weightless, full-bleed canvas.** The canvas fills 100% of the viewport edge-to-edge. Chrome floats above it as frosted translucent capsules with `1px` hairlines and whisper-soft ambient shadows—never heavy solid header slabs or thick colored accent bars.
-4. **Progressive disclosure.** Media player controls stay hidden before first play and fade in gently on hover while playing; tool labels appear on hover tooltips rather than crowding the left rail; contextual selection actions appear only when shapes are selected.
+4. **Progressive disclosure.** Media controls appear on hover after first play. Video review pins the selected clip's controls and reveals In and Out buttons. Tool labels live in dock tooltips. Selection actions appear when shapes are selected.
 5. **One functional spatial accent.** Vibrant magenta (`#e92784` / `#bd125f`) is reserved *exclusively* for spatial precision overlays: alignment guides, Smart Selection gutter spacing handles (`|` / `—`), and drag-to-swap center dots (`◉`). Never use magenta for decorative chrome.
 6. **Swiss typographic discipline.** Clean Helvetica / neo-grotesque sans throughout, tight negative tracking on titles, strict `tabular-nums` on every percentage, frame counter, timecode, and pixel readout.
 
@@ -93,11 +93,12 @@ All tokens live on `:root` / `.board-view` in `src/uiThemes.css` (loaded last as
 ### Sacred Chrome Heights
 - **Floating Capsule Height (`--ds-pill-h`):** `40px` (`2.5rem`) — mandatory for `.whiteboard-title`, `.board-page-trigger`, `.whiteboard-sync`, `.whiteboard-canvas-actions`, `.board-selection-controls`, and `.board-view-controls`.
 - **Inner Hit Target (`--ds-btn-h`):** `32px` (`2rem`) — circular `32px × 32px` for icon buttons, `32px` tall pill for text buttons inside `40px` capsules (`4px` uniform outer inset!).
-- **Left Tool Rail Width:** `44px` outer capsule width (`34px × 34px` circular icon buttons, `5px` padding).
+- **Bottom tool dock:** Drawing, organization and import tools share one horizontal capsule. On narrow screens the dock scrolls horizontally.
 - **Canvas Edge Margin (`--ds-edge`):** `14px` (`0.875rem`) consistently on top, left, right, and bottom.
 
 ### Border Radii
-- `--ds-radius-pill: 999px` — Top header capsules, left tool rail, selection bar, camera/history bar, buttons inside capsules, tags, media scrub bar.
+- `--ds-radius-pill: 999px` — Top header capsules, bottom tool dock, selection bar, camera/history bar, buttons inside capsules, tags, media scrub bar.
+- **Layer selection:** Use a solid ink fill with inverse text and icons. Consecutive selected rows form one block with rounded outer corners.
 - `--ds-radius-panel: 16px` (`1rem`) — Side panel (Layers/Search/Similar), Dialogs, Board cards on Home, Minimap.
 - `--ds-radius-card: 12px` (`0.75rem`) — Rich Link / YouTube cards, Dropdown menus, Progress banners, Unfinished Import bar.
 - `--ds-radius-control: 8px` (`0.5rem`) — Menu items, form inputs, layer rows, list entries, grid inputs.

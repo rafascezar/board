@@ -141,3 +141,8 @@ Keep the newest 50 document versions per board in local IndexedDB. Save the curr
 - Video crop state lives in `meta.boardCrop` (non-destructive, zero tldraw schema migration required) and is rendered inside `.tl-video-container` without overriding `.tl-counter-scaled`.
 - Paused video timestamps (`shape.props.time`) and GIF frame indices (`meta.boardGifFrame`) are persisted with `{ history: 'ignore' }` plus a synchronous `localStorage` fallback (`board.media-pause.v1`) so paused canvas thumbnails survive immediate reloads without polluting Undo.
 - `Ctrl+C` writes both `<div data-tldraw>` (version 2) and OS-friendly payloads (`image/png` in browsers; native `CF_HDROP` / `NSPasteboard` renamed files in Tauri). Board's capture-phase `paste` handler prioritizes `<div data-tldraw>` over companion PNG/file entries so Board-to-Board pastes keep full videos, GIFs, names, and crops intact.
+
+## Sandbox canvas design · 2026-12-17
+
+- Board remains a private, single-user canvas. The design uses monochrome chrome with a bottom tool dock and solid, joined Layers selections.
+- Viewpoints derive from top-level frames in spatial reading order. Pick and Reject flags and video review data belong to existing shape metadata so they travel with the document. Opening video review is temporary interface state.

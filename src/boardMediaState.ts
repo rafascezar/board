@@ -34,6 +34,8 @@ export const smartAutoplayAtom = atom<boolean>('board smart autoplay', false)
 /** Active video shape currently in interactive edge/pan crop mode (double-click or Crop -> Freeform). */
 export const croppingVideoIdAtom = atom<TLShapeId | null>('board cropping video id', null)
 
+export const reviewingVideoAtom = atom<{ editor: Editor; id: TLShapeId } | null>('board reviewing video', null)
+
 export type VideoCrop = {
 	topLeft: { x: number; y: number }
 	bottomRight: { x: number; y: number }
