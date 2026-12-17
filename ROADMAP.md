@@ -521,3 +521,10 @@ The production build passed. The tagged source release is on GitHub, and the mat
 ### Explo_04 · Arrange visual pass
 
 Rechecked the annotated Arrange reference against Live App Review. The development preview now uses one board-and-page capsule with a board thumbnail, six controls on the right, and a ten-button dock with secondary drawing and import tools in context. Arrange uses the reference's 272 px panel, eight alignment and distribution icons, and nested Match size, Sort by and Stack menus. Verified those controls and widths in the live desktop frame. The production build passed.
+
+### Board v1.11.0 · Explo_04 visual alignment
+
+- Applied the study's Paper and dark backgrounds, Shadows, Layers tab treatment, Style width, and Rename panel width. Pages show item counts and empty canvases show the direct media, link, folder and Miro entry points.
+- Tidy previews placements on the board in a side panel. Video crop uses white crop corners, a thirds overlay, a dimensions readout and aspect buttons.
+- Video review opens the dark stage with separate transport, filmstrip and notes. Cull and Compare use dark full-screen stages. Take comparison has two real filmstrips. History opens the selected saved canvas read only with an ink-selected drawer and a comparison overlay.
+- In the live Windows web preview, verified the video workspace fills the viewport, generates twelve filmstrip frames, steps the supplied clip and opens drawing and range controls. Verified that history previews real saved shapes and returns a comparison, Tidy renders the prospective placements and switches layouts, and the video crop overlay presents eight handles and six actions. Native window, phone and physical-input checks remain open.

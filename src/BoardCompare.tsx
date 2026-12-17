@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from './compone
 import { getShapeSearchLabel } from './boardDelight'
 import { getFlag, type BoardFlag } from './boardFlags'
 import { formatTimecode } from './boardVideoReview'
+import { useFilmstrip } from './BoardVideoReviewWorkspace'
 
 export type CompareItem = TLImageShape | TLVideoShape
 export type MediaReview = { kind: 'compare' | 'cull'; items: CompareItem[] }
@@ -50,6 +51,7 @@ export function BoardCompare({ editor, review, onClose }: { editor: Editor; revi
 	const [fps, setFps] = useState(30)
 	const [time, setTime] = useState(0)
 	const [duration, setDuration] = useState(0)
+	const [durationB, setDurationB] = useState(0)
 	const [playing, setPlaying] = useState(false)
 	const [flag, setFlag] = useState(() => getFlag(review.items[0]))
 	const [processed, setProcessed] = useState(false)
@@ -62,6 +64,8 @@ export function BoardCompare({ editor, review, onClose }: { editor: Editor; revi
 	const [rating, setRating] = useState(() => Number(editor.getShape(a.id)?.meta.boardRating) || 0)
 	const stripStart = Math.max(0, Math.min(index - 3, review.items.length - 7))
 	const takes = a.type === 'video' && b?.type === 'video'
+	const aFrames = useFilmstrip(takes ? aUrl ?? null : null, duration)
+	const bFrames = useFilmstrip(takes ? bUrl ?? null : null, durationB)
 	const layouts: Layout[] = takes ? ['Side by side', 'Wipe', 'Overlay'] : ['Side by side', 'Wipe', 'Overlay', 'Difference']
 
 	function visit(next: number) {
@@ -173,6 +177,7 @@ export function BoardCompare({ editor, review, onClose }: { editor: Editor; revi
 							: <video src={url} ref={i === 0 ? primary : secondary} muted playsInline controls={cull}
 								onLoadedMetadata={() => {
 									if (i === 0) setDuration(primary.current?.duration || 0)
+									else setDurationB(secondary.current?.duration || 0)
 									syncSecondary(true)
 								}}
 								onTimeUpdate={i === 0 ? () => { setTime(primary.current?.currentTime ?? 0); syncSecondary() } : undefined}
@@ -207,6 +212,15 @@ export function BoardCompare({ editor, review, onClose }: { editor: Editor; revi
 					<button type="button" onClick={() => keep(b)}>Keep B</button>
 				</div>}
 				{takes && <>
+					<div className="board-take-tracks" aria-label="Take timelines">
+						{([['A', aFrames, duration, 0], ['B', bFrames, durationB, offset / fps]] as const).map(([label, frames, length, start]) =>
+							<div key={label}><b>{label}</b><div className="board-take-track">
+								<div className="board-video-review-filmstrip" aria-hidden="true">{frames.map((frame, index) => <img key={index} src={frame} alt="" />)}</div>
+								<span className="board-video-review-playhead" aria-hidden="true" style={{ left: `${length ? 100 * Math.max(0, Math.min(1, (time - start) / length)) : 0}%` }} />
+								<input type="range" aria-label={`Scrub take ${label}`} min={0} max={length || 0} step="any"
+									value={Math.max(0, Math.min(length, time - start))} onChange={event => seek(event.target.valueAsNumber + start)} />
+							</div></div>)}
+					</div>
 					<button type="button" aria-label="Previous frame" onClick={() => { primary.current?.pause(); seek(time - 1 / fps) }}><ChevronLeft size={16} /></button>
 					<button type="button" aria-label={playing ? 'Pause takes' : 'Play takes'} onClick={() => {
 						const video = primary.current

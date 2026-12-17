@@ -10,7 +10,7 @@
 1. **The work carries the color.** All application chrome is strictly achromatic (alabaster, pure white, stone neutrals, deep ink, obsidian dark). Interface elements must never compete visually with photography, color studies, motion clips, or typography on the canvas.
 2. **One mathematical baseline.** Every floating capsule in the top bar and bottom bar shares the exact same **`40px` (`2.5rem`)** outer height with **`32px` (`2rem`)** inner hit targets. Never mix arbitrary pill heights in the same visual row.
 3. **Weightless, full-bleed canvas.** The canvas fills 100% of the viewport edge-to-edge. Chrome floats above it as frosted translucent capsules with `1px` hairlines and whisper-soft ambient shadows—never heavy solid header slabs or thick colored accent bars.
-4. **Progressive disclosure.** Media controls appear on hover after first play. Video review pins the selected clip's controls and reveals In and Out buttons. Tool labels live in dock tooltips. Selection actions appear when shapes are selected.
+4. **Progressive disclosure.** On-canvas media controls appear on hover after first play. Video review opens a dark workspace with the clip, transport, filmstrip, and notes. Tool labels live in dock tooltips. Selection actions appear when shapes are selected.
 5. **One functional spatial accent.** Vibrant magenta (`#e92784` / `#bd125f`) is reserved *exclusively* for spatial precision overlays: alignment guides, Smart Selection gutter spacing handles (`|` / `—`), and drag-to-swap center dots (`◉`). Never use magenta for decorative chrome.
 6. **Swiss typographic discipline.** Clean Helvetica / neo-grotesque sans throughout, tight negative tracking on titles, strict `tabular-nums` on every percentage, frame counter, timecode, and pixel readout.
 
@@ -24,15 +24,15 @@ All tokens live on `:root` / `.board-view` in `src/uiThemes.css` (loaded last as
 
 | Token | Value | Usage |
 | --- | --- | --- |
-| `--ds-canvas` | `#f6f6f4` | Default board canvas & Home gallery floor |
+| `--ds-canvas` | `#f1f1ef` | Default board canvas & Home gallery floor |
 | `--ds-canvas-grid` | `#d2d2cc` | Subtle tldraw dot grid |
 | `--ds-surface` | `#ffffff` | Solid cards, dialogs, dropdown menus, link cards |
 | `--ds-surface-subtle` | `#fafaf8` | Home sidebar, subtle card insets, form wells |
-| `--ds-surface-muted` | `#efefec` | Hover fills, secondary pills, inactive tag chips |
+| `--ds-surface-muted` | `#ededeb` | Hover fills, secondary pills, inactive tag chips |
 | `--ds-glass` | `#ffffff` | Floating canvas capsules (opaque to preserve Windows ClearType subpixel rendering) |
 | `--ds-glass-strong` | `#ffffff` | Side drawers, menus & minimap (opaque for crisp text) |
-| `--ds-border` | `rgb(18 18 18 / 9%)` | Primary `1px` hairline border on glass & cards |
-| `--ds-border-strong` | `rgb(18 18 18 / 18%)` | Hover/focus border & crisp dividers |
+| `--ds-border` | `rgb(17 17 17 / 7%)` | Primary `1px` hairline border on glass & cards |
+| `--ds-border-strong` | `rgb(17 17 17 / 13%)` | Hover/focus border & crisp dividers |
 | `--ds-ink` | `#111111` | Primary text, icons, solid active pill backgrounds |
 | `--ds-ink-secondary` | `#4a4a46` | Secondary labels, inactive icon stroke |
 | `--ds-ink-muted` | `#7a7a74` | Captions, timestamps, version subtitle, shortcuts |
@@ -42,10 +42,10 @@ All tokens live on `:root` / `.board-view` in `src/uiThemes.css` (loaded last as
 
 | Token | Value | Usage |
 | --- | --- | --- |
-| `--ds-dark-canvas` | `#0f0f10` | Dark board canvas & Focus View backdrop |
+| `--ds-dark-canvas` | `#0e0e0f` | Dark board canvas & Focus View backdrop |
 | Grid dots | `rgb(0 0 0 / 16%)` · dark `rgb(255 255 255 / 12%)` | 1.5 px canvas dots (`BoardCanvasGrid.tsx`); lines use `5%`. Spacing never drops below 18 px on screen |
 | `--ds-dark-canvas-grid` | `#2b2b2f` | Subtle dark dot grid |
-| `--ds-dark-surface` | `#18181b` | Solid dark cards, dialogs, menus |
+| `--ds-dark-surface` | `#1a1a1c` | Solid dark cards, dialogs, menus |
 | `--ds-dark-glass` | `rgb(22 22 25 / 86%)` | Dark floating capsules (`blur(20px)`) |
 | `--ds-dark-hud` | `rgb(15 15 17 / 92%)` | Media scrub bars, Progress pills |
 | `--ds-dark-border` | `rgb(255 255 255 / 11%)` | Crisp luminous hairline in dark mode |
@@ -132,10 +132,10 @@ All tokens live on `:root` / `.board-view` in `src/uiThemes.css` (loaded last as
   - Arrive paused on open/refresh with a minimal translucent obsidian center Play button (`rgb(17 17 17 / 86%)`) and crisp monochrome pill badge (`GIF` / `Video`).
   - Bottom scrub bar (`rgb(15 15 17 / 92%)`, `border-radius: 999px`) appears only after first play, hides gently (`380ms` fade) while playing unless hovered, and stays visible when paused. Play/Pause sits cleanly inside the bar.
 - **Pile badge:** A `22px` ink pill with a `2px` surface halo and tabular `11px`/`700` count on each pile's top-right corner, kept below the header. It's the only canvas badge outside the magenta spatial overlays and stays achromatic.
-- **Style menu:** A `344px` dropdown from the selection bar with one line per section: an `11px` uppercase muted label on the left and a segmented control (`24px` options on `--ds-surface-muted`, the active one raised on `--ds-surface` with a `--ds-border-strong` ring) or a row of `18px` colour swatches on the right. Only sections that apply to the selection appear.
+- **Arrange and Style:** Arrange is a 272 px menu with an icon-first alignment block and nested Match size, Sort by and Stack menus. Style is a 292 px panel with sentence-case labels, segmented controls and colour swatches. Tidy opens a 340 px settings panel with a preview on the canvas.
 - **Frames:** White panel (`--ds-surface`; `--ds-dark-surface` on Dark Board) with a `--ds-border-strong` hairline and a plain `12px`/`600` DM Sans title in `--ds-ink-secondary` above the top-left corner, with no label tag. Titles keep their screen size at every zoom and truncate at the frame's width. Groups draw nothing; only a solid selection/hover outline and a faint hairline while working inside one.
 - **Smart Selection Handles:** Pink `#e92784` vertical (`|`) / horizontal (`—`) gutter pills and center swap dots (`◉`) with white protective halos so they remain readable on both bright and dark photography.
-- **Home Gallery:** Pure `#f6f6f4` canvas, quiet `#fafaf8` sidebar (`232px` wide), Helvetica display title, board thumbnails (whole board, letterboxed on the board's own background, `1px` hairline) with the monochrome tonal letter tile (`#efefe9`–`#e6e6e0`, micro-grid) as the fallback for boards not yet opened, and a hover `Open canvas` pill. Card title row: name (ellipsis), relative "Edited …" time, and a `28px` "⋯" menu button (Rename, Duplicate, Download backup, separator, Remove from Home in `--ds-danger`). A dashed `--ds-border-strong` "New board" card closes the grid. From six boards, a `220px` pill search field and a pill sort menu sit right of the section heading (`--ds-btn-h` tall). Privacy appears once, as the Local only pill.
+- **Boards gallery:** A full-width Paper gallery with a compact header, large unframed previews, and a solid New board tile. Each caption shows the board name, relative edited time, and its action menu. Search and sort sit beside the gallery heading when there are six or more boards. The empty canvas shows the media, folder, link and Miro entry points.
 
 ---
 

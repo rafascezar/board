@@ -1,10 +1,11 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import { withInferredMediaType } from './folderImport'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './components/ui/dialog'
 import * as Dropdown from '@radix-ui/react-dropdown-menu'
 import {
 	ArrowDown, ArrowUp, ArrowUpRight, Check, ChevronDown, Copy, Crop, Download, Eraser, FolderUp, Frame, Hand,
-	ImagePlus, Layers3, Link2, Map, Maximize, Maximize2, Minus, MousePointer2, Pencil, Play, PlayCircle, Plus, Redo2,
+	ImagePlus, Link2, Map, Maximize, Maximize2, Minus, MousePointer2, Pencil, Play, PlayCircle, Plus, Redo2, GripVertical, CloudDownload,
 	Square, StickyNote, TextCursorInput, Trash2, Type, Undo2, Group, Ungroup, Scan, SquareDashed, Layers2, Expand, Film,
 	Columns2, Flag, Highlighter, Lasso, PenLine, CornerUpRight, Spline,
 	AlignEndHorizontal, AlignCenterHorizontal, AlignStartHorizontal, AlignEndVertical, AlignCenterVertical, AlignStartVertical,
@@ -49,6 +50,7 @@ export function BoardPages({ editor }: { editor: Editor }) {
 	const current = useValue('board current page', () => editor.getCurrentPage(), [editor])
 	const readOnly = useValue('board read only', () => editor.getIsReadonly(), [editor])
 	const currentIndex = pages.findIndex(page => page.id === current.id)
+	const counts = useValue('page item counts', () => pages.map(page => editor.getPageShapeIds(page.id).size), [editor, pages])
 	const addPage = () => {
 		const id = PageRecordType.createId()
 		editor.createPage({ id, name: 'New page' })
@@ -69,14 +71,14 @@ export function BoardPages({ editor }: { editor: Editor }) {
 
 	return <Dropdown.Root modal={false}>
 		<Dropdown.Trigger className="board-page-trigger" aria-label={`Pages: ${current.name}`}>
-			<Layers3 size={16} /><span>{current.name}</span><ChevronDown size={13} />
+			<span>{current.name}</span><ChevronDown size={13} />
 		</Dropdown.Trigger>
 		<Dropdown.Portal>
 			<Dropdown.Content className="board-control-menu board-page-shelf" sideOffset={10} align="start" collisionPadding={10}>
 				<Dropdown.Label>Pages</Dropdown.Label>
 				{pages.map((page, index) => (
 					<Dropdown.Item key={page.id} className="board-page-row" data-current={page.id === current.id} onSelect={() => editor.setCurrentPage(page.id)}>
-						<span className="board-page-index">{index + 1}</span><span>{page.name}</span>
+						<GripVertical size={13} /><span>{page.name}</span><small>{counts[index]}</small>
 						{page.id === current.id && <Check size={16} aria-label="Current page" />}
 					</Dropdown.Item>
 				))}
@@ -105,12 +107,12 @@ const alignments = [
 	['top', 'Top', `${modKey}↑`], ['center-vertical', 'Vertical center', ''], ['bottom', 'Bottom', `${modKey}↓`],
 ] as const
 
-type GridSettings = { columns: number; gap: number; fit: 'original' | 'compact' | 'width' }
+type GridSettings = { columns: number; gap: number; fit: 'original' | 'compact' | 'width'; layout?: 'grid' | 'rows' | 'masonry' | 'stack' }
 const defaultGrid: GridSettings = { columns: 0, gap: 24, fit: 'original' }
 
-function tidyGrid(editor: Editor, settings: GridSettings, targets: TLShape[] = getArrangeShapes(editor)) {
+function getTidyPlan(editor: Editor, settings: GridSettings, targets: TLShape[] = getArrangeShapes(editor)) {
 	const shapes = targets.filter(shape => !editor.isShapeOrAncestorLocked(shape))
-	if (shapes.length < 2 || editor.getIsReadonly()) return
+	if (shapes.length < 2 || editor.getIsReadonly()) return []
 	const items = shapes.map(shape => ({ shape, bounds: editor.getShapePageBounds(shape)! }))
 	items.sort((a, b) => a.bounds.y - b.bounds.y || a.bounds.x - b.bounds.x)
 	const columns = Math.min(settings.columns || Math.ceil(Math.sqrt(items.length)), items.length)
@@ -141,19 +143,37 @@ function tidyGrid(editor: Editor, settings: GridSettings, targets: TLShape[] = g
 	}
 	const x = offsets(widths, left)
 	const y = offsets(heights, top)
-	editor.markHistoryStoppingPoint('Tidy grid')
-	editor.updateShapes(cells.map(({ shape, bounds, column, row, scale }) => {
+	const lanes = Array(columns).fill(top) as number[]
+	return cells.map(({ shape, bounds, column, row, scale }, index) => {
+		let cellX = x[column]
+		let cellY = y[row]
+		if (settings.layout === 'masonry') {
+			const lane = lanes.indexOf(Math.min(...lanes))
+			cellX = left + lane * (width + gap)
+			cellY = lanes[lane]
+			lanes[lane] += bounds.h * scale + gap
+		} else if (settings.layout === 'stack') {
+			cellX = left + index * gap
+			cellY = top + index * gap
+		}
 		const start = editor.getPointInParentSpace(shape, bounds)
 		const end = editor.getPointInParentSpace(shape, {
-			x: x[column],
-			y: y[row],
+			x: cellX,
+			y: cellY,
 		})
 		const position = { x: shape.x + end.x - start.x, y: shape.y + end.y - start.y }
-		if (scale !== 1 && editor.isShapeOfType(shape, 'image')) {
-			return { id: shape.id, type: shape.type, ...position, props: { w: bounds.w * scale, h: bounds.h * scale } }
-		}
-		return { id: shape.id, type: shape.type, ...position }
-	}))
+		const update = scale !== 1 && editor.isShapeOfType(shape, 'image')
+			? { id: shape.id, type: shape.type, ...position, props: { w: bounds.w * scale, h: bounds.h * scale } }
+			: { id: shape.id, type: shape.type, ...position }
+		return { update, x: cellX, y: cellY, w: bounds.w * scale, h: bounds.h * scale }
+	})
+}
+
+function tidyGrid(editor: Editor, settings: GridSettings, targets: TLShape[] = getArrangeShapes(editor)) {
+	const plan = getTidyPlan(editor, settings, targets)
+	if (!plan.length) return
+	editor.markHistoryStoppingPoint('Tidy selection')
+	editor.updateShapes(plan.map(item => item.update))
 }
 
 function ArrangeMenu({ editor, grid, setGrid }: { editor: Editor; grid: GridSettings; setGrid: (next: GridSettings) => void }) {
@@ -227,28 +247,40 @@ function ArrangeMenu({ editor, grid, setGrid }: { editor: Editor; grid: GridSett
 		</Dropdown.Portal>
 	</Dropdown.Root>
 	<Dialog open={open} onOpenChange={setOpen}>
-		<DialogContent className="board-grid-dialog" onCloseAutoFocus={event => { event.preventDefault(); editor.focus() }}>
-			<DialogTitle>Grid settings</DialogTitle>
-			<DialogDescription>Arrange the selection. Press Y to reuse these settings while it stays selected.</DialogDescription>
-			<form onSubmit={event => {
-				event.preventDefault()
-				const values = new FormData(event.currentTarget)
-				const next = { columns: Number(values.get('columns')), gap: Number(values.get('gap')), fit: values.get('fit') as GridSettings['fit'] }
-				setGrid(next)
-				tidyGrid(editor, next)
-				setOpen(false)
-			}}>
-				<label>Columns<input name="columns" type="number" min="1" max={ids.length} placeholder="Auto" defaultValue={grid.columns || ''} /></label>
-				<label>Gap (px)<input name="gap" type="number" required min="0" max="10000" defaultValue={grid.gap} /></label>
-				<label>Fit<select name="fit" defaultValue={grid.fit}>
-					<option value="original">Equal cells · original sizes</option>
-					<option value="compact">Compact · original sizes</option>
-					<option value="width">Match width · unrotated images</option>
-				</select></label>
-				<button type="submit">Apply grid</button>
-			</form>
-		</DialogContent>
+		{open && <TidyPanel editor={editor} grid={grid} count={ids.length} onClose={() => setOpen(false)}
+			onApply={next => { setGrid(next); tidyGrid(editor, next); setOpen(false) }} />}
 	</Dialog></>
+}
+
+function TidyPanel({ editor, grid, count, onClose, onApply }: {
+	editor: Editor; grid: GridSettings; count: number; onClose: () => void; onApply: (settings: GridSettings) => void
+}) {
+	const [draft, setDraft] = useState<GridSettings>(grid)
+	const plan = getTidyPlan(editor, draft)
+	const zoom = editor.getZoomLevel()
+	return <DialogContent className="board-grid-dialog board-tidy-panel" onCloseAutoFocus={event => { event.preventDefault(); editor.focus() }}>
+		{createPortal(<div className="board-tidy-preview" aria-hidden="true">{plan.slice(0, 300).map(item => {
+			const point = editor.pageToScreen({ x: item.x, y: item.y })
+			return <div key={item.update.id} style={{ left: point.x, top: point.y, width: item.w * zoom, height: item.h * zoom }} />
+		})}</div>, document.body)}
+		<DialogTitle>Tidy <small>{count} items</small></DialogTitle>
+		<DialogDescription className="sr-only">Preview a layout before applying it to the selection.</DialogDescription>
+		<form onSubmit={event => { event.preventDefault(); onApply(draft) }}>
+			<div className="board-tidy-layouts" role="group" aria-label="Layout">
+				{([['grid', 'Grid', Grid2X2], ['rows', 'Rows', ListFilter], ['masonry', 'Masonry', Columns2], ['stack', 'Stack', Layers2]] as const).map(([layout, label, Icon]) =>
+					<button key={layout} type="button" aria-pressed={(draft.layout ?? 'grid') === layout}
+						onClick={() => setDraft(current => ({ ...current, layout, fit: layout === 'rows' ? 'compact' : current.fit }))}><Icon size={24} />{label}</button>)}
+			</div>
+			<label>Columns<input aria-label="Columns" type="number" min={1} max={count} placeholder="Auto" value={draft.columns || ''}
+				onChange={event => setDraft(current => ({ ...current, columns: event.target.valueAsNumber || 0 }))} /></label>
+			<label>Gap (px)<input aria-label="Gap (px)" type="number" min={0} max={10000} required value={draft.gap}
+				onChange={event => setDraft(current => ({ ...current, gap: event.target.valueAsNumber || 0 }))} /></label>
+			<label>Fit<select value={draft.fit} onChange={event => setDraft(current => ({ ...current, fit: event.target.value as GridSettings['fit'] }))}>
+				<option value="original">Equal cells</option><option value="compact">Original size</option><option value="width">Match width</option>
+			</select></label>
+			<footer><button type="button" onClick={onClose}>Cancel</button><button type="submit">Apply <kbd>↵</kbd></button></footer>
+		</form>
+	</DialogContent>
 }
 
 function CropMaskMenu({ editor }: { editor: Editor }) {
@@ -462,12 +494,10 @@ function SelectionBar({
 		{video && !readOnly && (
 			<button type="button" title="Video review" aria-label="Video review" aria-pressed={reviewing}
 				onClick={() => {
-					reviewingVideoAtom.set(reviewing ? null : { editor, id: video.id })
-					const bounds = editor.getShapePageBounds(video)
-					if (!reviewing && bounds && bounds.width * editor.getZoomLevel() < 360) {
-						editor.zoomToBounds(bounds, { inset: 96, targetZoom: 360 / bounds.width })
+					if (video.props.playing) {
+						editor.run(() => editor.updateShape({ id: video.id, type: 'video', props: { playing: false } }), { history: 'ignore' })
 					}
-					editor.focus()
+					reviewingVideoAtom.set(reviewing ? null : { editor, id: video.id })
 				}}>
 				<Film size={16} />
 			</button>
@@ -562,6 +592,7 @@ export function BoardCanvasControls({
 	showMinimap,
 	onToggleMinimap,
 	onOpenCloudImport,
+	onOpenMiroImport,
 	onImportFolderFiles,
 	namingConfig,
 	onNamingConfigChange,
@@ -572,6 +603,7 @@ export function BoardCanvasControls({
 	showMinimap: boolean
 	onToggleMinimap: () => void
 	onOpenCloudImport: () => void
+	onOpenMiroImport: () => void
 	onImportFolderFiles: (files: File[], label: string) => void
 	namingConfig: NamingConfig
 	onNamingConfigChange: (patch: Partial<NamingConfig>) => void
@@ -586,6 +618,7 @@ export function BoardCanvasControls({
 	const activeDockTool = activeTool === 'draw' && drawSize === 'l' ? 'marker' : activeTool
 	const readOnly = useValue('Board read only', () => editor.getIsReadonly(), [editor])
 	const hasSelection = useValue('Board has selection', () => editor.getSelectedShapeIds().length > 0, [editor])
+	const emptyPage = useValue('Empty canvas', () => editor.getCurrentPageShapeIds().size === 0, [editor])
 	const canUndo = useValue('Board can undo', () => editor.canUndo(), [editor])
 	const canRedo = useValue('Board can redo', () => editor.canRedo(), [editor])
 	const smartAuto = useValue('Board smart autoplay', () => smartAutoplayAtom.get(), [])
@@ -839,6 +872,16 @@ export function BoardCanvasControls({
 	const dockTools = tools.filter(tool => !readOnly || tool.id === 'select' || tool.id === 'hand')
 	return <div className="board-canvas-controls">
 		<BoardViewpoints editor={editor} />
+		{emptyPage && !readOnly && !lasso && activeTool === 'select' && <section className="board-empty-canvas" aria-label="Empty board">
+			<h2>An empty board</h2>
+			<p>Drop images, videos or a folder anywhere. Paste a link to add it to the canvas.</p>
+			<div>
+				<button className="is-primary" type="button" onClick={() => input.current?.click()}><ImagePlus size={16} /> Add media</button>
+				<button type="button" onClick={() => folderInput.current?.click()}><FolderUp size={16} /> Import folder</button>
+				<button type="button" onClick={onOpenCloudImport}><Link2 size={16} /> Add link</button>
+				<button type="button" onClick={onOpenMiroImport}><CloudDownload size={16} /> From Miro</button>
+			</div>
+		</section>}
 		{lasso && <BoardLasso editor={editor} onClose={() => setLasso(false)} />}
 		{!lasso && ['draw', 'highlight', 'eraser'].includes(activeTool) && <div className="board-stroke-options" role="toolbar" aria-label="Drawing options">
 			{([['draw', 'Pen', Pencil], ['marker', 'Marker', PenLine], ['highlight', 'Highlighter', Highlighter], ['eraser', 'Eraser', Eraser]] as const)

@@ -22,9 +22,9 @@ export type BoardSettings = NonNullable<BoardMeta['settings']>
 /** Read by the background pattern inside tldraw; App keeps it in step with the open board. */
 export const boardGrid = atom<{ style: GridStyle; size: number }>('board grid', { style: 'dots', size: 20 })
 
-export const DEFAULT_BACKGROUND = '#f6f6f4'
-export const DEFAULT_DARK_BACKGROUND = '#0f0f10'
-const LEGACY_BACKGROUNDS = new Set(['#f8fafc', '#f9f7f2'])
+export const DEFAULT_BACKGROUND = '#f1f1ef'
+export const DEFAULT_DARK_BACKGROUND = '#0e0e0f'
+const LEGACY_BACKGROUNDS = new Set(['#f8fafc', '#f9f7f2', '#f6f6f4'])
 
 /** Each mode has its own set of backgrounds; a board remembers one colour per mode. */
 const LIGHT_BACKGROUNDS = [
@@ -42,7 +42,7 @@ const DARK_BACKGROUNDS = [
 
 /** The board's background colour for the current mode. Older boards stored light values that now mean "Paper". */
 export function getBoardBackground(settings: BoardMeta['settings'], dark = Boolean(settings?.darkMode)) {
-	if (dark) return settings?.darkBackground || DEFAULT_DARK_BACKGROUND
+	if (dark) return !settings?.darkBackground || settings.darkBackground === '#0f0f10' ? DEFAULT_DARK_BACKGROUND : settings.darkBackground
 	const value = settings?.background
 	return !value || LEGACY_BACKGROUNDS.has(value) ? DEFAULT_BACKGROUND : value
 }

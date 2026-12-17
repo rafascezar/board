@@ -1091,6 +1091,7 @@ function App() {
 							showMinimap={showMinimap}
 							onToggleMinimap={() => setShowMinimap((m) => !m)}
 							onOpenCloudImport={() => setShowCloudImport(true)}
+							onOpenMiroImport={() => setShowMiroImport(true)}
 							onImportFolderFiles={(files, label) => void runFolderImport(files, label)}
 							namingConfig={namingConfig}
 							onNamingConfigChange={updateNamingConfig}
@@ -1106,7 +1107,8 @@ function App() {
 				</div>
 			</div>
 			{editor && <CloudImportDialog editor={editor} open={showCloudImport} onOpenChange={setShowCloudImport} />}
-			<VersionHistoryDialog editor={editor} boardId={activeBoard.id} open={showVersions} onOpenChange={setShowVersions} />
+			<VersionHistoryDialog editor={editor} boardId={activeBoard.id} open={showVersions} onOpenChange={setShowVersions}
+				shapeUtils={BOARD_SHAPE_UTILS} licenseKey={licenseKey === LOCAL_DEV_LICENSE ? undefined : licenseKey} />
 			<Dialog open={showBackup} onOpenChange={(open) => {
 				if (!backupBusy) {
 					setShowBackup(open)

@@ -217,6 +217,9 @@ export function BoardVideoCropOverlay() {
 					editor.focus()
 				}}
 			>
+				<span className="board-crop-dimensions">{Math.round(shape.props.w)} × {Math.round(shape.props.h)}</span>
+				<div className="board-crop-thirds" aria-hidden="true" />
+				<span className="board-crop-pan-hint">Drag to reposition</span>
 				{HANDLES.map((h) => (
 					<button
 						key={h.id}
@@ -236,6 +239,10 @@ export function BoardVideoCropOverlay() {
 				style={{ left: cropTL.x + boxW / 2, top: cropBR.y + 12 }}
 				onPointerDown={(e) => e.stopPropagation()}
 			>
+				{(['square', '4:5', '4:3', '16:9', 'circle'] as const).map(preset =>
+					<button key={preset} type="button" onClick={() => applyCropPreset(editor, preset, [shape])}>
+						{preset === 'square' ? '1:1' : preset === 'circle' ? 'Circle' : preset}
+					</button>)}
 				{isCropped && (
 					<button type="button" onClick={() => applyCropPreset(editor, 'reset', [shape])}>
 						<RotateCcw size={13} /> Reset

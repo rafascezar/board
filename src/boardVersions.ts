@@ -4,7 +4,7 @@
 // in a separate table and shared by every version, so a 5,000-photo board doesn't copy its media
 // records 50 times. Media files themselves stay in tldraw's asset store; `getVersionAssetIds` tells
 // the on-open cleanup which assets an older version still needs, so restoring brings photos back.
-import { loadSnapshot, type Editor, type TLRecord } from 'tldraw'
+import { loadSnapshot, type Editor, type TLRecord, type TLStoreSnapshot } from 'tldraw'
 
 const DB_NAME = 'board.versions.v1'
 const VERSIONS = 'versions'
@@ -173,6 +173,26 @@ export async function compareVersion(editor: Editor, boardId: string, versionId:
 		before.delete(record.id)
 	}
 	return { added, changed, removed: before.size }
+}
+
+export async function readVersionPreview(boardId: string, versionId: string): Promise<TLStoreSnapshot> {
+	const db = await openDb()
+	const version = await req(db.transaction(VERSIONS).objectStore(VERSIONS).get(versionId)) as StoredVersion | undefined
+	if (!version || version.boardId !== boardId) throw new Error('That version is no longer available.')
+	const records = version.records ?? await req(db.transaction(DOCUMENTS).objectStore(DOCUMENTS).get(versionId)) as TLRecord[] | undefined
+	if (!records) throw new Error('This version is missing its document.')
+	const assetStore = db.transaction(ASSETS).objectStore(ASSETS)
+	const assets = await Promise.all(version.assetIds.map(id => req(assetStore.get(assetKey(boardId, id))))) as (TLRecord | undefined)[]
+	const store: Record<string, TLRecord> = {}
+	for (const record of [...records, ...assets]) {
+		if (!record) continue
+		if (record.typeName === 'shape' && (record.type === 'video' || record.type === 'image')) {
+			record.props.playing = false
+			if (record.type === 'video') record.props.autoplay = false
+		}
+		store[record.id] = record
+	}
+	return { store, schema: version.schema } as TLStoreSnapshot
 }
 
 /** Replace the board's document with a saved version. Saves the current state first so this can be undone. */

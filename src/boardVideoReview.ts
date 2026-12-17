@@ -89,10 +89,6 @@ export function registerReviewPlayer(id: string, player: ReviewPlayer) {
 	return () => { if (players.get(id) === player) players.delete(id) }
 }
 
-export function getReviewPlayer(shapeId: TLShapeId) {
-	return players.get(shapeId)
-}
-
 /**
  * Review keys for a lone selected video: I / O set the range (Shift clears it), M adds a note
  * at the current frame, J / K / L shuttle (J steps back a second, K pauses, L plays and speeds up).

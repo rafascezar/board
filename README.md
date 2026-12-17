@@ -6,6 +6,12 @@ Board is a single-user-first infinite canvas for visual thinking, research, crea
 
 Board follows semantic versioning (`major.minor.patch`). The canonical version is the `version` field in `package.json`; the interface and browser title always render it together with the product name, such as `Board v0.2.0`. Increment the patch for fixes, minor for backward-compatible features, and major for incompatible document or workflow changes.
 
+## Board v1.11.0
+
+- The canvas uses the Explo_04 header and dock, compact Layers and Style panels, and the icon-first Arrange menu. Tidy previews grid, row, masonry and stack layouts before applying them.
+- Video review, Cull and Compare open in dark workspaces. Video review shows a frame strip, transport and notes together. Compare takes shows a strip for each clip.
+- History previews saved versions on a read-only canvas and marks items that were added later. The crop overlay uses white handles, thirds guides and aspect shortcuts. Empty canvases show the import actions in place.
+
 ## Board v1.10.0
 
 - Outline, optional frame auto-grid, lasso selection, drawing presets and contextual arrow controls extend the sandbox canvas.
