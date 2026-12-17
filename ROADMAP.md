@@ -515,3 +515,5 @@ Compared the 25 Explo_04 reference frames against the pre-redesign v1.8.0 source
 Verified in the live Windows web preview: outline navigation controls, auto-grid reflow on child addition, lasso selection, image wipe, cull flag and advance, two-take play/pause and offset, drawing-note persistence in the shape record, rename token preview, history comparison, drawing tool activation, and the Pages, Arrange, Crop, Style, Canvas and Image entry points. The dark ink tokens were checked on the live canvas. Existing media used for review was restored after testing.
 
 The history comparison reports record changes. Ghosted historical content and per-version thumbnails remain in the study. Canvas sections stay as frames on the board. Native desktop and physical touch verification remain open.
+
+The production build passed. The tagged source release is on GitHub, and the matching Site deployment succeeded with the existing owner-only access policy.

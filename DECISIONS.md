@@ -60,7 +60,7 @@ This file records decisions that future work must preserve unless Rafael explici
 
 ## Current verified release
 
-Board v1.9.0 is the current release as of December 17, 2026. The canonical live status and remaining work are in `ROADMAP.md`; do not treat this dated sentence as a substitute for checking `package.json` and Git history.
+Board v1.10.0 is the current release as of December 17, 2026. The canonical live status and remaining work are in `ROADMAP.md`; do not treat this dated sentence as a substitute for checking `package.json` and Git history.
 
 
 ## Desktop direction · 2026-12-14
@@ -146,3 +146,4 @@ Keep the newest 50 document versions per board in local IndexedDB. Save the curr
 
 - Board remains a private, single-user canvas. The design uses monochrome chrome with a bottom tool dock and solid, joined Layers selections.
 - Viewpoints derive from top-level frames in spatial reading order. Pick and Reject flags and video review data belong to existing shape metadata so they travel with the document. Opening video review is temporary interface state.
+- Auto grid is opt-in per frame. Review drawings store normalized frame coordinates, and ratings stay on the reviewed shape. Comparing a saved version reads its records without restoring it.
