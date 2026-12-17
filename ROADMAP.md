@@ -517,3 +517,7 @@ Verified in the live Windows web preview: outline navigation controls, auto-grid
 The history comparison reports record changes. Ghosted historical content and per-version thumbnails remain in the study. Canvas sections stay as frames on the board. Native desktop and physical touch verification remain open.
 
 The production build passed. The tagged source release is on GitHub, and the matching Site deployment succeeded with the existing owner-only access policy.
+
+### Explo_04 · Arrange visual pass
+
+Rechecked the annotated Arrange reference against Live App Review. The development preview now uses one board-and-page capsule with a board thumbnail, six controls on the right, and a ten-button dock with secondary drawing and import tools in context. Arrange uses the reference's 272 px panel, eight alignment and distribution icons, and nested Match size, Sort by and Stack menus. Verified those controls and widths in the live desktop frame. The production build passed.

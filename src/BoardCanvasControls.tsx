@@ -7,6 +7,8 @@ import {
 	ImagePlus, Layers3, Link2, Map, Maximize, Maximize2, Minus, MousePointer2, Pencil, Play, PlayCircle, Plus, Redo2,
 	Square, StickyNote, TextCursorInput, Trash2, Type, Undo2, Group, Ungroup, Scan, SquareDashed, Layers2, Expand, Film,
 	Columns2, Flag, Highlighter, Lasso, PenLine, CornerUpRight, Spline,
+	AlignEndHorizontal, AlignCenterHorizontal, AlignStartHorizontal, AlignEndVertical, AlignCenterVertical, AlignStartVertical,
+	ChevronRight, Grid2X2, ListFilter, SlidersHorizontal, StretchHorizontal, StretchVertical,
 } from 'lucide-react'
 import { DefaultColorStyle, DefaultSizeStyle, PageRecordType, fitFrameToContent, getIndexAbove, getIndexBelow, getIndexBetween, react, removeFrame, useValue, type Editor, type TLPage, type TLShape } from 'tldraw'
 import {
@@ -36,9 +38,6 @@ const tools = [
 	{ id: 'hand', label: 'Pan', shortcut: 'H', icon: Hand, group: 0 },
 	{ id: 'frame', label: 'Frame', shortcut: 'F', icon: Frame, group: 1 },
 	{ id: 'draw', label: 'Pen', shortcut: 'D', icon: Pencil, group: 2 },
-	{ id: 'marker', label: 'Marker', shortcut: '', icon: PenLine, group: 2 },
-	{ id: 'highlight', label: 'Highlighter', shortcut: '', icon: Highlighter, group: 2 },
-	{ id: 'eraser', label: 'Eraser', shortcut: 'E', icon: Eraser, group: 2 },
 	{ id: 'note', label: 'Sticky', shortcut: 'N', icon: StickyNote, group: 2 },
 	{ id: 'text', label: 'Text', shortcut: 'T', icon: Type, group: 2 },
 	{ id: 'geo', label: 'Shape', shortcut: 'R', icon: Square, group: 2 },
@@ -99,7 +98,6 @@ export function BoardPages({ editor }: { editor: Editor }) {
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent)
 const modKey = isMac ? '⌘' : 'Ctrl+'
-const altKey = isMac ? '⌥' : 'Alt+'
 const shiftKey = isMac ? '⇧' : 'Shift+'
 
 const alignments = [
@@ -168,57 +166,59 @@ function ArrangeMenu({ editor, grid, setGrid }: { editor: Editor; grid: GridSett
 	const multiple = ids.length > 1
 	const [open, setOpen] = useState(false)
 
-	function action(label: string, run: () => void, enabled = multiple, shortcut = '') {
+	function action(label: string, run: () => void, enabled = multiple, shortcut = '', icon?: React.ReactNode) {
 		return <Dropdown.Item key={label} disabled={!enabled} onSelect={() => {
 			editor.markHistoryStoppingPoint(label)
 			run()
-		}}>{label}{shortcut && <kbd>{shortcut}</kbd>}</Dropdown.Item>
+		}}>{icon}{label}{shortcut && <kbd>{shortcut}</kbd>}</Dropdown.Item>
 	}
 
 	return <><Dropdown.Root modal={false}>
 		<Dropdown.Trigger className="board-arrange" aria-label="Arrange">Arrange <ChevronDown size={14} /></Dropdown.Trigger>
 		<Dropdown.Portal>
-			<Dropdown.Content className="board-control-menu board-arrange-menu" align="end" sideOffset={10}
+			<Dropdown.Content className="board-control-menu board-arrange-menu board-arrange-explo" align="center" sideOffset={8}
 				collisionPadding={10} onCloseAutoFocus={event => { event.preventDefault(); editor.focus() }}>
-				<Dropdown.Item disabled={!multiple} onSelect={() => tidyGrid(editor, grid)}>Tidy into grid <kbd>Y / {modKey}P</kbd></Dropdown.Item>
-				<Dropdown.Item disabled={!multiple} onSelect={() => setOpen(true)}>Grid settings…</Dropdown.Item>
-				<Dropdown.Item onSelect={() => autoLayoutBoard(editor)}>Auto-layout board <kbd>{modKey}P</kbd></Dropdown.Item>
+				<Dropdown.Label>Align &amp; distribute</Dropdown.Label>
+				<Dropdown.Group className="board-arrange-icon-grid">
+					{alignments.map(([direction, name], index) => {
+						const Icon = [AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal][index]
+						return <Dropdown.Item key={direction} disabled={!multiple} aria-label={`Align ${name.toLowerCase()}`} title={`Align ${name.toLowerCase()}`}
+							onSelect={() => {
+								if (direction === 'center-horizontal' || direction === 'center-vertical') {
+									editor.markHistoryStoppingPoint('Align selection')
+									editor.alignShapes(ids, direction)
+								} else pushAlignSelection(editor, direction, grid.gap)
+							}}><Icon size={15} /></Dropdown.Item>
+					})}
+					{(['horizontal', 'vertical'] as const).map(axis => {
+						const Icon = axis === 'horizontal' ? StretchHorizontal : StretchVertical
+						return <Dropdown.Item key={axis} disabled={ids.length < 3} aria-label={`Distribute ${axis}ly`} title={`Distribute ${axis}ly`}
+							onSelect={() => { editor.markHistoryStoppingPoint('Distribute selection'); editor.distributeShapes(ids, axis) }}><Icon size={15} /></Dropdown.Item>
+					})}
+				</Dropdown.Group>
 				<Dropdown.Separator />
-				<Dropdown.Label>Match size</Dropdown.Label>
-				{([
-					['width', 'Match width', `${modKey}${altKey}←/→`],
-					['height', 'Match height', `${modKey}${altKey}↑/↓`],
-					['both', 'Match both', ''],
-				] as [MatchSizeMode, string, string][]).map(([mode, label, shortcut]) => (
-					<Dropdown.Item key={mode} disabled={!multiple} onSelect={() => matchSelectionSize(editor, mode)}>
-						{label}{shortcut && <kbd>{shortcut}</kbd>}
-					</Dropdown.Item>
-				))}
+				<Dropdown.Item className="board-arrange-primary" disabled={!multiple} onSelect={() => tidyGrid(editor, grid)}><Grid2X2 size={15} /> Tidy into grid <kbd>Y</kbd></Dropdown.Item>
+				<Dropdown.Item disabled={!multiple} onSelect={() => setOpen(true)}><SlidersHorizontal size={15} /> Grid settings…</Dropdown.Item>
+				{(['Match size', 'Sort by', 'Stack'] as const).map(label => <Dropdown.Sub key={label}>
+					<Dropdown.SubTrigger disabled={!multiple}>{label === 'Match size' ? <Expand size={15} /> : label === 'Sort by' ? <ListFilter size={15} /> : <Layers2 size={15} />} {label}<ChevronRight className="board-arrange-sub-arrow" size={14} /></Dropdown.SubTrigger>
+					<Dropdown.Portal><Dropdown.SubContent className="board-control-menu board-arrange-sub" sideOffset={6} collisionPadding={10}>
+						{label === 'Match size' && (['width', 'height', 'both'] as MatchSizeMode[]).map(mode =>
+							<Dropdown.Item key={mode} onSelect={() => matchSelectionSize(editor, mode)}>Match {mode}</Dropdown.Item>)}
+						{label === 'Sort by' && ([['name', 'Name'], ['area', 'Size'], ['aspect', 'Aspect ratio'], ['color', 'Colour'], ['date', 'Import date']] as [SortMode, string][]).map(([mode, name]) =>
+							<Dropdown.Item key={mode} onSelect={() => void sortSelection(editor, mode, grid.gap)}>{name}</Dropdown.Item>)}
+						{label === 'Stack' && (['horizontal', 'vertical'] as const).map(axis =>
+							action(axis === 'horizontal' ? 'Horizontally' : 'Vertically', () => editor.stackShapes(ids, axis, grid.gap)))}
+					</Dropdown.SubContent></Dropdown.Portal>
+				</Dropdown.Sub>)}
 				<Dropdown.Separator />
-				<Dropdown.Label>Sort selection</Dropdown.Label>
-				{([['name', 'Sort by name'], ['area', 'Sort by size'], ['aspect', 'Sort by aspect ratio'], ['color', 'Sort by color'], ['date', 'Sort by import date']] as [SortMode, string][]).map(([mode, label]) => (
-					<Dropdown.Item key={mode} disabled={!multiple} onSelect={() => void sortSelection(editor, mode, grid.gap)}>{label}</Dropdown.Item>
-				))}
+				{action('Group', () => editor.groupShapes(selectedIds), selectedIds.length > 1, 'G', <Group size={15} />)}
+				{grouped && action('Ungroup', () => editor.ungroupShapes(selectedIds), true, 'G', <Ungroup size={15} />)}
+				<Dropdown.Item disabled={ids.length < 2} onSelect={() => pileSelection(editor)}><Layers2 size={15} /> Pile up <kbd>{shiftKey}P</kbd></Dropdown.Item>
+				<Dropdown.Item disabled={!frameable} onSelect={() => frameSelection(editor)}><Frame size={15} /> Frame selection <kbd>{shiftKey}F</kbd></Dropdown.Item>
 				<Dropdown.Separator />
-				<Dropdown.Item disabled={!frameable} onSelect={() => frameSelection(editor)}>Frame selection <kbd>{shiftKey}F</kbd></Dropdown.Item>
-				{action('Group', () => editor.groupShapes(selectedIds), selectedIds.length > 1, 'G')}
-				{action('Ungroup', () => editor.ungroupShapes(selectedIds), grouped, 'G')}
-				<Dropdown.Separator />
-				{alignments.map(([direction, name, shortcut]) =>
-					direction === 'center-horizontal' || direction === 'center-vertical'
-						? action('Align ' + name.toLowerCase(), () => editor.alignShapes(ids, direction), multiple, shortcut)
-						: <Dropdown.Item key={direction} disabled={!multiple} onSelect={() => pushAlignSelection(editor, direction, grid.gap)}>
-							{'Align ' + name.toLowerCase()}{shortcut && <kbd>{shortcut}</kbd>}
-						</Dropdown.Item>
-				)}
-				<Dropdown.Separator />
-				{(['horizontal', 'vertical'] as const).map(axis => action('Distribute ' + axis + 'ly', () => editor.distributeShapes(ids, axis), ids.length >= 3))}
-				{(['horizontal', 'vertical'] as const).map(axis => action(
-					'Stack ' + axis + 'ly',
-					() => editor.stackShapes(ids, axis, grid.gap),
-					multiple,
-					axis === 'horizontal' ? `${modKey}${shiftKey}←/→` : `${modKey}${shiftKey}↑/↓`,
-				))}
+				{action('Bring to front', () => editor.bringToFront(selectedIds), selectedIds.length > 0, ']', <ArrowUp size={15} />)}
+				{action('Send to back', () => editor.sendToBack(selectedIds), selectedIds.length > 0, '[', <ArrowDown size={15} />)}
+				<Dropdown.Item onSelect={() => autoLayoutBoard(editor)}><Grid2X2 size={15} /> Auto-layout board</Dropdown.Item>
 				<Dropdown.Separator />
 				<Dropdown.CheckboxItem checked={snapping} onCheckedChange={isSnapMode => editor.user.updateUserPreferences({ isSnapMode })}>
 					Snap to shapes <Dropdown.ItemIndicator><Check size={15} /></Dropdown.ItemIndicator>
@@ -840,7 +840,10 @@ export function BoardCanvasControls({
 	return <div className="board-canvas-controls">
 		<BoardViewpoints editor={editor} />
 		{lasso && <BoardLasso editor={editor} onClose={() => setLasso(false)} />}
-		{!lasso && (activeTool === 'draw' || activeTool === 'highlight') && <div className="board-stroke-options" role="toolbar" aria-label="Drawing options">
+		{!lasso && ['draw', 'highlight', 'eraser'].includes(activeTool) && <div className="board-stroke-options" role="toolbar" aria-label="Drawing options">
+			{([['draw', 'Pen', Pencil], ['marker', 'Marker', PenLine], ['highlight', 'Highlighter', Highlighter], ['eraser', 'Eraser', Eraser]] as const)
+				.map(([id, label, Icon]) => <button type="button" key={id} title={label} aria-label={label + ' tool'} aria-pressed={activeDockTool === id}
+					onClick={() => selectTool(id)}><Icon size={15} /></button>)}
 			{([['black', '#222'], ['grey', '#777'], ['red', '#a73733'], ['orange', '#bb6b2c'], ['green', '#507354']] as const)
 				.map(([color, hex]) => <button key={color} type="button" aria-label={`Stroke colour: ${color}`} aria-pressed={strokeColor === color}
 					onClick={() => { editor.setStyleForNextShapes(DefaultColorStyle, color); editor.focus() }}>
@@ -852,9 +855,9 @@ export function BoardCanvasControls({
 			{dockTools.map(({ id, label, shortcut, icon: Icon, group }, i) => <Fragment key={id}>
 				{i > 0 && dockTools[i - 1].group !== group && <span className="board-tool-divider" aria-hidden="true" />}
 				<button type="button" className="board-tool" data-tool={id} data-tip={shortcut ? `${label} · ${shortcut}` : label} aria-label={label} aria-pressed={activeDockTool === id} title={shortcut ? `${label} (${shortcut})` : label} onClick={() => selectTool(id)}>
-					<Icon size={17} strokeWidth={1.7} /><span>{label}</span><kbd>{shortcut}</kbd>
+					<Icon size={17} strokeWidth={1.7} />{id === 'draw' && <i className="board-pen-dot" aria-hidden="true" />}<span>{label}</span><kbd>{shortcut}</kbd>
 				</button>
-				{id === 'select' && <button type="button" className="board-tool" aria-label="Lasso selection" title="Lasso selection"
+				{id === 'frame' && <button type="button" className="board-tool" aria-label="Lasso selection" title="Lasso selection"
 					data-tip="Lasso selection" aria-pressed={lasso} onClick={() => { editor.setCurrentTool('select'); setLasso(value => !value) }}>
 					<Lasso size={17} strokeWidth={1.7} />
 				</button>}
@@ -888,15 +891,14 @@ export function BoardCanvasControls({
 					}}
 				/>
 				<span className="board-tool-divider" aria-hidden="true" />
-				<button type="button" className="board-tool" data-tool="media" data-tip="Add media" aria-label="Add media" title="Add media files" onClick={() => input.current?.click()}>
-					<ImagePlus size={17} strokeWidth={1.7} /><span>Media</span>
-				</button>
-				<button type="button" className="board-tool" data-tool="folder" data-tip="Import folder" aria-label="Import folder" title="Import whole folder" onClick={() => folderInput.current?.click()}>
-					<FolderUp size={17} strokeWidth={1.7} /><span>Folder</span>
-				</button>
-				<button type="button" className="board-tool" data-tool="link" data-tip="Add link or embed" aria-label="Add link or embed" title="Add link, YouTube, Figma, or cloud URL" onClick={onOpenCloudImport}>
-					<Link2 size={17} strokeWidth={1.7} /><span>Link</span>
-				</button>
+				<Dropdown.Root modal={false}>
+					<Dropdown.Trigger className="board-tool" data-tool="media" data-tip="Add media" aria-label="Add media" title="Add media"><ImagePlus size={17} /></Dropdown.Trigger>
+					<Dropdown.Portal><Dropdown.Content className="board-control-menu" side="top" sideOffset={8}>
+						<Dropdown.Item onSelect={() => input.current?.click()}><ImagePlus size={15} /> Add media files</Dropdown.Item>
+						<Dropdown.Item onSelect={() => folderInput.current?.click()}><FolderUp size={15} /> Import folder</Dropdown.Item>
+						<Dropdown.Item onSelect={onOpenCloudImport}><Link2 size={15} /> Add link or embed</Dropdown.Item>
+					</Dropdown.Content></Dropdown.Portal>
+				</Dropdown.Root>
 			</>}
 		</div>
 		{!readOnly && hasSelection && !renameOpen && !isCroppingVideo && <SelectionBar editor={editor} grid={grid} setGrid={setGrid} onRename={() => setRenameOpen(true)} />}

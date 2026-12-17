@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import * as Dropdown from '@radix-ui/react-dropdown-menu'
 import { boardThemes, boardOverlays } from './BoardGuides'
 import './boardGroups'
 import { createShapeId, getUserPreferences, Tldraw, useTldrawCurrentUser, type Editor, type TLAssetId, type TLComponents, type TLShapeId, type TLUserPreferences } from 'tldraw'
@@ -45,7 +46,7 @@ import { VersionHistoryDialog, useAutoVersions } from './VersionHistory'
 import { createThumbnailScheduler, loadBoardThumbnails } from './boardThumbnails'
 import { Button } from './components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './components/ui/dialog'
-import { ArrowLeft, Check, Cloud, CloudDownload, Download, FolderOpen, History, Layers, Moon, Plus, Search, Sparkles, Sun, Upload, X } from 'lucide-react'
+import { ArrowLeft, Check, Cloud, CloudDownload, Download, Ellipsis, FolderOpen, History, Layers, Moon, Plus, Search, Sparkles, Sun, Upload, X } from 'lucide-react'
 
 const LICENSE_STORAGE_KEY = 'board.tldraw.license.v1'
 // Local development runs without the Site backend; tldraw needs no key on localhost.
@@ -1021,7 +1022,10 @@ function App() {
 				<div className="board-header-left">
 					<div className="whiteboard-title">
 						<Button className="home-button" variant="ghost" size="icon" type="button" onClick={goHome} aria-label="All boards" title="All boards"><ArrowLeft size={19} /></Button>
-						<div className="current-board"><strong>{activeBoard.name}</strong><span>{BOARD_NAME}</span></div>
+						<span className="board-header-thumbnail" aria-hidden="true">{thumbnails[activeBoard.id]
+							? <img src={thumbnails[activeBoard.id].url} alt="" />
+							: <Layers size={14} />}</span>
+						<div className="current-board"><strong>{activeBoard.name}</strong></div>
 					</div>
 					{editor && <BoardPages editor={editor} />}
 				</div>
@@ -1032,11 +1036,16 @@ function App() {
 					<div className="whiteboard-canvas-actions">
 						<Button variant="ghost" size="icon" type="button" aria-label="Search and tags" title="Search & tags (Ctrl+K)" onClick={() => setSidePanelTab((t) => (t === 'search' ? null : 'search'))}><Search size={16} /></Button>
 						<Button variant="ghost" size="icon" type="button" aria-label="Layers panel" title="Layers & Similar" onClick={() => setSidePanelTab((t) => (t === 'layers' ? null : 'layers'))}><Layers size={16} /></Button>
-						<Button variant="ghost" size="icon" type="button" aria-label={darkBoard ? 'Light board' : 'Dark board'} title={darkBoard ? 'Switch to light board' : 'Switch to dark board'} onClick={() => setDarkBoard(!darkBoard)}>{darkBoard ? <Sun size={16} /> : <Moon size={16} />}</Button>
 						<CanvasMenu settings={activeBoard.settings} dark={darkBoard} onChange={updateBoardSettings} onDark={setDarkBoard} />
-						<Button className="whiteboard-import" variant="ghost" size="sm" type="button" onClick={() => setShowMiroImport(true)} aria-label="Import from Miro" title="Import from Miro"><CloudDownload size={16} /><span>Import from Miro</span></Button>
+						<Button variant="ghost" size="icon" type="button" aria-label={darkBoard ? 'Light board' : 'Dark board'} title={darkBoard ? 'Switch to light board' : 'Switch to dark board'} onClick={() => setDarkBoard(!darkBoard)}>{darkBoard ? <Sun size={16} /> : <Moon size={16} />}</Button>
 						<Button variant="ghost" size="icon" type="button" aria-label="Version history" title="Version history" onClick={() => setShowVersions(true)}><History size={16} /></Button>
-						<Button variant="ghost" size="icon" type="button" aria-label="Board backup" title="Board backup" onClick={() => { setBackupMessage(''); setShowBackup(true) }}><Download size={16} /></Button>
+						<Dropdown.Root modal={false}>
+							<Dropdown.Trigger asChild><Button variant="ghost" size="icon" type="button" aria-label="More board actions" title="More board actions"><Ellipsis size={17} /></Button></Dropdown.Trigger>
+							<Dropdown.Portal><Dropdown.Content className="board-control-menu" align="end" sideOffset={8}>
+								<Dropdown.Item onSelect={() => setShowMiroImport(true)}><CloudDownload size={15} /> Import from Miro</Dropdown.Item>
+								<Dropdown.Item onSelect={() => { setBackupMessage(''); setShowBackup(true) }}><Download size={15} /> Board backup</Dropdown.Item>
+							</Dropdown.Content></Dropdown.Portal>
+						</Dropdown.Root>
 					</div>
 				</div>
 			</header>
