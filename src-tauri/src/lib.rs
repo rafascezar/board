@@ -1,3 +1,4 @@
+mod clipboard_files;
 mod link_meta;
 mod media_store;
 
@@ -9,6 +10,7 @@ pub fn run() {
       media_store::get_media_preview,
       media_store::list_media_stats,
       link_meta::fetch_link_metadata,
+      clipboard_files::copy_files_to_clipboard,
     ])
     .setup(|app| {
       if cfg!(debug_assertions) {

@@ -4,6 +4,7 @@ import { type Editor, type TLImageShape, type TLShape, type TLShapeId, type TLVi
 import { Camera, ChevronLeft, ChevronRight, Download, Maximize2, Minimize2, Tag, X } from 'lucide-react'
 import { downloadShapeOriginal, grabVideoStillToCanvas } from './boardPowerTools'
 import { EMBED_SANDBOX, safeEmbedUrl, safeLinkUrl, type BoardLinkShape } from './BoardLinkCardShape'
+import { getSavedVideoTime, persistVideoTime } from './boardMediaState'
 
 type FocusItem = TLImageShape | TLVideoShape | BoardLinkShape
 
@@ -82,12 +83,13 @@ export function FocusView({
 	const asset = current.type !== 'board-link' && current.props.assetId ? editor.getAsset(current.props.assetId) : undefined
 	const assetName = asset && 'name' in asset.props && typeof asset.props.name === 'string' ? asset.props.name : ''
 	const label =
-		current.type === 'board-link'
+		(typeof meta.boardName === 'string' && meta.boardName.trim()) ||
+		(current.type === 'board-link'
 			? current.props.title || current.props.url
 			: (meta.boardFileName as string) ||
 				(current.type === 'image' ? current.props.altText : '') ||
 				assetName ||
-				current.type
+				current.type)
 
 	const handleGrabStill = async () => {
 		const videoEl = document.querySelector<HTMLVideoElement>('.board-focus-stage video')
@@ -157,7 +159,34 @@ export function FocusView({
 						<img src={resolvedUrl} alt={label} onClick={() => setZoomed((z) => !z)} />
 					)}
 					{current.type === 'video' && resolvedUrl && (
-						<video src={resolvedUrl} controls autoPlay={false} loop />
+						<video
+							src={resolvedUrl}
+							controls
+							autoPlay={false}
+							loop
+							onLoadedMetadata={(e) => {
+								const saved = getSavedVideoTime(current)
+								if (saved > 0.001) {
+									const dur = Number.isFinite(e.currentTarget.duration) && e.currentTarget.duration > 0 ? e.currentTarget.duration : saved
+									e.currentTarget.currentTime = Math.min(saved, Math.max(0, dur - 0.002))
+								}
+							}}
+							onPause={(e) => {
+								const t = e.currentTarget.currentTime
+								persistVideoTime(editor, current.id, t)
+								const token = current.id.split(':')[1]
+								const canvasVideo = editor.getContainer().querySelector<HTMLVideoElement>(`.tl-video-shape-${CSS.escape(token)}`)
+								if (canvasVideo && canvasVideo.readyState >= 1) canvasVideo.currentTime = t
+							}}
+							onSeeked={(e) => {
+								if (!e.currentTarget.paused) return
+								const t = e.currentTarget.currentTime
+								persistVideoTime(editor, current.id, t)
+								const token = current.id.split(':')[1]
+								const canvasVideo = editor.getContainer().querySelector<HTMLVideoElement>(`.tl-video-shape-${CSS.escape(token)}`)
+								if (canvasVideo && canvasVideo.readyState >= 1) canvasVideo.currentTime = t
+							}}
+						/>
 					)}
 					{current.type === 'board-link' && (
 						safeEmbedUrl(current.props.embedUrl) ? (

@@ -7,6 +7,14 @@ import { useId, useLayoutEffect, useRef } from 'react'
 import { atom, react, useEditor, useValue } from 'tldraw'
 import type { BoardMeta } from './boards'
 import { Button } from './components/ui/button'
+import {
+	getBoardNamingConfig,
+	saveNamingDefaults,
+	type NameLabelMode,
+	type NameSuffixFormat,
+	type NameSuffixSeparator,
+} from './boardNaming'
+import { getBoardMediaLabels, mediaLabelsAtom, saveDefaultMediaLabels } from './boardMediaState'
 
 export type GridStyle = 'dots' | 'lines' | 'none'
 export type BoardSettings = NonNullable<BoardMeta['settings']>
@@ -106,6 +114,15 @@ const PATTERNS: { value: GridStyle; label: string }[] = [
 	{ value: 'dots', label: 'Dots' }, { value: 'lines', label: 'Lines' }, { value: 'none', label: 'None' },
 ]
 const SPACINGS = [{ value: 10, label: 'Small' }, { value: 20, label: 'Medium' }, { value: 40, label: 'Large' }]
+const LABEL_MODES: { value: NameLabelMode; label: string }[] = [
+	{ value: 'hover', label: 'Hover' }, { value: 'always', label: 'Always' }, { value: 'off', label: 'Off' },
+]
+const SUFFIX_SEPARATORS: { value: NameSuffixSeparator; label: string }[] = [
+	{ value: '_', label: '_' }, { value: '-', label: '-' }, { value: ' ', label: 'Space' },
+]
+const SUFFIX_FORMATS: { value: NameSuffixFormat; label: string }[] = [
+	{ value: '01', label: '01' }, { value: '001', label: '001' }, { value: '1', label: '1' }, { value: 'A', label: 'A' },
+]
 
 function Row<T extends string | number | boolean>({ title, options, current, onPick }: {
 	title: string; options: readonly { value: T; label: string }[]; current: T; onPick: (value: T) => void
@@ -131,6 +148,17 @@ export function CanvasMenu({ settings, dark, onChange, onDark }: {
 }) {
 	const background = getBoardBackground(settings, dark)
 	const backgrounds = dark ? DARK_BACKGROUNDS : LIGHT_BACKGROUNDS
+	const naming = getBoardNamingConfig(settings)
+	const mediaLabels = getBoardMediaLabels(settings)
+	const updateNaming = (patch: Partial<BoardSettings>) => {
+		saveNamingDefaults({
+			labels: patch.nameLabels ?? naming.labels,
+			separator: patch.nameSuffixSeparator ?? naming.separator,
+			format: patch.nameSuffixFormat ?? naming.format,
+			start: patch.nameSuffixStart ?? naming.start,
+		})
+		onChange(patch)
+	}
 	return <Dropdown.Root modal={false}>
 		<Dropdown.Trigger asChild>
 			<Button variant="ghost" size="icon" type="button" aria-label="Canvas settings" title="Canvas: background and grid"><Grid3x3 size={16} /></Button>
@@ -164,6 +192,15 @@ export function CanvasMenu({ settings, dark, onChange, onDark }: {
 				<Row title="Spacing" options={SPACINGS} current={settings?.gridSize ?? 20} onPick={gridSize => onChange({ gridSize })} />
 				<Row title="Snap" options={[{ value: true, label: 'To grid' }, { value: false, label: 'Off' }]} current={settings?.gridEnabled ?? false}
 					onPick={gridEnabled => onChange({ gridEnabled })} />
+				<Dropdown.Separator className="board-menu-sep" />
+				<Row title="Names" options={LABEL_MODES} current={naming.labels}
+					onPick={nameLabels => updateNaming({ nameLabels })} />
+				<Row title="Labels" options={[{ value: true, label: 'On' }, { value: false, label: 'Off' }]} current={mediaLabels}
+					onPick={visible => { saveDefaultMediaLabels(visible); mediaLabelsAtom.set(visible); onChange({ mediaLabels: visible }) }} />
+				<Row title="Suffix" options={SUFFIX_SEPARATORS} current={naming.separator}
+					onPick={nameSuffixSeparator => updateNaming({ nameSuffixSeparator })} />
+				<Row title="Counter" options={SUFFIX_FORMATS} current={naming.format}
+					onPick={nameSuffixFormat => updateNaming({ nameSuffixFormat })} />
 			</Dropdown.Content>
 		</Dropdown.Portal>
 	</Dropdown.Root>

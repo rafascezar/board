@@ -25,6 +25,16 @@ export type BoardMeta = {
 		gridStyle?: 'dots' | 'lines' | 'none'
 		/** Background colour used in dark mode; `background` is the light-mode colour. */
 		darkBackground?: string
+		/** On-canvas visibility for explicitly named items; defaults to 'hover' (selected or hovered). */
+		nameLabels?: 'hover' | 'always' | 'off'
+		/** Batch-naming suffix separator; defaults to '_'. */
+		nameSuffixSeparator?: '_' | '-' | ' '
+		/** Batch-naming counter style; defaults to '01'. */
+		nameSuffixFormat?: '01' | '001' | '1' | 'A'
+		/** Batch-naming starting counter; defaults to 1. */
+		nameSuffixStart?: number
+		/** Visibility for top-right VIDEO / GIF media type badges; defaults to true. */
+		mediaLabels?: boolean
 	}
 }
 

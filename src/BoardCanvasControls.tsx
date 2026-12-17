@@ -4,20 +4,25 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from './compone
 import * as Dropdown from '@radix-ui/react-dropdown-menu'
 import {
 	ArrowDown, ArrowUp, ArrowUpRight, Check, ChevronDown, Copy, Crop, Download, Eraser, FolderUp, Frame, Hand,
-	ImagePlus, Layers3, Link2, Map, Maximize, Maximize2, Minus, MousePointer2, Pencil, PlayCircle, Plus, Redo2,
-	Square, StickyNote, Trash2, Type, Undo2, Group, Ungroup, Scan, SquareDashed, Layers2, Expand,
+	ImagePlus, Layers3, Link2, Map, Maximize, Maximize2, Minus, MousePointer2, Pencil, Play, PlayCircle, Plus, Redo2,
+	Square, StickyNote, TextCursorInput, Trash2, Type, Undo2, Group, Ungroup, Scan, SquareDashed, Layers2, Expand,
 } from 'lucide-react'
 import { PageRecordType, fitFrameToContent, getIndexAbove, getIndexBelow, getIndexBetween, react, removeFrame, useValue, type Editor, type TLPage, type TLShape } from 'tldraw'
 import {
 	applyCropPreset, autoLayoutBoard, downloadSelectedOriginals, getArrangeShapes, matchSelectionSize, pushAlignSelection, sortSelection,
 	type CropPreset, type MatchSizeMode, type SortMode,
 } from './boardPowerTools'
-import { getSmartAutoplay, openInFocusView, setSmartAutoplay, subscribeSmartAutoplay } from './BoardMediaOverlay'
+import { openInFocusView } from './BoardMediaOverlay'
+import { croppingVideoIdAtom, setSmartAutoplayEnabled, smartAutoplayAtom } from './boardMediaState'
 import { StyleMenu } from './BoardStyleMenu'
 import { getPile, pileSelection, spreadGroup } from './boardPiles'
 import { getFrameTitleScale } from './BoardFrameShape'
 import { frameSelection, getFrameableSelection } from './boardFrameSelection'
 import { smoothResetZoom, smoothStepZoom, smoothZoomToBounds, smoothZoomToFit } from './boardCamera'
+import { isAnimatedImage } from './BoardImageShape'
+import { BoardRenamePopover } from './BoardNameOverlay'
+import { handleEnhancedBoardPaste, handleEnhancedMediaCopy } from './boardClipboard'
+import type { NamingConfig } from './boardNaming'
 
 const tools = [
 	{ id: 'select', label: 'Select', shortcut: 'V', icon: MousePointer2 },
@@ -238,8 +243,22 @@ function ArrangeMenu({ editor, grid, setGrid }: { editor: Editor; grid: GridSett
 }
 
 function CropMaskMenu({ editor }: { editor: Editor }) {
-	const hasImage = useValue('selected images', () => getArrangeShapes(editor).some((s) => s.type === 'image'), [editor])
-	if (!hasImage) return null
+	const hasMedia = useValue(
+		'selected croppable media',
+		() => getArrangeShapes(editor).some((s) => s.type === 'image' || s.type === 'video'),
+		[editor],
+	)
+	const loneCroppable = useValue(
+		'lone croppable media',
+		() => {
+			const only = editor.getOnlySelectedShape()
+			return only && (only.type === 'image' || only.type === 'video') && !editor.isShapeOrAncestorLocked(only)
+				? only
+				: null
+		},
+		[editor],
+	)
+	if (!hasMedia) return null
 	const presets: Array<[CropPreset, string]> = [
 		['circle', 'Toggle circle mask'],
 		['square', 'Crop 1:1 square'],
@@ -248,12 +267,27 @@ function CropMaskMenu({ editor }: { editor: Editor }) {
 		['4:5', 'Crop 4:5 portrait'],
 		['reset', 'Reset crop & mask'],
 	]
+	const enterFreeformCrop = () => {
+		if (!loneCroppable) return
+		if (loneCroppable.type === 'video') {
+			croppingVideoIdAtom.set(loneCroppable.id)
+		} else {
+			editor.setCroppingShape(loneCroppable.id)
+			editor.setCurrentTool('select.crop.idle')
+		}
+	}
 	return (
 		<Dropdown.Root modal={false}>
 			<Dropdown.Trigger className="board-arrange" title="Crop and mask"><Crop size={14} /> Crop</Dropdown.Trigger>
 			<Dropdown.Portal>
 				<Dropdown.Content className="board-control-menu" align="end" sideOffset={10} collisionPadding={10}>
 					<Dropdown.Label>Crop & Mask</Dropdown.Label>
+					{loneCroppable && (
+						<>
+							<Dropdown.Item onSelect={enterFreeformCrop}>Freeform crop (double-click)</Dropdown.Item>
+							<Dropdown.Separator />
+						</>
+					)}
 					{presets.map(([preset, label]) => (
 						<Dropdown.Item key={preset} onSelect={() => applyCropPreset(editor, preset)}>{label}</Dropdown.Item>
 					))}
@@ -265,6 +299,8 @@ function CropMaskMenu({ editor }: { editor: Editor }) {
 
 const SELECTION_BAR_GAP = 12
 const SELECTION_BAR_MARGIN = 8
+/** Clearance below a video/GIF so a bottom-flipped selection bar sits underneath the media player bar. */
+const MEDIA_PLAYER_CLEARANCE = 42
 /** Screen height of a frame's title (tldraw's 24 px heading plus its offset), kept clear by the bar. */
 const FRAME_TITLE_SCREEN_H = 30
 
@@ -296,8 +332,11 @@ function useFloatingSelectionBar(editor: Editor, ref: RefObject<HTMLDivElement |
 			// A lone frame's title sits above its top edge; float the bar above the title, not on it.
 			const only = editor.getOnlySelectedShape()
 			const titleH = only?.type === 'frame' && editor.getShapePageTransform(only).rotation() === 0 ? FRAME_TITLE_SCREEN_H * getFrameTitleScale(only) : 0
+			const hasPlayableMedia = editor.getSelectedShapes().some(
+				(s) => s.type === 'video' || (s.type === 'image' && isAnimatedImage(editor, s)),
+			)
 			let y = bounds.minY - titleH - h - SELECTION_BAR_GAP
-			if (y < top) y = bounds.maxY + SELECTION_BAR_GAP
+			if (y < top) y = bounds.maxY + SELECTION_BAR_GAP + (hasPlayableMedia ? MEDIA_PLAYER_CLEARANCE : 0)
 			if (y + h > bottom) y = Math.max(top, Math.min(bounds.minY + SELECTION_BAR_GAP, bottom - h))
 			el.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`
 			el.dataset.visible = 'true'
@@ -315,7 +354,17 @@ function useFloatingSelectionBar(editor: Editor, ref: RefObject<HTMLDivElement |
 	}, [editor, ref])
 }
 
-function SelectionBar({ editor, grid, setGrid }: { editor: Editor; grid: GridSettings; setGrid: (next: GridSettings) => void }) {
+function SelectionBar({
+	editor,
+	grid,
+	setGrid,
+	onRename,
+}: {
+	editor: Editor
+	grid: GridSettings
+	setGrid: (next: GridSettings) => void
+	onRename: () => void
+}) {
 	const bar = useRef<HTMLDivElement>(null)
 	const selection = useValue('Board selection', () => editor.getSelectedShapeIds(), [editor])
 	const selectedMedia = useValue(
@@ -362,6 +411,11 @@ function SelectionBar({ editor, grid, setGrid }: { editor: Editor; grid: GridSet
 		{selectedMedia.length > 0 && (
 			<button type="button" title="Focus view (Space)" aria-label="Focus view" onClick={() => openInFocusView(selectedMedia[0].id)}>
 				<Maximize2 size={16} />
+			</button>
+		)}
+		{!readOnly && (
+			<button type="button" title="Name selection (Tab / F2)" aria-label="Name selection" onClick={onRename}>
+				<TextCursorInput size={16} />
 			</button>
 		)}
 		{hasDownloadable && (
@@ -434,12 +488,20 @@ export function BoardCanvasControls({
 	onToggleMinimap,
 	onOpenCloudImport,
 	onImportFolderFiles,
+	namingConfig,
+	onNamingConfigChange,
+	mediaLabels,
+	onMediaLabelsChange,
 }: {
 	editor: Editor
 	showMinimap: boolean
 	onToggleMinimap: () => void
 	onOpenCloudImport: () => void
 	onImportFolderFiles: (files: File[], label: string) => void
+	namingConfig: NamingConfig
+	onNamingConfigChange: (patch: Partial<NamingConfig>) => void
+	mediaLabels: boolean
+	onMediaLabelsChange: (visible: boolean) => void
 }) {
 	const input = useRef<HTMLInputElement>(null)
 	const folderInput = useRef<HTMLInputElement>(null)
@@ -448,19 +510,61 @@ export function BoardCanvasControls({
 	const hasSelection = useValue('Board has selection', () => editor.getSelectedShapeIds().length > 0, [editor])
 	const canUndo = useValue('Board can undo', () => editor.canUndo(), [editor])
 	const canRedo = useValue('Board can redo', () => editor.canRedo(), [editor])
-	const [smartAuto, setSmartAuto] = useState(getSmartAutoplay)
+	const smartAuto = useValue('Board smart autoplay', () => smartAutoplayAtom.get(), [])
+	const isCroppingVideo = useValue('Board cropping video', () => croppingVideoIdAtom.get() !== null, [])
 	const [grid, setGrid] = useState(defaultGrid)
+	const [renameOpen, setRenameOpen] = useState(false)
+	const [namesToast, setNamesToast] = useState<string | null>(null)
+	const namesToastTimer = useRef<number | null>(null)
+	const namingConfigRef = useRef(namingConfig)
+	namingConfigRef.current = namingConfig
+	const onNamingConfigChangeRef = useRef(onNamingConfigChange)
+	onNamingConfigChangeRef.current = onNamingConfigChange
+	const mediaLabelsRef = useRef(mediaLabels)
+	mediaLabelsRef.current = mediaLabels
+	const onMediaLabelsChangeRef = useRef(onMediaLabelsChange)
+	onMediaLabelsChangeRef.current = onMediaLabelsChange
 	const selectTool = (id: string) => {
 		editor.setCurrentTool(id)
 		editor.focus()
 	}
 
-	useEffect(() => subscribeSmartAutoplay(() => setSmartAuto(getSmartAutoplay())), [])
+	useEffect(() => {
+		if (!hasSelection) setRenameOpen(false)
+	}, [hasSelection])
+	useEffect(() => () => {
+		if (namesToastTimer.current) window.clearTimeout(namesToastTimer.current)
+	}, [])
 
 	useEffect(() => {
+		const onCopy = (event: ClipboardEvent) => {
+			handleEnhancedMediaCopy(editor, event, (msg) => {
+				setNamesToast(msg)
+				if (namesToastTimer.current) window.clearTimeout(namesToastTimer.current)
+				namesToastTimer.current = window.setTimeout(() => setNamesToast(null), 1500)
+			})
+		}
+		const onPaste = (event: ClipboardEvent) => {
+			handleEnhancedBoardPaste(editor, event)
+		}
+		window.addEventListener('copy', onCopy, true)
+		window.addEventListener('paste', onPaste, true)
+		return () => {
+			window.removeEventListener('copy', onCopy, true)
+			window.removeEventListener('paste', onPaste, true)
+		}
+	}, [editor])
+
+	useEffect(() => {
+		const TEXT_FIELD_SELECTOR =
+			'input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]), textarea, select, [role="dialog"], [role="menu"]'
+		const isEditableElement = (el: Element | null) =>
+			Boolean(el && ((el instanceof HTMLElement && el.isContentEditable) || el.closest(TEXT_FIELD_SELECTOR)))
 		function onKey(event: KeyboardEvent) {
-			if (event.repeat || event.defaultPrevented || editor.getEditingShapeId() ||
-				(event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable], [role="dialog"], [role="menu"]'))) return
+			const targetEl = event.target instanceof Element ? event.target : null
+			const activeEl = document.activeElement instanceof Element ? document.activeElement : null
+			const inTextOrOverlay = isEditableElement(targetEl) || isEditableElement(activeEl)
+			if (event.repeat || event.defaultPrevented || editor.getEditingShapeId() || inTextOrOverlay) return
 
 			const mod = event.ctrlKey || event.metaKey
 			const isZero = event.key === '0' || event.code === 'Digit0' || event.code === 'Numpad0'
@@ -476,7 +580,70 @@ export function BoardCanvasControls({
 				return
 			}
 
+			if (!mod && !event.altKey && event.shiftKey && event.key.toLowerCase() === 'n') {
+				event.preventDefault()
+				event.stopPropagation()
+				const next = namingConfigRef.current.labels === 'always' ? 'off' : 'always'
+				onNamingConfigChangeRef.current({ labels: next })
+				setNamesToast(next === 'always' ? 'Names: Always' : 'Names: Off')
+				if (namesToastTimer.current) window.clearTimeout(namesToastTimer.current)
+				namesToastTimer.current = window.setTimeout(() => setNamesToast(null), 1300)
+				return
+			}
+
+			if (!mod && !event.altKey && event.shiftKey && event.key.toLowerCase() === 'l') {
+				event.preventDefault()
+				event.stopPropagation()
+				const next = !mediaLabelsRef.current
+				onMediaLabelsChangeRef.current(next)
+				setNamesToast(next ? 'Labels: On' : 'Labels: Off')
+				if (namesToastTimer.current) window.clearTimeout(namesToastTimer.current)
+				namesToastTimer.current = window.setTimeout(() => setNamesToast(null), 1300)
+				return
+			}
+
+			if (!readOnly && !mod && !event.altKey && !event.shiftKey && event.key === 'F2' && editor.isIn('select.idle') && editor.getSelectedShapeIds().length > 0) {
+				event.preventDefault()
+				event.stopPropagation()
+				setRenameOpen(true)
+				return
+			}
+
+			const isDeleteKey =
+				event.key === 'Delete' ||
+				event.key === 'Backspace' ||
+				event.key === 'Del' ||
+				event.code === 'Delete' ||
+				event.code === 'Backspace'
+			if (
+				!readOnly &&
+				!mod &&
+				!event.altKey &&
+				!event.shiftKey &&
+				isDeleteKey &&
+				!croppingVideoIdAtom.get() &&
+				!editor.getCroppingShapeId()
+			) {
+				const deletable = editor.getSelectedShapeIds().filter((id) => !editor.isShapeOrAncestorLocked(id))
+				if (deletable.length > 0) {
+					event.preventDefault()
+					event.stopPropagation()
+					event.stopImmediatePropagation()
+					editor.markHistoryStoppingPoint('Delete selection')
+					editor.deleteShapes(deletable)
+					editor.focus()
+				}
+				return
+			}
+
 			if (readOnly || !editor.getInstanceState().isFocused || !editor.isIn('select.idle')) return
+
+			if (!mod && !event.altKey && !event.shiftKey && event.key === 'Tab' && editor.getSelectedShapeIds().length > 0) {
+				event.preventDefault()
+				event.stopPropagation()
+				setRenameOpen(true)
+				return
+			}
 
 			const ids = getArrangeShapes(editor).map(shape => shape.id)
 			const multiple = ids.length > 1
@@ -608,15 +775,40 @@ export function BoardCanvasControls({
 				</button>
 			</>}
 		</div>
-		{!readOnly && hasSelection && <SelectionBar editor={editor} grid={grid} setGrid={setGrid} />}
+		{!readOnly && hasSelection && !renameOpen && !isCroppingVideo && <SelectionBar editor={editor} grid={grid} setGrid={setGrid} onRename={() => setRenameOpen(true)} />}
+		{!readOnly && hasSelection && (
+			<BoardRenamePopover
+				editor={editor}
+				open={renameOpen}
+				config={namingConfig}
+				onConfigChange={onNamingConfigChange}
+				onClose={() => setRenameOpen(false)}
+			/>
+		)}
+		{namesToast && (
+			<div className="board-names-toast" role="status" aria-live="polite">{namesToast}</div>
+		)}
 		<div className="board-view-controls" role="group" aria-label="View and history">
 			{!readOnly && <div className="board-history">
 				<button type="button" aria-label="Undo" title="Undo" disabled={!canUndo} onClick={() => { editor.undo(); editor.focus() }}><Undo2 size={17} /></button>
 				<button type="button" aria-label="Redo" title="Redo" disabled={!canRedo} onClick={() => { editor.redo(); editor.focus() }}><Redo2 size={17} /></button>
 			</div>}
 			<div className="board-camera">
-				<button type="button" aria-label="Toggle smart autoplay" aria-pressed={smartAuto} className={smartAuto ? 'is-active' : ''} title={smartAuto ? 'Smart autoplay: ON' : 'Smart autoplay: OFF'} onClick={() => setSmartAutoplay(!smartAuto)}>
-					<PlayCircle size={16} />
+				<button
+					type="button"
+					aria-label="Toggle autoplay visible media"
+					aria-pressed={smartAuto}
+					className={smartAuto ? 'is-active' : ''}
+					title={smartAuto ? 'Autoplay visible: ON' : 'Autoplay visible: OFF'}
+					onClick={() => {
+						const next = !smartAuto
+						setSmartAutoplayEnabled(next, editor)
+						setNamesToast(next ? 'Autoplay visible: On' : 'Autoplay visible: Off')
+						if (namesToastTimer.current) window.clearTimeout(namesToastTimer.current)
+						namesToastTimer.current = window.setTimeout(() => setNamesToast(null), 1300)
+					}}
+				>
+					{smartAuto ? <Play size={14} fill="currentColor" /> : <PlayCircle size={16} />}
 				</button>
 				<button type="button" aria-label="Toggle minimap" aria-pressed={showMinimap} className={showMinimap ? 'is-active' : ''} title="Minimap (M)" onClick={onToggleMinimap}>
 					<Map size={16} />

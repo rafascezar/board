@@ -60,7 +60,7 @@ This file records decisions that future work must preserve unless Rafael explici
 
 ## Current verified release
 
-Board v1.7.4 is the current release as of December 16, 2026. The canonical live status and remaining work are in `ROADMAP.md`; do not treat this dated sentence as a substitute for checking `package.json` and Git history.
+Board v1.8.0 is the current release as of December 16, 2026. The canonical live status and remaining work are in `ROADMAP.md`; do not treat this dated sentence as a substitute for checking `package.json` and Git history.
 
 
 ## Desktop direction · 2026-12-14
@@ -132,3 +132,12 @@ Keep the newest 50 document versions per board in local IndexedDB. Save the curr
 - Canvas settings (colour, pattern, spacing, snap, dark) are per-board settings, not document edits: they're kept out of undo.
 - Light/Dark is a Mode row in the Canvas menu and the header moon button (Rafael wants the one-click toggle). Each mode has its own background palette, and a board remembers one colour per mode (`background`, `darkBackground`).
 - New boards start with snapping off, as in FigJam. Existing boards keep their stored choice.
+
+## Naming, video controls, cropping & clipboard · 2026-12-16
+
+- User-assigned item names live in `meta.boardName` (separate from `meta.boardFileName`, which unfinished-import resume depends on). Downloads, Layers, Search, Sort, Focus View, and still-frame captures (`<source>_F#`) prioritize `meta.boardName` and fall back to the original filename while preserving the real file extension.
+- On-canvas name pills default to **Hover** (selected or hovered) with a 20% opacity pill background and 100% opaque text; `Shift+N` toggles Names between Always and Off, `Shift+L` toggles `VIDEO`/`GIF` badges On and Off, and single-clicking a pill edits inline.
+- Video shapes disable tldraw/browser native `<video controls>` (`BoardVideoShapeUtil.canEdit() => false`) so Board's bottom scrub bar is the single player; double-clicking a video enters Board's interactive 8-handle crop mode instead of spawning text.
+- Video crop state lives in `meta.boardCrop` (non-destructive, zero tldraw schema migration required) and is rendered inside `.tl-video-container` without overriding `.tl-counter-scaled`.
+- Paused video timestamps (`shape.props.time`) and GIF frame indices (`meta.boardGifFrame`) are persisted with `{ history: 'ignore' }` plus a synchronous `localStorage` fallback (`board.media-pause.v1`) so paused canvas thumbnails survive immediate reloads without polluting Undo.
+- `Ctrl+C` writes both `<div data-tldraw>` (version 2) and OS-friendly payloads (`image/png` in browsers; native `CF_HDROP` / `NSPasteboard` renamed files in Tauri). Board's capture-phase `paste` handler prioritizes `<div data-tldraw>` over companion PNG/file entries so Board-to-Board pastes keep full videos, GIFs, names, and crops intact.

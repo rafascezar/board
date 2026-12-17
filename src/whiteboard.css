@@ -417,13 +417,16 @@
 /* Phase 3: Scrub bar under MP4s and GIFs */
 .board-media-scrubbar {
 	position: absolute;
-	left: 0;
-	right: 0;
+	left: 50%;
+	right: auto;
 	top: calc(100% + 6px);
+	min-width: 100%;
+	width: max-content;
+	box-sizing: border-box;
 	display: flex;
 	align-items: center;
-	gap: .32rem;
-	padding: .28rem .45rem;
+	gap: 3px;
+	padding: 4px 7px;
 	border-radius: .65rem;
 	border: 1px solid rgb(255 255 255 / 14%);
 	background: rgb(28 20 40 / 92%);
@@ -432,28 +435,23 @@
 	pointer-events: auto;
 	z-index: 15;
 	opacity: 1;
-	transform: translateY(0);
-	animation: board-scrubbar-in 280ms cubic-bezier(0.22, 1, 0.36, 1);
+	transform: translate(-50%, 0);
+	animation: board-scrubbar-in 260ms cubic-bezier(0.22, 1, 0.36, 1);
 	transition:
-		opacity 260ms cubic-bezier(0.22, 1, 0.36, 1),
-		transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+		opacity 240ms cubic-bezier(0.22, 1, 0.36, 1),
+		transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 @keyframes board-scrubbar-in {
-	from { opacity: 0; transform: translateY(-4px); }
-	to { opacity: 1; transform: translateY(0); }
+	from { opacity: 0; transform: translate(-50%, -4px); }
+	to { opacity: 1; transform: translate(-50%, 0); }
 }
 .board-media-scrubbar.is-hidden {
 	opacity: 0;
-	transform: translateY(-4px);
+	transform: translate(-50%, -4px);
 	pointer-events: none;
 	transition:
-		opacity 380ms cubic-bezier(0.4, 0, 0.2, 1),
-		transform 380ms cubic-bezier(0.4, 0, 0.2, 1);
-}
-.board-media-scrubbar.is-hidden:has(:focus-visible) {
-	opacity: 1;
-	transform: translateY(0);
-	pointer-events: auto;
+		opacity 340ms cubic-bezier(0.4, 0, 0.2, 1),
+		transform 340ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 .board-scrub-preview-wrap {
 	position: relative;
@@ -489,8 +487,8 @@
 	color: #fffdf4;
 }
 .board-media-scrubbar input[type='range'] {
-	flex: 1 1 3rem;
-	min-width: 2.5rem;
+	flex: 1 1 56px;
+	min-width: 56px;
 	height: 4px;
 	accent-color: #b794ff;
 	cursor: pointer;
@@ -499,8 +497,8 @@
 	flex: 0 0 auto;
 	display: grid;
 	place-items: center;
-	width: 1.45rem;
-	height: 1.45rem;
+	width: 24px;
+	height: 24px;
 	padding: 0;
 	border: 0;
 	border-radius: .38rem;
@@ -511,10 +509,21 @@
 .board-media-scrubbar button:hover { background: rgb(255 255 255 / 14%); color: #fff; }
 .board-media-scrubbar button.is-active { background: var(--board-purple); color: #fff; }
 .board-media-time {
-	font-size: .68rem;
+	flex: 0 0 auto;
+	font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+	font-size: 10.5px;
 	font-variant-numeric: tabular-nums;
+	font-feature-settings: "tnum" 1;
+	letter-spacing: -0.02em;
+	text-align: center;
 	color: #d6c8f0;
 	white-space: nowrap;
+}
+.board-media-time.is-video {
+	min-width: 74px;
+}
+.board-media-time.is-gif {
+	min-width: 38px;
 }
 
 /* Phase 3 & 4: Rich link cards & Full-HD YouTube / Embed cards */
@@ -1089,7 +1098,7 @@
 	position: absolute;
 	inset: 0;
 	pointer-events: none;
-	z-index: 16;
+	z-index: 32;
 }
 .board-gutter-item {
 	position: absolute;

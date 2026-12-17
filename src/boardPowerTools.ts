@@ -7,10 +7,13 @@ import {
 	type TLAssetId,
 	type TLImageShape,
 	type TLShape,
+	type TLShapeId,
 	type TLVideoShape,
 } from 'tldraw'
 import type { GifController } from './gifDecoder'
 import { smoothZoomToFit } from './boardCamera'
+import { getShapeDisplayName, sanitizeDownloadFileName, stripFileExtension } from './boardNaming'
+import { getVideoCrop } from './boardMediaState'
 import { getPile } from './boardPiles'
 
 /**
@@ -159,18 +162,75 @@ export function matchSelectionSize(editor: Editor, mode: MatchSizeMode, targets 
 	if (updates.length) editor.updateShapes(updates as never)
 }
 
-/** Apply aspect-ratio crop or circle mask to selected image shapes using tldraw's native crop model. */
+/** Apply aspect-ratio crop or circle mask to selected image and video shapes. */
 export function applyCropPreset(editor: Editor, preset: CropPreset, targets = getArrangeShapes(editor)) {
-	const images = targets
-		.filter((s): s is TLImageShape => s.type === 'image' && !editor.isShapeOrAncestorLocked(s))
-	if (!images.length || editor.getIsReadonly()) return
+	const media = targets.filter(
+		(s): s is TLImageShape | TLVideoShape =>
+			(s.type === 'image' || s.type === 'video') && !editor.isShapeOrAncestorLocked(s),
+	)
+	if (!media.length || editor.getIsReadonly()) return
 
 	editor.markHistoryStoppingPoint(`Crop ${preset}`)
-	const updates = images.map((shape) => {
+	const updates = media.map((shape) => {
 		const asset = shape.props.assetId ? editor.getAsset(shape.props.assetId) : undefined
-		const origW = (asset?.type === 'image' ? asset.props.w : shape.props.w) || shape.props.w
-		const origH = (asset?.type === 'image' ? asset.props.h : shape.props.h) || shape.props.h
+		let origW = shape.props.w
+		let origH = shape.props.h
+		if (asset && (asset.type === 'image' || asset.type === 'video') && asset.props.w > 0 && asset.props.h > 0) {
+			origW = asset.props.w
+			origH = asset.props.h
+		} else if (shape.type === 'video') {
+			const token = shape.id.split(':')[1]
+			const videoEl = editor.getContainer().querySelector<HTMLVideoElement>(`.tl-video-shape-${CSS.escape(token)}`)
+			if (videoEl && videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
+				origW = videoEl.videoWidth
+				origH = videoEl.videoHeight
+			}
+		}
 		const origAspect = origW / Math.max(origH, 1)
+
+		if (shape.type === 'video') {
+			const existingCrop = getVideoCrop(shape)
+			if (preset === 'reset') {
+				const currentW = shape.props.w
+				return {
+					id: shape.id,
+					type: 'video' as const,
+					props: { w: currentW, h: Math.max(20, Math.round(currentW / origAspect)) },
+					meta: { ...(shape.meta ?? {}), boardCrop: null },
+				}
+			}
+
+			if (preset === 'circle') {
+				if (existingCrop?.isCircle) {
+					return {
+						id: shape.id,
+						type: 'video' as const,
+						props: { h: Math.max(20, Math.round(shape.props.w / origAspect)) },
+						meta: { ...(shape.meta ?? {}), boardCrop: null },
+					}
+				}
+				const side = Math.min(shape.props.w, shape.props.h)
+				const crop = computeCenterRatioCrop(origAspect, 1, true)
+				return {
+					id: shape.id,
+					type: 'video' as const,
+					props: { w: side, h: side },
+					meta: { ...(shape.meta ?? {}), boardCrop: crop },
+				}
+			}
+
+			const targetRatio =
+				preset === 'square' ? 1 : preset === '16:9' ? 16 / 9 : preset === '4:3' ? 4 / 3 : 4 / 5
+			const crop = computeCenterRatioCrop(origAspect, targetRatio, false)
+			const nextW = shape.props.w
+			const nextH = Math.max(20, Math.round(nextW / targetRatio))
+			return {
+				id: shape.id,
+				type: 'video' as const,
+				props: { w: nextW, h: nextH },
+				meta: { ...(shape.meta ?? {}), boardCrop: crop },
+			}
+		}
 
 		if (preset === 'reset') {
 			const currentW = shape.props.w
@@ -211,7 +271,7 @@ export function applyCropPreset(editor: Editor, preset: CropPreset, targets = ge
 			props: { crop, w: nextW, h: nextH },
 		}
 	})
-	editor.updateShapes(updates)
+	editor.updateShapes(updates as never)
 }
 
 function computeCenterRatioCrop(origAspect: number, targetAspect: number, isCircle: boolean) {
@@ -270,6 +330,7 @@ async function computeShapeHue(editor: Editor, shape: TLShape): Promise<number> 
 
 function getShapeSortName(editor: Editor, shape: TLShape): string {
 	const meta = (shape.meta ?? {}) as Record<string, unknown>
+	if (typeof meta.boardName === 'string' && meta.boardName.trim()) return meta.boardName.trim()
 	if (typeof meta.boardFileName === 'string') return meta.boardFileName
 	const props = shape.props as Record<string, unknown>
 	if (typeof props.title === 'string' && props.title) return props.title
@@ -410,12 +471,17 @@ export async function downloadShapeOriginal(editor: Editor, shape: TLShape): Pro
 		const blob = await res.blob()
 		const objectUrl = URL.createObjectURL(blob)
 		const meta = (shape.meta ?? {}) as Record<string, unknown>
-		const rawName =
+		const customName = typeof meta.boardName === 'string' && meta.boardName.trim() ? sanitizeDownloadFileName(meta.boardName) : ''
+		const origName =
 			(typeof meta.boardFileName === 'string' && meta.boardFileName) ||
 			(asset && 'name' in asset.props && typeof asset.props.name === 'string' && asset.props.name) ||
-			`board-${shape.type}`
-		const ext = (blob.type.split('/')[1] || 'bin').replace('jpeg', 'jpg').replace('svg+xml', 'svg')
-		const fileName = rawName.includes('.') ? rawName : `${rawName}.${ext}`
+			''
+		const origExtMatch = origName.match(/\.([a-z0-9]{2,5})$/i)
+		const mimeExt = (blob.type.split('/')[1] || '').split(';')[0].replace('jpeg', 'jpg').replace('svg+xml', 'svg').replace('quicktime', 'mov')
+		const ext = (origExtMatch?.[1] || mimeExt || 'bin').toLowerCase()
+		const rawName = customName || origName || `board-${shape.type}`
+		const hasExt = /\.[a-z0-9]{2,5}$/i.test(rawName)
+		const fileName = hasExt ? rawName : `${rawName}.${ext}`
 		const link = document.createElement('a')
 		link.href = objectUrl
 		link.download = fileName
@@ -438,22 +504,144 @@ export async function downloadSelectedOriginals(editor: Editor, targets = getArr
 	return count
 }
 
+function rectOverlapArea(
+	a: { minX: number; minY: number; maxX: number; maxY: number },
+	b: { minX: number; minY: number; maxX: number; maxY: number },
+): number {
+	const ox = Math.max(0, Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX))
+	if (ox <= 0) return 0
+	const oy = Math.max(0, Math.min(a.maxY, b.maxY) - Math.max(a.minY, b.minY))
+	return ox * oy
+}
+
+/**
+ * Finds the best open spot beside a source video/GIF in strict preference order:
+ * Right -> Bottom -> Left -> Top. Picks the first completely clear side, or the
+ * side with the least overlap (ties broken by the same preference order).
+ */
+function findBestStillPlacement(
+	editor: Editor,
+	source: TLShape,
+	bounds: { x: number; y: number; maxX: number; maxY: number; w: number; h: number },
+	w: number,
+	h: number,
+): { x: number; y: number } {
+	const gap = 24
+	const candidates = [
+		{ x: bounds.maxX + gap, y: bounds.y }, // Right
+		{ x: bounds.x, y: bounds.maxY + gap }, // Bottom
+		{ x: bounds.x - w - gap, y: bounds.y }, // Left
+		{ x: bounds.x, y: bounds.y - h - gap }, // Top
+	]
+
+	const ancestorIds = new Set<string>([source.id])
+	let parentId = source.parentId
+	while (parentId && parentId !== editor.getCurrentPageId()) {
+		ancestorIds.add(parentId)
+		const parent = editor.getShape(parentId as TLShapeId)
+		if (!parent) break
+		parentId = parent.parentId
+	}
+
+	const obstacles: Array<{ minX: number; minY: number; maxX: number; maxY: number }> = []
+	for (const other of editor.getCurrentPageShapes()) {
+		if (ancestorIds.has(other.id) || other.type === 'group') continue
+		const ob = editor.getShapePageBounds(other)
+		if (!ob) continue
+		// Ignore frames that enclose the source shape so dropping inside a frame treats the frame canvas as open space.
+		if (other.type === 'frame' && ob.x <= bounds.x && ob.y <= bounds.y && ob.maxX >= bounds.maxX && ob.maxY >= bounds.maxY) {
+			continue
+		}
+		obstacles.push({ minX: ob.x, minY: ob.y, maxX: ob.maxX, maxY: ob.maxY })
+	}
+
+	let best = candidates[0]
+	let bestOverlap = Infinity
+	for (const cand of candidates) {
+		const rect = { minX: cand.x, minY: cand.y, maxX: cand.x + w, maxY: cand.y + h }
+		let overlap = 0
+		for (const ob of obstacles) overlap += rectOverlapArea(rect, ob)
+		if (overlap === 0) return cand
+		if (overlap < bestOverlap) {
+			bestOverlap = overlap
+			best = cand
+		}
+	}
+	return best
+}
+
+/** Camera-shutter punch animation at the final position: 110% scale + white flash -> 100% scale + clear. */
+function animateStillCaptureFlash(
+	editor: Editor,
+	dataUrl: string,
+	rect: { x: number; y: number; w: number; h: number },
+) {
+	if (typeof window === 'undefined' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+	const container = editor.getContainer()
+	const tl = editor.pageToViewport({ x: rect.x, y: rect.y })
+	const br = editor.pageToViewport({ x: rect.x + rect.w, y: rect.y + rect.h })
+	const width = br.x - tl.x
+	const height = br.y - tl.y
+	if (width < 8 || height < 8) return
+
+	const overlay = document.createElement('div')
+	overlay.className = 'board-still-flash-overlay'
+	overlay.style.left = `${tl.x}px`
+	overlay.style.top = `${tl.y}px`
+	overlay.style.width = `${width}px`
+	overlay.style.height = `${height}px`
+
+	const img = document.createElement('img')
+	img.src = dataUrl
+	img.alt = ''
+	img.draggable = false
+
+	const veil = document.createElement('div')
+	veil.className = 'board-still-flash-veil'
+
+	overlay.append(img, veil)
+	container.append(overlay)
+
+	let removed = false
+	const cleanup = () => {
+		if (removed) return
+		removed = true
+		overlay.remove()
+	}
+	veil.addEventListener('animationend', cleanup, { once: true })
+	window.setTimeout(cleanup, 420)
+}
+
 /** Phase 5: Capture the current frame of an MP4 video onto the canvas as a crisp PNG image shape. */
 export async function grabVideoStillToCanvas(
 	editor: Editor,
 	shape: TLVideoShape,
 	videoEl: HTMLVideoElement,
+	fps = 30,
 ): Promise<boolean> {
 	if (!videoEl.videoWidth || !videoEl.videoHeight) return false
+	const videoCrop = getVideoCrop(shape)
+	const sx = videoCrop ? Math.round(videoCrop.topLeft.x * videoEl.videoWidth) : 0
+	const sy = videoCrop ? Math.round(videoCrop.topLeft.y * videoEl.videoHeight) : 0
+	const sw = videoCrop ? Math.max(1, Math.round((videoCrop.bottomRight.x - videoCrop.topLeft.x) * videoEl.videoWidth)) : videoEl.videoWidth
+	const sh = videoCrop ? Math.max(1, Math.round((videoCrop.bottomRight.y - videoCrop.topLeft.y) * videoEl.videoHeight)) : videoEl.videoHeight
 	const canvas = document.createElement('canvas')
-	canvas.width = videoEl.videoWidth
-	canvas.height = videoEl.videoHeight
+	canvas.width = sw
+	canvas.height = sh
 	const ctx = canvas.getContext('2d')
 	if (!ctx) return false
-	ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height)
+	ctx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, sw, sh)
 	const dataUrl = canvas.toDataURL('image/png')
 	const assetId = AssetRecordType.createId()
-	const timeLabel = `${Math.floor(videoEl.currentTime)}s`
+	const display = getShapeDisplayName(editor, shape)
+	const sourceBase = sanitizeDownloadFileName(display ? stripFileExtension(display.name) : 'video') || 'video'
+	const safeFps = Number.isFinite(fps) && fps > 0 ? fps : 30
+	const frameNum = Math.max(1, Math.round(videoEl.currentTime * safeFps) + 1)
+	const stillName = `${sourceBase}_F${frameNum}`
+	const stillFileName = `${stillName}.png`
+	const rawBounds = editor.getShapePageBounds(shape)
+	const bounds = rawBounds ?? { x: shape.x, y: shape.y, maxX: shape.x + shape.props.w, maxY: shape.y + shape.props.h, w: shape.props.w, h: shape.props.h }
+	const target = findBestStillPlacement(editor, shape, bounds, shape.props.w, shape.props.h)
 	editor.markHistoryStoppingPoint('Grab video still')
 	editor.createAssets([
 		{
@@ -461,7 +649,7 @@ export async function grabVideoStillToCanvas(
 			type: 'image',
 			typeName: 'asset',
 			props: {
-				name: `still-${timeLabel}.png`,
+				name: stillFileName,
 				src: dataUrl,
 				w: canvas.width,
 				h: canvas.height,
@@ -471,25 +659,27 @@ export async function grabVideoStillToCanvas(
 			meta: {},
 		},
 	])
-	const bounds = editor.getShapePageBounds(shape)
 	const stillId = createShapeId()
 	editor.createShapes([
 		{
 			id: stillId,
 			type: 'image',
-			x: (bounds?.maxX ?? shape.x + shape.props.w) + 24,
-			y: bounds?.y ?? shape.y,
+			x: target.x,
+			y: target.y,
 			props: {
 				assetId,
 				w: shape.props.w,
 				h: shape.props.h,
-				altText: `Still frame (${timeLabel})`,
+				altText: stillName,
 				playing: false,
+				...(videoCrop?.isCircle ? { crop: { topLeft: { x: 0, y: 0 }, bottomRight: { x: 1, y: 1 }, isCircle: true } } : {}),
 			},
-			meta: { boardFileName: `still-${timeLabel}.png`, boardTags: ['still'] },
+			meta: { boardName: stillName, boardFileName: stillFileName, boardTags: ['still'] },
 		},
 	])
 	editor.select(stillId)
+	editor.focus()
+	animateStillCaptureFlash(editor, dataUrl, { x: target.x, y: target.y, w: shape.props.w, h: shape.props.h })
 	return true
 }
 
@@ -511,6 +701,13 @@ export async function grabGifStillToCanvas(
 	const h = bmp.height
 	bmp.close()
 	const frameNum = controller.getState().currentFrame + 1
+	const display = getShapeDisplayName(editor, shape)
+	const sourceBase = sanitizeDownloadFileName(display ? stripFileExtension(display.name) : 'gif') || 'gif'
+	const stillName = `${sourceBase}_F${frameNum}`
+	const stillFileName = `${stillName}.png`
+	const rawBounds = editor.getShapePageBounds(shape)
+	const bounds = rawBounds ?? { x: shape.x, y: shape.y, maxX: shape.x + shape.props.w, maxY: shape.y + shape.props.h, w: shape.props.w, h: shape.props.h }
+	const target = findBestStillPlacement(editor, shape, bounds, shape.props.w, shape.props.h)
 	const assetId = AssetRecordType.createId()
 	editor.markHistoryStoppingPoint('Grab GIF still')
 	editor.createAssets([
@@ -519,7 +716,7 @@ export async function grabGifStillToCanvas(
 			type: 'image',
 			typeName: 'asset',
 			props: {
-				name: `gif-frame-${frameNum}.png`,
+				name: stillFileName,
 				src: dataUrl,
 				w,
 				h,
@@ -529,24 +726,25 @@ export async function grabGifStillToCanvas(
 			meta: {},
 		},
 	])
-	const bounds = editor.getShapePageBounds(shape)
 	const stillId = createShapeId()
 	editor.createShapes([
 		{
 			id: stillId,
 			type: 'image',
-			x: (bounds?.maxX ?? shape.x + shape.props.w) + 24,
-			y: bounds?.y ?? shape.y,
+			x: target.x,
+			y: target.y,
 			props: {
 				assetId,
 				w: shape.props.w,
 				h: shape.props.h,
-				altText: `GIF frame ${frameNum}`,
+				altText: stillName,
 				playing: false,
 			},
-			meta: { boardFileName: `gif-frame-${frameNum}.png`, boardTags: ['still'] },
+			meta: { boardName: stillName, boardFileName: stillFileName, boardTags: ['still'] },
 		},
 	])
 	editor.select(stillId)
+	editor.focus()
+	animateStillCaptureFlash(editor, dataUrl, { x: target.x, y: target.y, w: shape.props.w, h: shape.props.h })
 	return true
 }
