@@ -3,6 +3,11 @@ import dmSans from '@fontsource-variable/dm-sans/files/dm-sans-latin-standard-no
 
 const theme = resolveThemes().default
 const pink = '#e92784'
+const studyStyle = import.meta.env.DEV && document.documentElement.dataset.boardStudy
+	? getComputedStyle(document.documentElement)
+	: null
+const studyLightStroke = studyStyle?.getPropertyValue('--study-selection').trim() || '#343430'
+const studyDarkStroke = studyStyle?.getPropertyValue('--study-dark-selection').trim() || '#eeeeea'
 
 // Canvas text uses the interface typeface (DM Sans) instead of tldraw's handwriting font.
 // Existing shapes keep the font they were made with; new text, notes and labels default to sans.
@@ -20,8 +25,16 @@ export const boardThemes = {
 		},
 		colors: {
 			...theme.colors,
-			light: { ...theme.colors.light, snap: pink },
-			dark: { ...theme.colors.dark, snap: '#ff70b5' },
+			light: {
+				...theme.colors.light,
+				snap: pink,
+				...(studyStyle && { selectionStroke: studyLightStroke, selectionFill: 'rgb(29 29 26 / 12%)' }),
+			},
+			dark: {
+				...theme.colors.dark,
+				snap: '#ff70b5',
+				...(studyStyle && { selectionStroke: studyDarkStroke, selectionFill: 'rgb(248 248 241 / 12%)' }),
+			},
 		},
 	},
 }

@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8" />
+	<title>Atelier · Clipping desk</title>
+	<link rel="stylesheet" href="../shared/base.css" />
+	<link rel="stylesheet" href="r2.css" />
+	<style>
+		.app { grid-template-columns: 56px 1fr 460px; }
+		.rail { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; padding: 12px 0; gap: 4px; }
+		.rail .mono { width: 30px; height: 30px; border-radius: 8px; background: var(--ink); color: var(--panel); display: grid; place-items: center; font-family: var(--serif); font-style: italic; font-size: 16px; margin-bottom: 10px; }
+		.rail .ib { color: var(--muted); }
+		.rail .ib.cur { background: var(--card); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
+
+		.reader { position: relative; overflow: hidden; background: #e7e4dc; padding: 18px 28px 0; }
+		.urlbar { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 8px 0 14px; border-radius: 9px; background: var(--card); box-shadow: 0 0 0 1px var(--line); color: var(--muted); font-weight: 500; }
+		.urlbar b { color: var(--ink); font-weight: 600; }
+		.urlbar .right { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+		.urlbar .rd { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-weight: 600; font-size: 12px; }
+		.urlbar .rd [data-i] { width: 13px; height: 13px; }
+		.page { margin-top: 16px; height: 900px; background: #fdfcf9; border-radius: 6px 6px 0 0; box-shadow: 0 0 0 1px var(--line); padding: 48px 72px; position: relative; }
+		.page .kick { font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+		.page h1 { font-family: var(--serif); font-weight: 400; font-size: 46px; line-height: 1.02; letter-spacing: -0.03em; margin-top: 12px; max-width: 640px; }
+		.page .by { color: var(--muted); margin-top: 14px; font-weight: 500; }
+		.page p { font-family: var(--serif); font-size: 17px; line-height: 1.6; color: var(--ink-2); margin-top: 18px; max-width: 640px; }
+		.page mark { background: rgba(229,72,45,.16); color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent); padding: 1px 0; }
+		.pics { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 10px; margin-top: 24px; }
+		.pics > div { height: 230px; border-radius: 2px; position: relative; }
+		.pics .clipped::after { content: ''; position: absolute; inset: 0; background: rgba(253,252,249,.55); }
+		.pics .clipped .ok { position: absolute; left: 10px; top: 10px; z-index: 1; display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: 12px; background: var(--ink); color: #fff; font-size: 11px; font-weight: 600; }
+		.pics .clipped .ok [data-i] { width: 12px; height: 12px; }
+		.pics .hov { outline: 2px solid var(--accent); outline-offset: 3px; }
+		.pics .hov .clip { position: absolute; right: 10px; top: 10px; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 7px; background: var(--accent); color: #fff; font-weight: 600; box-shadow: 0 8px 16px -8px rgba(0,0,0,.5); }
+		.pics .hov .clip [data-i] { width: 14px; height: 14px; }
+		.more { margin-top: 30px; padding-top: 18px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 10px; }
+		.more .th { display: flex; gap: 6px; }
+		.more .th i { width: 64px; height: 64px; border-radius: 3px; display: block; }
+		.more span { color: var(--muted); font-weight: 500; margin-left: 8px; }
+		.more .btn { margin-left: auto; }
+		.qpop { position: absolute; left: 470px; top: 256px; display: flex; gap: 2px; padding: 4px; border-radius: 9px; background: var(--ink); box-shadow: 0 12px 24px -10px rgba(0,0,0,.5); z-index: 2; }
+		.qpop button { height: 28px; padding: 0 10px; border-radius: 6px; color: var(--panel); font-weight: 500; font-size: 12px; display: inline-flex; align-items: center; gap: 6px; }
+		.qpop button [data-i] { width: 13px; height: 13px; }
+		.qpop button.hi { background: var(--accent); color: #fff; }
+
+		.desk { background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; overflow: hidden; }
+		.dh { padding: 20px 22px 14px; border-bottom: 1px solid var(--line); }
+		.dh h2 { font-family: var(--serif); font-weight: 400; font-size: 30px; letter-spacing: -0.02em; margin-top: 6px; }
+		.dh p { color: var(--muted); margin-top: 4px; font-weight: 500; }
+		.dest { margin-top: 14px; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 12px; border-radius: 8px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line-2); font-weight: 500; color: var(--muted); }
+		.dest b { color: var(--ink); font-weight: 600; }
+		.dest i.t { width: 22px; height: 22px; border-radius: 4px; }
+		.dest [data-i] { width: 14px; height: 14px; margin-left: auto; }
+		.clips { padding: 8px 14px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+		.c { display: grid; grid-template-columns: 92px 1fr; gap: 14px; padding: 12px; border-radius: 8px; background: var(--card); box-shadow: 0 0 0 1px var(--line); }
+		.c .t { width: 92px; height: 92px; border-radius: 3px; }
+		.c .cap { font-family: var(--serif); font-size: 17px; letter-spacing: -0.01em; }
+		.c .src { color: var(--muted); font-size: 11.5px; font-weight: 500; margin-top: 2px; }
+		.c .nt { margin-top: 8px; color: var(--ink-2); line-height: 1.45; font-size: 12.5px; }
+		.c .nt.empty { color: var(--muted); font-style: italic; }
+		.c .tags { display: flex; gap: 4px; margin-top: 8px; flex-wrap: wrap; }
+		.c .tags .tag { height: 20px; font-size: 11px; padding: 0 7px; }
+		.c.new { box-shadow: 0 0 0 1.5px var(--accent); }
+		.q { padding: 14px 16px; border-radius: 8px; background: var(--card); box-shadow: 0 0 0 1px var(--line); border-left: 3px solid var(--accent); }
+		.q blockquote { font-family: var(--serif); font-size: 18px; line-height: 1.35; letter-spacing: -0.01em; }
+		.q .src { color: var(--muted); font-size: 11.5px; font-weight: 500; margin-top: 8px; display: flex; justify-content: space-between; }
+		.df { margin-top: auto; padding: 14px 22px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 10px; }
+		.df .meta { color: var(--muted); font-weight: 500; font-size: 12px; line-height: 1.4; }
+		.df .btn { margin-left: auto; }
+	</style>
+</head>
+<body>
+	<div class="app">
+		<nav class="rail">
+			<span class="mono">R</span>
+			<button class="ib"><i data-i="home"></i></button>
+			<button class="ib cur"><i data-i="inbox"></i></button>
+			<button class="ib"><i data-i="search"></i></button>
+			<button class="ib"><i data-i="tag"></i></button>
+		</nav>
+
+		<section class="reader">
+			<div class="urlbar">
+				<i data-i="globe"></i><span>itsnicethat.com / <b>the-quiet-machines</b></span>
+				<div class="right"><span class="rd"><i data-i="book"></i>Reading mode</span><button class="ib"><i data-i="more"></i></button></div>
+			</div>
+			<article class="page">
+				<div class="kick">Product design · Feature</div>
+				<h1>The quiet machines: why the best hardware is getting colder</h1>
+				<div class="by">By Lena Okafor · 9 Dec 2026 · 8 min read</div>
+				<p>Across studios, a new restraint is taking hold. <mark>Surfaces are milled rather than moulded, and colour arrives only where the object needs to speak.</mark> Chrome is back, but brushed and patient, never mirror-loud.</p>
+				<div class="pics">
+					<div class="clipped" data-img="40"><span class="ok"><i data-i="check"></i>On desk</span></div>
+					<div class="hov" data-img="36"><span class="clip"><i data-i="plus"></i>Clip</span></div>
+					<div data-img="19"></div>
+				</div>
+				<p>The result is equipment that feels engineered for a long life on a desk, not a short life on a feed. Several of the studios we spoke to keep physical sample boxes of anodised parts, and choose colour only after the form is settled.</p>
+				<div class="more">
+					<div class="th"><i data-img="3" data-img-tier="sm"></i><i data-img="46" data-img-tier="sm"></i><i data-img="13" data-img-tier="sm"></i><i data-img="25" data-img-tier="sm"></i><i data-img="57" data-img-tier="sm"></i></div>
+					<span>5 more images on this page · 1 already in Form OS</span>
+					<button class="btn"><i data-i="plus"></i>Clip all new</button>
+				</div>
+			</article>
+			<div class="qpop"><button class="hi"><i data-i="quote"></i>Clip quote</button><button><i data-i="note"></i>Add note</button></div>
+		</section>
+
+		<aside class="desk">
+			<div class="dh">
+				<div class="eyebrow">Clipping desk</div>
+				<h2>4 clipped this session</h2>
+				<p>Source, author and date are kept with every clip.</p>
+				<div class="dest"><i class="t" data-img="3" data-img-tier="sm"></i><span>File into</span><b>Form OS · 02 Material</b><i data-i="chevron-down"></i></div>
+			</div>
+			<div class="clips">
+				<div class="q">
+					<blockquote>“Surfaces are milled rather than moulded, and colour arrives only where the object needs to speak.”</blockquote>
+					<div class="src"><span>Lena Okafor · It’s Nice That</span><span style="color:var(--accent);font-weight:600">just now</span></div>
+				</div>
+				<div class="c new"><span class="t" data-img="40" data-img-tier="md"></span><div><div class="cap">Watch movement, macro</div><div class="src">itsnicethat.com · 3200 × 2133</div><div class="nt">Use as material reference next to the chrome wave.</div><div class="tags"><span class="tag">metal</span><span class="tag">macro</span><span class="tag ai"><i data-i="sparkles"></i>machined</span></div></div></div>
+				<div class="c"><span class="t" data-img="28" data-img-tier="md"></span><div><div class="cap">Liquid chrome figure</div><div class="src">are.na / liquid-metal · 12 min ago</div><div class="nt empty">Add a note…</div><div class="tags"><span class="tag">chrome</span><span class="tag ai"><i data-i="sparkles"></i>surreal</span></div></div></div>
+				<div class="c"><span class="t" data-img="21" data-img-tier="md"></span><div><div class="cap">Chrome wave, side light</div><div class="src">are.na / liquid-metal · 14 min ago</div><div class="nt">Possible duplicate of Fig. 1, keep the sharper one.</div><div class="tags"><span class="tag">chrome</span><span class="tag" style="color:var(--accent)">similar to Fig. 1</span></div></div></div>
+			</div>
+			<div class="df">
+				<div class="meta">Files to 02 Material<br />Untouched clips wait in Inbox</div>
+				<button class="btn dark"><i data-i="folder"></i>File 4 clips</button>
+			</div>
+		</aside>
+	</div>
+	<script type="module" src="../shared/media.js"></script>
+</body>
+</html>

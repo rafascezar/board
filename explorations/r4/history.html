@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8" />
+	<title>Lab · Time machine</title>
+	<link rel="stylesheet" href="../shared/base.css" />
+	<link rel="stylesheet" href="r4.css" />
+	<style>
+		body { background-image: radial-gradient(rgba(14,14,16,.07) 1px, transparent 1px); background-size: 24px 24px; }
+		.banner { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 6px 0 14px; border-radius: 99px; background: var(--ink); color: #fff; z-index: 12; font-weight: 550; }
+		.banner .mono { color: rgba(255,255,255,.55); }
+		.banner button { height: 24px; padding: 0 10px; border-radius: 99px; background: rgba(255,255,255,.14); font-weight: 600; font-size: 12px; }
+		.stage { position: absolute; left: 0; top: 56px; right: 360px; bottom: 170px; }
+		.fr { position: absolute; border-radius: 10px; background: rgba(255,255,255,.55); box-shadow: 0 0 0 1px var(--line-2); }
+		.fr-t { position: absolute; font-weight: 600; font-size: 12px; color: var(--ink-2); }
+		.added { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #12b76a; }
+		.added::after { content: '+'; position: absolute; right: -10px; top: -10px; width: 20px; height: 20px; border-radius: 50%; background: #12b76a; color: #fff; font-weight: 700; display: grid; place-items: center; font-size: 14px; line-height: 1; }
+		.removed { position: absolute; border-radius: 4px; border: 2px dashed #f04438; background: repeating-linear-gradient(135deg, rgba(240,68,56,.07) 0 6px, transparent 6px 12px); }
+		.removed::after { content: '–'; position: absolute; right: -11px; top: -11px; width: 20px; height: 20px; border-radius: 50%; background: #f04438; color: #fff; font-weight: 700; display: grid; place-items: center; }
+		.moved-from { position: absolute; border-radius: 4px; border: 1.5px dashed rgba(58,91,255,.6); }
+		.legend { position: absolute; left: 24px; bottom: 186px; display: flex; gap: 14px; padding: 8px 12px; z-index: 5; font-size: 12px; color: var(--ink-2); font-weight: 550; }
+		.legend span { display: flex; align-items: center; gap: 6px; }
+		.legend i { width: 10px; height: 10px; border-radius: 3px; }
+
+		.side { position: absolute; right: 16px; top: 64px; bottom: 186px; width: 330px; display: flex; flex-direction: column; overflow: hidden; }
+		.side .hd { padding: 16px 18px 12px; border-bottom: 1px solid var(--line); }
+		.side .hd h3 { font-size: 18px; font-weight: 650; letter-spacing: -0.02em; margin-top: 4px; }
+		.side .hd p { color: var(--ink-2); margin-top: 2px; }
+		.ch { display: grid; grid-template-columns: 26px 1fr; gap: 10px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+		.ch p { color: var(--ink-2); line-height: 1.45; }
+		.ch p b { color: var(--ink); font-weight: 600; }
+		.ch .thumbs { display: flex; gap: 4px; margin-top: 8px; }
+		.ch .thumbs i { width: 34px; height: 34px; border-radius: 4px; }
+		.ch small { display: block; color: var(--muted); margin-top: 4px; font-family: var(--mono); font-size: 10.5px; }
+		.side .acts { margin-top: auto; padding: 14px 18px; display: flex; gap: 8px; border-top: 1px solid var(--line); }
+		.side .acts .btn { flex: 1; justify-content: center; height: 36px; }
+		.ai-sum { margin: 12px 18px 4px; padding: 12px; border-radius: 10px; background: linear-gradient(110deg, rgba(123,92,255,.08), rgba(25,195,230,.08)); display: flex; gap: 10px; color: var(--ink-2); line-height: 1.45; }
+
+		.dock { position: absolute; left: 16px; right: 16px; bottom: 16px; height: 154px; padding: 14px 18px; }
+		.dock .row1 { display: flex; align-items: center; gap: 12px; }
+		.dock .row1 .play { width: 34px; height: 34px; border-radius: 50%; background: var(--ink); color: #fff; display: grid; place-items: center; }
+		.dock .row1 .play [data-i] { width: 14px; height: 14px; }
+		.dock .row1 b { font-size: 14px; font-weight: 650; letter-spacing: -0.01em; }
+		.dock .row1 .speed { margin-left: auto; display: flex; gap: 6px; }
+		.tl { position: relative; height: 84px; margin-top: 12px; }
+		.spark { position: absolute; left: 0; right: 0; bottom: 22px; height: 46px; display: flex; align-items: flex-end; gap: 3px; }
+		.spark i { flex: 1; background: rgba(14,14,16,.1); border-radius: 2px 2px 0 0; }
+		.spark i.past { background: rgba(14,14,16,.28); }
+		.axis { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+		.ckpt { position: absolute; bottom: 22px; height: 62px; border-left: 1.5px solid var(--ink); }
+		.ckpt span { position: absolute; left: 6px; top: -4px; white-space: nowrap; font-size: 11.5px; font-weight: 600; background: var(--paper); padding: 2px 7px; border-radius: 6px; box-shadow: 0 0 0 1px var(--line-2); }
+		.head { position: absolute; bottom: 14px; width: 2px; height: 76px; background: var(--blue); }
+		.head::before { content: ''; position: absolute; left: -7px; top: -6px; width: 16px; height: 16px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 0 4px rgba(58,91,255,.2); }
+		.head span { position: absolute; right: 14px; top: -3px; background: var(--paper); padding: 2px 4px; white-space: nowrap; font: 600 11px/1 var(--mono); color: var(--blue); }
+		.who { position: absolute; bottom: 70px; }
+		.who .av { width: 18px; height: 18px; font-size: 9px; box-shadow: 0 0 0 2px #fff; }
+	</style>
+</head>
+<body>
+	<header class="top">
+		<span class="logo"><i></i>Board Lab</span>
+		<span class="crumb">/ <b>Form OS</b> · History</span>
+		<div class="right"><button class="btn"><i data-i="x"></i>Close history</button></div>
+	</header>
+	<div class="banner"><i data-i="history" style="width:15px;height:15px"></i>Viewing Tue 10 Dec, 14:02<span class="mono">3 days ago</span><button>Back to now</button></div>
+
+	<section class="stage">
+		<div class="fr" style="left:70px;top:60px;width:470px;height:520px"></div>
+		<div class="fr-t" style="left:72px;top:38px">01 — Direction</div>
+		<div class="img" data-img="52" style="left:100px;top:90px;width:200px;height:260px"></div>
+		<div class="img" data-img="3" style="left:316px;top:90px;width:196px;height:130px"></div>
+		<div class="img added" data-img="30" style="left:316px;top:236px;width:196px;height:114px"></div>
+		<div class="img" data-img="11" style="left:100px;top:366px;width:412px;height:184px"></div>
+
+		<div class="fr added" style="left:590px;top:60px;width:460px;height:340px;border-radius:10px"></div>
+		<div class="fr-t" style="left:592px;top:38px;color:#12b76a">02 — Material · new</div>
+		<div class="img" data-img="28" style="left:620px;top:90px;width:180px;height:140px"></div>
+		<div class="img" data-img="40" style="left:816px;top:90px;width:206px;height:140px"></div>
+		<div class="img" data-img="21" style="left:620px;top:246px;width:126px;height:126px"></div>
+		<div class="img" data-img="36" style="left:762px;top:246px;width:260px;height:126px"></div>
+		<div class="moved-from" style="left:880px;top:450px;width:126px;height:126px"></div>
+		<svg style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"><path d="M900 450 C 860 420, 760 410, 700 375" fill="none" stroke="#3a5bff" stroke-width="1.5" stroke-dasharray="3 5"/></svg>
+
+		<div class="img added" data-img="45" style="left:600px;top:450px;width:150px;height:110px"></div>
+		<div class="img added" data-img="24" style="left:766px;top:450px;width:96px;height:110px"></div>
+		<div class="removed" style="left:1060px;top:450px;width:60px;height:110px"></div>
+	</section>
+
+	<div class="legend panel"><span><i style="background:#12b76a"></i>Added 6</span><span><i style="background:#3a5bff"></i>Moved 3</span><span><i style="background:#f04438"></i>Removed 1</span></div>
+
+	<aside class="side panel">
+		<div class="hd"><span class="mono">Since you last looked</span><h3>Maya reworked Material</h3><p>14 changes · 11:40 → 14:02</p></div>
+		<div class="ai-sum"><span class="orb" style="width:18px;height:18px"></span><span>Maya split the metal references into their own frame and pulled in softer colour from Are.na.</span></div>
+		<div class="ch"><span class="av" style="background:#ff6a3d">M</span><div><p><b>Maya</b> framed 4 images as <b>02 — Material</b></p><div class="thumbs"><i data-img="28" data-img-tier="sm"></i><i data-img="40" data-img-tier="sm"></i><i data-img="21" data-img-tier="sm"></i><i data-img="36" data-img-tier="sm"></i></div><small>14:02</small></div></div>
+		<div class="ch"><span class="av" style="background:#ff6a3d">M</span><div><p><b>Maya</b> added 2 images from <b>are.na/soft-forms</b></p><div class="thumbs"><i data-img="45" data-img-tier="sm"></i><i data-img="24" data-img-tier="sm"></i></div><small>13:48</small></div></div>
+		<div class="ch"><span class="av" style="background:#3a5bff">R</span><div><p><b>You</b> removed a duplicate and added the grid render</p><small>11:40</small></div></div>
+		<div class="acts"><button class="btn">Branch from here</button><button class="btn dark">Restore</button></div>
+	</aside>
+
+	<div class="dock panel">
+		<div class="row1">
+			<button class="play"><i data-i="play"></i></button>
+			<b>Replay this board</b><span class="mono">142 versions · since 2 Nov</span>
+			<div class="speed"><span class="chip">1×</span><span class="chip" style="background:var(--ink);color:#fff;box-shadow:none">8×</span><span class="chip">Only big moves</span><span class="chip"><i data-i="download" style="width:13px;height:13px"></i>Export timelapse</span></div>
+		</div>
+		<div class="tl">
+			<div class="spark">
+				<i class="past" style="height:20%"></i><i class="past" style="height:35%"></i><i class="past" style="height:12%"></i><i class="past" style="height:8%"></i><i class="past" style="height:60%"></i><i class="past" style="height:80%"></i><i class="past" style="height:44%"></i><i class="past" style="height:18%"></i><i class="past" style="height:10%"></i><i class="past" style="height:26%"></i><i class="past" style="height:30%"></i><i class="past" style="height:52%"></i><i class="past" style="height:90%"></i><i class="past" style="height:66%"></i><i class="past" style="height:34%"></i><i class="past" style="height:20%"></i><i class="past" style="height:14%"></i><i class="past" style="height:40%"></i><i class="past" style="height:72%"></i><i class="past" style="height:100%"></i><i class="past" style="height:58%"></i><i class="past" style="height:30%"></i><i class="past" style="height:46%"></i><i class="past" style="height:84%"></i><i class="past" style="height:62%"></i>
+				<i class="past" style="height:28%"></i><i class="past" style="height:16%"></i><i class="past" style="height:10%"></i><i class="past" style="height:22%"></i><i class="past" style="height:38%"></i><i class="past" style="height:54%"></i><i class="past" style="height:30%"></i><i class="past" style="height:12%"></i><i style="height:8%"></i><i style="height:20%"></i><i style="height:44%"></i><i style="height:26%"></i><i style="height:14%"></i><i style="height:34%"></i><i style="height:50%"></i>
+			</div>
+			<div class="ckpt" style="left:12%"><span>First pass</span></div>
+			<div class="ckpt" style="left:34%"><span>Client review</span></div>
+			<div class="ckpt" style="left:91%"><span>Before cleanup</span></div>
+			<div class="who" style="left:62%"><span class="av" style="background:#3a5bff">R</span></div>
+			<div class="who" style="left:68%"><span class="av" style="background:#ff6a3d">M</span></div>
+			<div class="head" style="left:82%"><span>TUE 10 DEC 14:02</span></div>
+			<div class="axis"><span>2 NOV</span><span>9 NOV</span><span>16 NOV</span><span>23 NOV</span><span>30 NOV</span><span>7 DEC</span><span>NOW</span></div>
+		</div>
+	</div>
+
+	<script type="module" src="../shared/media.js"></script>
+</body>
+</html>

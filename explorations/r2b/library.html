@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8" />
+	<title>Atelier · Library</title>
+	<link rel="stylesheet" href="../shared/base.css" />
+	<link rel="stylesheet" href="r2.css" />
+	<style>
+		main { overflow: hidden; padding: 0 40px; }
+		.top { display: flex; align-items: center; gap: 10px; height: 60px; border-bottom: 1px solid var(--line); margin: 0 -40px; padding: 0 40px; }
+		.crumb { color: var(--muted); font-weight: 500; }
+		.crumb b { color: var(--ink); font-weight: 600; }
+		.search { margin-left: auto; display: flex; align-items: center; gap: 8px; width: 300px; height: 32px; padding: 0 10px; border-radius: 7px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
+		.search span { flex: 1; }
+		.hello { display: flex; align-items: flex-end; justify-content: space-between; padding: 36px 0 26px; }
+		.hello h1 { font-size: 46px; line-height: 1; }
+		.hello h1 em { color: var(--muted); }
+		.hello p { margin-top: 12px; color: var(--ink-2); font-size: 15px; }
+		.hello p b { font-weight: 600; }
+		.row2 { display: grid; grid-template-columns: 1.55fr 1fr; gap: 20px; }
+		.feature { position: relative; height: 330px; border-radius: 10px; overflow: hidden; background: var(--ink); color: #fff; }
+		.feature .mosaic { position: absolute; inset: 0; display: grid; grid-template-columns: 1.4fr 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 2px; }
+		.feature .mosaic > div:first-child { grid-row: span 2; }
+		.feature::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,0) 35%, rgba(0,0,0,.78)); }
+		.feature .copy { position: absolute; left: 28px; right: 28px; bottom: 24px; z-index: 1; display: flex; align-items: flex-end; gap: 20px; }
+		.feature .copy .eyebrow { color: rgba(255,255,255,.7); }
+		.feature h2 { font-size: 40px; line-height: 1; margin-top: 8px; }
+		.feature .stats { display: flex; gap: 22px; margin-top: 14px; color: rgba(255,255,255,.75); font-weight: 500; }
+		.feature .stats b { color: #fff; font-weight: 600; margin-right: 4px; }
+		.feature .btn { margin-left: auto; background: #fff; color: var(--ink); box-shadow: none; }
+		.inbox { border-radius: 10px; background: var(--card); box-shadow: 0 0 0 1px var(--line); padding: 20px; display: flex; flex-direction: column; }
+		.inbox h3 { font-size: 24px; margin-top: 6px; }
+		.inbox p { color: var(--muted); margin-top: 6px; line-height: 1.45; }
+		.inbox .tray { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 16px 0; }
+		.inbox .tray > div { aspect-ratio: 1; border-radius: 5px; position: relative; }
+		.inbox .tray .more { display: grid; place-items: center; background: var(--hover); color: var(--ink-2); font-weight: 600; aspect-ratio: 1; border-radius: 5px; }
+		.inbox .sugg { display: flex; flex-direction: column; gap: 6px; margin-top: auto; }
+		.inbox .s { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border-radius: 7px; box-shadow: inset 0 0 0 1px var(--line); font-weight: 500; color: var(--ink-2); }
+		.inbox .s .dot { width: 10px; height: 10px; }
+		.inbox .s .add { margin-left: auto; color: var(--accent); font-size: 12px; font-weight: 600; }
+		.list { margin-top: 30px; }
+		.lh { display: flex; align-items: baseline; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line-2); }
+		.lh h3 { font-size: 22px; }
+		.lh .seg { margin-left: auto; }
+		.lr { display: grid; grid-template-columns: 54px 1.6fr 1fr 0.8fr 0.8fr 32px; align-items: center; gap: 16px; height: 62px; border-bottom: 1px solid var(--line); color: var(--ink-2); font-weight: 500; }
+		.lr .t { width: 54px; height: 40px; border-radius: 5px; }
+		.lr b { font-weight: 600; color: var(--ink); font-size: 14px; }
+		.lr .num { font-variant-numeric: tabular-nums; color: var(--muted); }
+		.lr .chips { display: flex; gap: 4px; }
+		.lr .chips i { width: 14px; height: 14px; border-radius: 3px; display: block; }
+	</style>
+</head>
+<body>
+	<div class="app">
+		<nav class="side">
+			<div class="ws"><span class="mono">R</span><div><b>Rafael's Studio</b><small>Private · this device</small></div><i data-i="chevron-down"></i></div>
+			<a class="nav on"><i data-i="home"></i>Home</a>
+			<a class="nav"><i data-i="inbox"></i>Inbox<span class="n hot">12</span></a>
+			<a class="nav"><i data-i="search"></i>Search<span class="n">⌘K</span></a>
+			<a class="nav"><i data-i="star"></i>Favourites</a>
+			<div class="sec">Boards<i data-i="plus"></i></div>
+			<a class="nav"><span class="thumbnav" data-img="3" data-img-tier="sm"></span>Form OS<span class="n">74</span></a>
+			<a class="nav"><span class="thumbnav" data-img="45" data-img-tier="sm"></span>Material &amp; Light<span class="n">41</span></a>
+			<a class="nav"><span class="thumbnav" data-img="19" data-img-tier="sm"></span>Motion references<span class="n">58</span></a>
+			<a class="nav"><span class="thumbnav" data-img="9" data-img-tier="sm"></span>Retail concepts<span class="n">36</span></a>
+			<a class="nav"><span class="thumbnav" data-img="48" data-img-tier="sm"></span>Type &amp; packaging<span class="n">62</span></a>
+			<div class="sec">Collections</div>
+			<a class="nav"><span class="dot" style="background:#9aa3ad"></span>Chrome &amp; metal<span class="n">23</span></a>
+			<a class="nav"><span class="dot" style="background:#1f8f7a"></span>Teal motion<span class="n">17</span></a>
+			<a class="nav"><span class="dot" style="background:#d2321f"></span>Red objects<span class="n">9</span></a>
+			<a class="nav"><span class="dot" style="background:#c9b6e8"></span>Soft floral<span class="n">14</span></a>
+			<div class="foot"><i data-i="lock"></i>312 references · 1.2 GB</div>
+		</nav>
+		<main>
+			<div class="top">
+				<span class="crumb"><b>Home</b></span>
+				<label class="search"><i data-i="search"></i><span>Search references, colours, tags</span><kbd>⌘K</kbd></label>
+				<button class="btn dark"><i data-i="plus"></i>New board</button>
+			</div>
+			<section class="hello">
+				<div>
+					<div class="eyebrow">Tuesday, 16 December</div>
+					<h1 class="serif" style="margin-top:10px">Good evening, <em>Rafael.</em></h1>
+					<p><b>Form OS</b> changed today, and <b>12 new references</b> are waiting in your inbox.</p>
+				</div>
+			</section>
+			<div class="row2">
+				<article class="feature">
+					<div class="mosaic"><div data-img="3"></div><div data-img="11"></div><div data-img="41"></div><div data-img="52"></div><div data-img="35"></div></div>
+					<div class="copy">
+						<div>
+							<div class="eyebrow">Continue · edited 4 min ago</div>
+							<h2 class="serif">Form OS</h2>
+							<div class="stats"><span><b>74</b>references</span><span><b>3</b>chapters</span><span><b>2</b>frames</span></div>
+						</div>
+						<button class="btn">Open board<i data-i="arrow-right"></i></button>
+					</div>
+				</article>
+				<aside class="inbox">
+					<div class="eyebrow">Inbox</div>
+					<h3 class="serif">12 to sort</h3>
+					<p>Dropped from Finder and the browser extension this week. Board suggests where they belong.</p>
+					<div class="tray"><div data-img="2" data-img-tier="md"></div><div data-img="8" data-img-tier="md"></div><div data-img="16" data-img-tier="md"></div><div class="more">+9</div></div>
+					<div class="sugg">
+						<div class="s"><span class="dot" style="background:#1f8f7a"></span>5 look like <b style="font-weight:600;color:var(--ink)">Teal motion</b><span class="add">Add</span></div>
+						<div class="s"><span class="dot" style="background:#9aa3ad"></span>4 match <b style="font-weight:600;color:var(--ink)">Form OS</b><span class="add">Add</span></div>
+					</div>
+				</aside>
+			</div>
+			<section class="list">
+				<div class="lh"><h3 class="serif">All boards</h3><span class="crumb">6</span><div class="seg"><button class="on">Recent</button><button>A–Z</button><button>Size</button></div></div>
+				<div class="lr"><span class="t" data-img="45" data-img-tier="md"></span><b>Material &amp; Light</b><span class="chips"><i style="background:#d9d4cc"></i><i style="background:#2a3550"></i><i style="background:#c4281c"></i></span><span class="num">41 refs</span><span class="num">2 h ago</span><span class="ib"><i data-i="more"></i></span></div>
+				<div class="lr"><span class="t" data-img="19" data-img-tier="md"></span><b>Motion references</b><span class="chips"><i style="background:#1b1d1f"></i><i style="background:#1f8f7a"></i><i style="background:#b9c3c6"></i></span><span class="num">58 refs</span><span class="num">Yesterday</span><span class="ib"><i data-i="more"></i></span></div>
+				<div class="lr"><span class="t" data-img="9" data-img-tier="md"></span><b>Retail concepts</b><span class="chips"><i style="background:#e8e8e6"></i><i style="background:#66a04a"></i><i style="background:#344c66"></i></span><span class="num">36 refs</span><span class="num">Monday</span><span class="ib"><i data-i="more"></i></span></div>
+				<div class="lr"><span class="t" data-img="48" data-img-tier="md"></span><b>Type &amp; packaging</b><span class="chips"><i style="background:#f0efed"></i><i style="background:#5a3f8c"></i><i style="background:#22262b"></i></span><span class="num">62 refs</span><span class="num">Dec 9</span><span class="ib"><i data-i="more"></i></span></div>
+				<div class="lr"><span class="t" data-img="33" data-img-tier="md"></span><b>Campaign — Spring</b><span class="chips"><i style="background:#dcd6ee"></i><i style="background:#e48aa8"></i><i style="background:#3a7d6b"></i></span><span class="num">41 refs</span><span class="num">Dec 2</span><span class="ib"><i data-i="more"></i></span></div>
+			</section>
+		</main>
+	</div>
+	<script type="module" src="../shared/media.js"></script>
+</body>
+</html>

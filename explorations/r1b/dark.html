@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+	<meta charset="UTF-8" />
+	<title>Refined · Dark + Layers</title>
+	<link rel="stylesheet" href="../shared/base.css" />
+	<link rel="stylesheet" href="r1.css" />
+	<style>
+		.panel { position: absolute; right: 16px; top: 72px; bottom: 16px; width: 320px; border-radius: 16px; background: var(--surface); backdrop-filter: blur(16px); box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden; }
+		.ph { display: flex; align-items: center; gap: 8px; padding: 10px 10px 8px 12px; }
+		.tabs { display: flex; padding: 3px; border-radius: 10px; background: var(--hover); }
+		.tabs button { height: 28px; padding: 0 12px; border-radius: 8px; font-weight: 500; color: var(--muted); }
+		.tabs button.on { background: var(--surface-solid); color: var(--ink); box-shadow: 0 0 0 1px var(--line-2); }
+		.ph .ib { margin-left: auto; width: 28px; height: 28px; }
+		.chips { display: flex; gap: 6px; padding: 4px 12px 10px; flex-wrap: wrap; }
+		.chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; border-radius: 8px; font-size: 12px; font-weight: 500; color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--line-2); }
+		.chip span { color: var(--muted); font-variant-numeric: tabular-nums; }
+		.chip.on { background: var(--ink); color: var(--paper); box-shadow: none; }
+		.chip.on span { color: inherit; opacity: 0.6; }
+		.tree { flex: 1; overflow: hidden; padding: 0 6px; border-top: 1px solid var(--line); padding-top: 6px; }
+		.row { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 8px; border-radius: 10px; color: var(--ink-2); font-weight: 500; }
+		.row .t { width: 28px; height: 28px; border-radius: 6px; flex: none; box-shadow: inset 0 0 0 1px var(--line); }
+		.row .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+		.row .k { font-size: 10px; font-weight: 700; letter-spacing: 0.04em; color: var(--muted); padding: 1px 5px; border-radius: 4px; background: var(--hover); }
+		.row .acts { display: none; gap: 2px; color: var(--muted); }
+		.row .acts [data-i] { width: 15px; height: 15px; }
+		.row.child { padding-left: 34px; }
+		.row.group { height: 36px; color: var(--ink); font-weight: 600; }
+		.row.group [data-i] { width: 15px; height: 15px; color: var(--muted); }
+		.row.group .count { color: var(--muted); font-weight: 500; font-size: 12px; }
+		.row.hover { background: var(--hover); }
+		.row.hover .acts { display: flex; }
+		.row.selected { background: var(--accent-soft); color: var(--ink); box-shadow: inset 2px 0 0 var(--accent); }
+		.pf { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); font-weight: 500; }
+		.masonry { position: absolute; inset: 28px; columns: 4; column-gap: 14px; }
+		.masonry > div { position: relative; break-inside: avoid; margin-bottom: 14px; border-radius: 6px; }
+	</style>
+</head>
+<body>
+	<div class="canvas">
+		<div class="frame" style="left: 120px; top: 150px; width: 1000px; height: 600px; background: #18181b;">
+			<div class="frame-title">Night references <span>9 items</span></div>
+			<div class="masonry">
+				<div data-img="24" style="height: 300px;"><span class="badge">VIDEO</span></div>
+				<div data-img="35" style="height: 210px;"><span class="badge">GIF</span></div>
+				<div data-img="3" style="height: 230px;"></div>
+				<div data-img="52" style="height: 280px; outline: 1.5px solid var(--accent);"></div>
+				<div data-img="11" style="height: 200px;"></div>
+				<div data-img="45" style="height: 330px;"></div>
+				<div data-img="30" style="height: 200px;"></div>
+				<div data-img="19" style="height: 310px;"></div>
+			</div>
+		</div>
+		<div class="item" data-img="56" style="left: 120px; top: 800px; width: 300px; height: 200px;"></div>
+		<div class="item" data-img="41" style="left: 440px; top: 800px; width: 200px; height: 200px;"></div>
+	</div>
+
+	<!-- Context menu on the selected image -->
+	<div class="menu" style="left: 760px; top: 360px;">
+		<div class="mi is-hover"><i data-i="frame"></i>Frame selection<kbd>⇧F</kbd></div>
+		<div class="mi"><i data-i="layers"></i>Group<kbd>G</kbd></div>
+		<div class="mi"><i data-i="copy"></i>Pile up<kbd>P</kbd></div>
+		<hr />
+		<div class="mi"><i data-i="maximize"></i>Open in focus view<kbd>Space</kbd></div>
+		<div class="mi"><i data-i="crop"></i>Crop<kbd>C</kbd></div>
+		<div class="mi"><i data-i="download"></i>Download original</div>
+		<hr />
+		<div class="mi"><i data-i="arrow"></i>Bring to front<kbd>]</kbd></div>
+		<div class="mi"><i data-i="lock"></i>Lock<kbd>⇧L</kbd></div>
+		<hr />
+		<div class="mi danger"><i data-i="trash"></i>Delete<kbd>⌫</kbd></div>
+	</div>
+
+	<div class="bar hdr-left">
+		<button class="ib"><i data-i="arrow-left"></i></button>
+		<div class="board-id"><span class="thumb" data-img="24" data-img-tier="md"></span><div><b>Form OS</b><small>Night references</small></div></div>
+		<span class="sep"></span>
+		<button class="txtbtn"><i data-i="layers"></i>Page 2<i data-i="chevron-down"></i></button>
+	</div>
+	<div class="bar hdr-right">
+		<span class="status"><i></i>Saved on this device</span>
+		<span class="sep"></span>
+		<button class="ib"><i data-i="search"></i></button>
+		<button class="ib is-on"><i data-i="layers"></i></button>
+		<button class="ib"><i data-i="history"></i></button>
+		<button class="ib"><i data-i="sun"></i></button>
+		<button class="txtbtn"><i data-i="grid"></i>Canvas</button>
+		<span class="sep"></span>
+		<button class="txtbtn"><i data-i="inbox"></i>Inbox <kbd>12</kbd></button><button class="primary"><i data-i="plus"></i>Add</button>
+	</div>
+
+	<div class="bar rail">
+		<button class="ib is-on"><i data-i="cursor"></i></button>
+		<button class="ib"><i data-i="hand"></i></button>
+		<span class="hsep"></span>
+		<button class="ib"><i data-i="pen"></i></button>
+		<button class="ib"><i data-i="note"></i></button>
+		<button class="ib"><i data-i="type"></i></button>
+		<button class="ib"><i data-i="square"></i></button>
+		<button class="ib"><i data-i="arrow"></i></button>
+		<button class="ib"><i data-i="frame"></i></button>
+		<span class="hsep"></span>
+		<button class="ib"><i data-i="image"></i></button>
+		<button class="ib"><i data-i="folder"></i></button>
+		<button class="ib"><i data-i="link"></i></button>
+	</div>
+
+	<aside class="panel">
+		<div class="ph">
+			<div class="tabs"><button class="on">Layers</button><button>Search</button></div>
+			<button class="ib"><i data-i="x"></i></button>
+		</div>
+		<div class="chips">
+			<span class="chip on">All <span>74</span></span>
+			<span class="chip">Images <span>68</span></span>
+			<span class="chip">Videos <span>3</span></span>
+			<span class="chip">Frames <span>2</span></span>
+			<span class="chip">Notes <span>1</span></span>
+		</div>
+		<div class="tree">
+			<div class="row group"><i data-i="chevron-down"></i><i data-i="frame"></i><span class="name">Night references</span><span class="count">9</span></div>
+			<div class="row child"><span class="t" data-img="24" data-img-tier="sm"></span><span class="name">teal-motion-loop</span><span class="k">VIDEO</span></div>
+			<div class="row child"><span class="t" data-img="35" data-img-tier="sm"></span><span class="name">f1-silhouette</span><span class="k">GIF</span></div>
+			<div class="row child hover"><span class="t" data-img="3" data-img-tier="sm"></span><span class="name">chrome-wave-02</span><span class="acts"><i data-i="eye"></i><i data-i="lock"></i></span></div>
+			<div class="row child selected"><span class="t" data-img="52" data-img-tier="sm"></span><span class="name">red-horizon</span></div>
+			<div class="row child"><span class="t" data-img="11" data-img-tier="sm"></span><span class="name">teal-tunnel</span></div>
+			<div class="row child"><span class="t" data-img="45" data-img-tier="sm"></span><span class="name">orchid-render</span></div>
+			<div class="row child"><span class="t" data-img="30" data-img-tier="sm"></span><span class="name">wireframe-car</span></div>
+			<div class="row child"><span class="t" data-img="19" data-img-tier="sm"></span><span class="name">login-hardware</span></div>
+			<div class="row group"><i data-i="chevron-right"></i><i data-i="frame"></i><span class="name">Moodboard</span><span class="count">6</span></div>
+			<div class="row group"><i data-i="chevron-right"></i><i data-i="image"></i><span class="name">Loose items</span><span class="count">58</span></div>
+		</div>
+		<div class="pf"><span>74 layers</span><span>1 selected</span></div>
+	</aside>
+
+	<div class="bar view" style="right: 352px;">
+		<button class="ib"><i data-i="undo"></i></button>
+		<button class="ib"><i data-i="redo"></i></button>
+		<span class="sep"></span>
+		<button class="ib"><i data-i="map"></i></button>
+		<button class="ib"><i data-i="minus"></i></button>
+		<span class="zoomval">72%</span>
+		<button class="ib"><i data-i="plus"></i></button>
+		<button class="ib"><i data-i="maximize"></i></button>
+	</div>
+	<script type="module" src="../shared/media.js"></script>
+</body>
+</html>

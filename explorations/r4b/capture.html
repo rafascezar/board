@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8" />
+	<title>Lab · Capture anywhere</title>
+	<link rel="stylesheet" href="../shared/base.css" />
+	<link rel="stylesheet" href="r4.css" />
+	<style>
+		body { background: radial-gradient(900px 600px at 30% 40%, #fff, var(--bg)); }
+		.intro { position: absolute; left: 56px; top: 92px; width: 380px; }
+		.intro h1 { font-size: 44px; line-height: 1; letter-spacing: -0.045em; font-weight: 650; margin-top: 14px; }
+		.intro p { margin-top: 16px; font-size: 15px; line-height: 1.55; color: var(--ink-2); }
+		.intro .ways { display: flex; flex-direction: column; gap: 10px; margin-top: 26px; }
+		.intro .way { display: flex; align-items: center; gap: 12px; font-weight: 550; }
+		.intro .way i.ic { width: 34px; height: 34px; border-radius: 10px; background: #fff; display: grid; place-items: center; box-shadow: 0 0 0 1px var(--line-2); }
+		.intro .way i.ic [data-i] { width: 16px; height: 16px; }
+		.intro .way small { color: var(--muted); font-weight: 500; margin-left: auto; font-family: var(--mono); font-size: 11px; }
+
+		.browser { position: absolute; left: 470px; top: 92px; width: 640px; height: 470px; border-radius: 12px; overflow: hidden; background: #fff; box-shadow: 0 0 0 1px var(--line-2), 0 40px 80px -40px rgba(14,14,16,.4); }
+		.browser .bar { height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 12px; background: #f6f6f4; border-bottom: 1px solid var(--line); }
+		.browser .bar i.d { width: 10px; height: 10px; border-radius: 50%; background: #ddd; }
+		.browser .url { flex: 1; margin: 0 10px; height: 24px; border-radius: 6px; background: #fff; box-shadow: 0 0 0 1px var(--line); display: flex; align-items: center; padding: 0 10px; color: var(--muted); font-size: 12px; }
+		.browser .ext { width: 26px; height: 26px; border-radius: 7px; background: var(--ink); position: relative; }
+		.browser .ext::after { content: ''; position: absolute; inset: 7px; border-radius: 2px; background: var(--ai); }
+		.site { padding: 22px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+		.site div { height: 188px; border-radius: 4px; }
+		.site .hov { box-shadow: 0 0 0 3px var(--blue); position: relative; }
+		.site .hov::after { content: 'Save'; position: absolute; right: 8px; top: 8px; height: 24px; padding: 0 10px; border-radius: 6px; background: var(--blue); color: #fff; font-weight: 600; font-size: 12px; display: grid; place-items: center; }
+		.pop { position: absolute; left: 790px; top: 140px; width: 300px; padding: 14px; z-index: 3; }
+		.pop .hd { display: flex; align-items: center; gap: 8px; font-weight: 650; }
+		.pop .prev { display: flex; gap: 10px; margin-top: 12px; }
+		.pop .prev i { width: 64px; height: 64px; border-radius: 6px; flex: none; }
+		.pop .prev div { color: var(--ink-2); font-size: 12px; line-height: 1.45; }
+		.pop .prev b { color: var(--ink); display: block; font-size: 13px; }
+		.pop .to { margin-top: 12px; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line-2); font-weight: 600; }
+		.pop .to small { margin-left: auto; color: var(--blue); font-weight: 600; font-size: 11.5px; display: flex; align-items: center; gap: 4px; }
+		.pop .tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
+		.pop .tags .chip { height: 22px; font-size: 11px; }
+		.pop .go { margin-top: 12px; width: 100%; height: 36px; justify-content: center; }
+
+		.phone { position: absolute; left: 880px; top: 430px; width: 250px; height: 520px; border-radius: 38px; background: #0e0e10; padding: 9px; box-shadow: 0 40px 80px -30px rgba(14,14,16,.6); z-index: 4; }
+		.screen { width: 100%; height: 100%; border-radius: 30px; overflow: hidden; position: relative; background: #000; }
+		.screen .cam { position: absolute; inset: 0; }
+		.screen .notch { position: absolute; left: 50%; top: 9px; width: 78px; height: 22px; margin-left: -39px; border-radius: 99px; background: #000; z-index: 3; }
+		.reticle { position: absolute; left: 50%; top: 38%; width: 110px; height: 110px; margin: -55px; border-radius: 50%; box-shadow: 0 0 0 2px #fff, 0 0 0 999px rgba(0,0,0,.25); }
+		.pal-sheet { position: absolute; left: 8px; right: 8px; bottom: 8px; padding: 14px; border-radius: 22px; background: rgba(255,255,255,.92); backdrop-filter: blur(20px); }
+		.pal-sheet .t { font-weight: 650; font-size: 13px; display: flex; justify-content: space-between; }
+		.pal-sheet .t small { color: var(--muted); font-weight: 500; }
+		.pal-sheet .sw { display: flex; gap: 4px; margin-top: 10px; }
+		.pal-sheet .sw i { flex: 1; height: 44px; border-radius: 8px; background: var(--swatch, #ccc); }
+		.pal-sheet .row { display: flex; gap: 6px; margin-top: 10px; }
+		.pal-sheet .row button { flex: 1; height: 34px; border-radius: 10px; font-weight: 600; font-size: 12px; background: var(--bg); }
+		.pal-sheet .row button.dark { background: var(--ink); color: #fff; }
+		.shutter-row { position: absolute; left: 0; right: 0; top: 70%; display: flex; justify-content: center; gap: 6px; }
+		.shutter-row span { height: 22px; padding: 0 9px; border-radius: 99px; background: rgba(0,0,0,.45); color: #fff; font-size: 10.5px; font-weight: 600; display: grid; place-items: center; }
+		.shutter-row span.on { background: #fff; color: #000; }
+
+		.inbox { position: absolute; right: 32px; top: 92px; width: 300px; bottom: 40px; padding: 16px; display: flex; flex-direction: column; gap: 4px; }
+		.inbox .hd { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+		.inbox .hd b { font-weight: 650; font-size: 15px; }
+		.live { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; color: #12b76a; }
+		.live i { width: 7px; height: 7px; border-radius: 50%; background: #12b76a; box-shadow: 0 0 0 3px rgba(18,183,106,.2); }
+		.it { display: grid; grid-template-columns: 52px 1fr; gap: 10px; padding: 8px; border-radius: 10px; align-items: center; }
+		.it i.t { width: 52px; height: 52px; border-radius: 6px; }
+		.it b { font-weight: 600; display: block; }
+		.it span { color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 5px; }
+		.it span [data-i] { width: 12px; height: 12px; }
+		.it.new { background: linear-gradient(110deg, rgba(123,92,255,.08), rgba(25,195,230,.08)); }
+		.it .to { margin-top: 4px; display: inline-flex; color: var(--blue); font-size: 11.5px; font-weight: 600; }
+		.inbox .foot { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); display: flex; gap: 8px; }
+		.inbox .foot .btn { flex: 1; justify-content: center; }
+		.email { position: absolute; left: 56px; bottom: 56px; width: 380px; padding: 14px 16px; display: flex; gap: 12px; align-items: center; }
+		.email code { font: 600 13px/1 var(--mono); color: var(--ink); }
+	</style>
+</head>
+<body>
+	<header class="top">
+		<span class="logo"><i></i>Board Lab</span>
+		<span class="crumb">/ <b>Capture</b></span>
+	</header>
+
+	<section class="intro">
+		<span class="mono">Capture anywhere</span>
+		<h1>Your board is wherever the reference is.</h1>
+		<p>Save from any site, any app, or straight from the camera. Board tags it, finds its colours and suggests where it belongs.</p>
+		<div class="ways">
+			<div class="way"><i class="ic"><i data-i="globe"></i></i>Browser extension<small>⌥ click</small></div>
+			<div class="way"><i class="ic"><i data-i="share"></i></i>Phone share sheet<small>iOS · Android</small></div>
+			<div class="way"><i class="ic"><i data-i="scan"></i></i>Camera palette<small>live</small></div>
+			<div class="way"><i class="ic"><i data-i="mic"></i></i>Voice note to board<small>“save this as chrome”</small></div>
+		</div>
+	</section>
+
+	<div class="email panel"><i data-i="send" style="width:18px;height:18px;color:var(--blue)"></i><div><div class="mono">Or email anything to</div><code>form-os@in.board.studio</code></div></div>
+
+	<div class="browser">
+		<div class="bar"><i class="d"></i><i class="d"></i><i class="d"></i><span class="url">are.na/studio-refs/liquid-metal</span><span class="ext"></span></div>
+		<div class="site">
+			<div data-img="21"></div><div class="hov" data-img="28"></div><div data-img="40"></div>
+			<div data-img="36"></div><div data-img="3"></div><div data-img="46"></div>
+		</div>
+	</div>
+
+	<div class="pop panel ai-ring">
+		<div class="hd"><span class="orb" style="width:16px;height:16px"></span>Save to Board</div>
+		<div class="prev"><i data-img="28" data-img-tier="sm"></i><div><b>Liquid metal figure</b>Chrome droplets around a figure in a soft landscape.</div></div>
+		<div class="to"><i data-i="folder" style="width:15px;height:15px"></i>Form OS · 02 Material<small><i data-i="sparkles" style="width:12px;height:12px"></i>Suggested</small></div>
+		<div class="tags"><span class="chip">chrome</span><span class="chip">figure</span><span class="chip">surreal</span><span class="chip" style="color:var(--blue)">+ tag</span></div>
+		<button class="btn dark go">Save · ↵</button>
+	</div>
+
+	<div class="phone">
+		<div class="screen">
+			<div class="notch"></div>
+			<div class="cam" data-img="45"></div>
+			<div class="reticle"></div>
+			<div class="shutter-row"><span>Photo</span><span class="on">Palette</span><span>Scan</span></div>
+			<div class="pal-sheet">
+				<div class="t">Live palette<small>5 colours</small></div>
+				<div class="sw" data-swatches="45"><i></i><i></i><i></i><i></i><i></i></div>
+				<div class="row"><button>Retake</button><button class="dark">Add to board</button></div>
+			</div>
+		</div>
+	</div>
+
+	<aside class="inbox panel">
+		<div class="hd"><b>Arriving</b><span class="live"><i></i>Live</span></div>
+		<div class="it new"><i class="t" data-img="28" data-img-tier="sm"></i><div><b>Liquid metal figure</b><span><i data-i="globe"></i>Extension · now</span><span class="to">→ 02 Material</span></div></div>
+		<div class="it new"><i class="t" data-img="45" data-img-tier="sm"></i><div><b>Palette from camera</b><span><i data-i="scan"></i>Your phone · 1m</span><span class="to">→ 03 Signal colour</span></div></div>
+		<div class="it"><i class="t" data-img="44" data-img-tier="sm"></i><div><b>Camo apple render</b><span><i data-i="share"></i>Instagram share · 8m</span></div></div>
+		<div class="it"><i class="t" data-img="12" data-img-tier="sm"></i><div><b>Moss lettering</b><span><i data-i="send"></i>Email · 22m</span></div></div>
+		<div class="it"><i class="t" data-img="50" data-img-tier="sm"></i><div><b>Red truck, night</b><span><i data-i="mic"></i>Voice: “more red like this” · 1h</span></div></div>
+		<div class="foot"><button class="btn">Review 5</button><button class="btn ai"><i data-i="sparkles"></i>Place all</button></div>
+	</aside>
+
+	<script type="module" src="../shared/media.js"></script>
+</body>
+</html>

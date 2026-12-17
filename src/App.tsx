@@ -7,7 +7,7 @@ import { collectBoardBackup, exportBoardBackup, restoreBoardBackup, restoreBoard
 import { BoardCardMenu, HomeTools, HOME_TOOLS_MIN_BOARDS, formatEdited, loadHomeSort, sortBoards, useMinuteClock, type HomeSort } from './BoardHome'
 import { CloudRevisionConflict, getCloudLicense, saveCloudLicense, listCloudBoards, pullCloudBoard, pushCloudBoard, type CloudBoard } from './workspaceSync'
 import { BOARD_NAME } from './version'
-import { createBoardMeta, loadBoards, saveBoards, type BoardMeta } from './boards'
+import { boardStorageKey, createBoardMeta, loadBoards, saveBoards, type BoardMeta } from './boards'
 import { BoardBackground } from './gpuImageLayer'
 import { boardGrid, CanvasMenu, getBoardBackground, getGridStyle, type BoardSettings } from './BoardCanvasGrid'
 import { BoardImageShapeUtil } from './BoardImageShape'
@@ -46,7 +46,7 @@ const LOCAL_DEV_LICENSE = 'local-dev'
 // The Tauri desktop shell also runs without the Site backend for now.
 const IS_DESKTOP = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 const LOCAL_ONLY = import.meta.env.DEV || IS_DESKTOP
-const ACTIVE_BOARD_STORAGE_KEY = 'board.active-board.v1'
+const ACTIVE_BOARD_STORAGE_KEY = boardStorageKey('board.active-board.v1')
 // View overrides for side-by-side previews (e.g. several browser frames on one origin):
 // ?home shows the boards list, ?board=<id> opens that board, ?dark=1|0 forces Light/Dark for this view only.
 // ?home=empty previews the list with no boards. ?open=<state> opens one piece of board UI once the editor is
@@ -58,7 +58,7 @@ const VIEW_PARAMS = typeof window !== 'undefined' ? new URLSearchParams(window.l
 const VIEW_BOARD: string | null | undefined = VIEW_PARAMS.has('home') ? null : VIEW_PARAMS.get('board') ?? undefined
 const VIEW_DARK = VIEW_PARAMS.has('dark') ? VIEW_PARAMS.get('dark') !== '0' : undefined
 const VIEW_EMPTY_HOME = VIEW_PARAMS.get('home') === 'empty'
-const VIEW_OPEN = VIEW_PARAMS.get('open')
+const VIEW_OPEN = VIEW_PARAMS.get('open') ?? (import.meta.env.DEV && document.documentElement.dataset.boardStudy ? 'study' : null)
 // Radix dropdown triggers open on pointerdown, not click.
 function pressTrigger(selector: string) {
 	const trigger = document.querySelector<HTMLElement>(selector)
@@ -508,6 +508,36 @@ function App() {
 		const media = editor.getCurrentPageShapes().filter((shape) => shape.type === 'image' || shape.type === 'video')
 		const later = (run: () => void) => window.setTimeout(run, 400)
 		switch (VIEW_OPEN) {
+			case 'study': {
+				if (!import.meta.env.DEV || !document.documentElement.dataset.boardStudy) break
+				setSidePanelTab('layers')
+				const compose = () => {
+					const shapes = editor.getCurrentPageShapesSorted()
+					const frame = shapes.find((shape) => shape.type === 'frame')
+					const bounds = (frame && editor.getShapePageBounds(frame)) ?? editor.getCurrentPageBounds()
+					if (bounds) {
+						const { w, h } = editor.getViewportScreenBounds()
+						const panelWidth = w > 760 ? Math.min(350, w * 0.26) : 0
+						const targetZoom = Math.min((w - panelWidth - 150) / bounds.w, (h - 160) / bounds.h)
+						editor.zoomToBounds(bounds, { inset: 0, targetZoom })
+						const { x, y, z } = editor.getCamera()
+						editor.setCamera({ x: x - panelWidth / (2 * z), y, z })
+					}
+					const images = shapes.filter((shape) => shape.type === 'image' && (!frame || shape.parentId === frame.id))
+					const featured = images.at(-2) ?? images.at(-1)
+					if (featured) editor.select(featured.id)
+				}
+				const seedKey = boardStorageKey('board.study.seed')
+				if (activeBoardId && localStorage.getItem(seedKey) === activeBoardId) {
+					void import('./boardStudySample').then(({ seedStudyCanvas }) => {
+						if (editorRef.current !== editor) return
+						seedStudyCanvas(editor)
+						localStorage.removeItem(seedKey)
+						compose()
+					})
+				} else compose()
+				break
+			}
 			case 'search': case 'layers': setSidePanelTab(VIEW_OPEN); break
 			case 'minimap': setShowMinimap(true); break
 			case 'focus': if (media[0]) setFocusShapeId(media[0].id); break

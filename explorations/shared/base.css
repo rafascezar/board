@@ -1,0 +1,20 @@
+@import '@fontsource-variable/dm-sans/standard.css';
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1512px; height: 982px; overflow: hidden; }
+body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+input { font: inherit; color: inherit; background: none; border: 0; outline: 0; }
+
+[data-i] { display: inline-grid; place-items: center; width: 16px; height: 16px; flex: none; }
+[data-i] svg { width: 100%; height: 100%; }
+
+/* Media: real previews when available, tasteful gradients otherwise. */
+[data-img] {
+	background-size: cover; background-position: center; background-repeat: no-repeat;
+	background-color: #2a2a2e;
+	background-image: linear-gradient(135deg, #3b4252, #1d2027);
+}
+[data-img]:nth-of-type(3n) { background-image: linear-gradient(160deg, #6b5b4b, #2b2420); }
+[data-img]:nth-of-type(3n+1) { background-image: linear-gradient(200deg, #3d5a58, #13201f); }
+[data-img]:nth-of-type(5n) { background-image: linear-gradient(120deg, #a9a39a, #5c5850); }

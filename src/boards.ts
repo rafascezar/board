@@ -1,6 +1,11 @@
 const REGISTRY_KEY = 'board.registry.v1'
 const LEGACY_FIRST_BOARD_KEY = 'board.document.tldraw.v1'
 
+export function boardStorageKey(key: string) {
+	const study = import.meta.env.DEV && document.documentElement.dataset.boardStudyStorage
+	return study ? `${key}.study.${study}` : key
+}
+
 export type BoardMeta = {
 	id: string
 	name: string
@@ -24,7 +29,7 @@ export type BoardMeta = {
 }
 
 export function loadBoards(): BoardMeta[] {
-	const stored = localStorage.getItem(REGISTRY_KEY)
+	const stored = localStorage.getItem(boardStorageKey(REGISTRY_KEY))
 	if (stored) {
 		try {
 			const boards = JSON.parse(stored) as BoardMeta[]
@@ -32,13 +37,13 @@ export function loadBoards(): BoardMeta[] {
 		} catch { /* Bootstrap a safe registry below. */ }
 	}
 	const now = new Date().toISOString()
-	const boards = [{ id: 'primary', name: 'Form OS', persistenceKey: LEGACY_FIRST_BOARD_KEY, createdAt: now, updatedAt: now, settings: { background: '#f8fafc', gridEnabled: false, gridSize: 20 } }]
+	const boards = [{ id: 'primary', name: 'Form OS', persistenceKey: boardStorageKey(LEGACY_FIRST_BOARD_KEY), createdAt: now, updatedAt: now, settings: { background: '#f8fafc', gridEnabled: false, gridSize: 20 } }]
 	saveBoards(boards)
 	return boards
 }
 
 export function saveBoards(boards: BoardMeta[]) {
-	localStorage.setItem(REGISTRY_KEY, JSON.stringify(boards))
+	localStorage.setItem(boardStorageKey(REGISTRY_KEY), JSON.stringify(boards))
 }
 
 export function createBoardMeta(name: string): BoardMeta {

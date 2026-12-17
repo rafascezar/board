@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8" />
+	<title>Lab · Auto-sort</title>
+	<link rel="stylesheet" href="../shared/base.css" />
+	<link rel="stylesheet" href="r4.css" />
+	<style>
+		body { background-image: radial-gradient(rgba(14,14,16,.07) 1px, transparent 1px); background-size: 24px 24px; }
+		.hull { position: absolute; border-radius: 40px; }
+		.hull::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--tint); opacity: .14; }
+		.hull::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1.5px var(--tint); opacity: .35; }
+		.hl { position: absolute; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px 0 6px; border-radius: 99px; background: var(--paper); box-shadow: 0 0 0 1px var(--line), 0 6px 16px -8px rgba(0,0,0,.25); font-weight: 600; white-space: nowrap; z-index: 5; }
+		.hl .dots { display: flex; }
+		.hl .dots i { width: 18px; height: 18px; border-radius: 50%; box-shadow: 0 0 0 2px #fff; }
+		.hl .dots i + i { margin-left: -5px; }
+		.hl small { color: var(--muted); font-weight: 500; font-family: var(--mono); font-size: 11px; }
+		.trail { position: absolute; inset: 0; pointer-events: none; }
+		.ghost { position: absolute; border-radius: 4px; border: 1.5px dashed rgba(14,14,16,.18); }
+		.rail { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); padding: 6px; display: flex; flex-direction: column; gap: 2px; z-index: 10; }
+
+		.toast { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); width: 720px; padding: 16px 16px 16px 18px; display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: center; z-index: 20; border-radius: 16px; }
+		.toast h4 { font-size: 15px; font-weight: 600; letter-spacing: -0.015em; }
+		.toast p { color: var(--ink-2); margin-top: 2px; }
+		.seg { display: inline-flex; padding: 3px; border-radius: 9px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); margin-top: 10px; }
+		.seg button { height: 26px; padding: 0 11px; border-radius: 7px; font-weight: 550; color: var(--ink-2); font-size: 12px; }
+		.seg button.on { background: var(--paper); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.1), 0 0 0 1px var(--line); }
+		.toast .acts { display: flex; gap: 8px; align-self: start; }
+		.why { position: absolute; width: 250px; padding: 14px; z-index: 20; }
+		.why b { font-weight: 600; }
+		.why .bar { height: 6px; border-radius: 3px; background: var(--bg); margin-top: 5px; overflow: hidden; }
+		.why .bar i { display: block; height: 100%; background: var(--ink); border-radius: 3px; }
+		.why .r { display: flex; justify-content: space-between; margin-top: 10px; font-size: 12px; color: var(--ink-2); }
+	</style>
+</head>
+<body>
+	<header class="top">
+		<span class="logo"><i></i>Board Lab</span>
+		<span class="crumb">/ <b>Form OS</b></span>
+		<div class="right">
+			<span class="mono">42 images · saved 2m ago</span><button class="btn"><i data-i="search"></i>Search</button>
+		</div>
+	</header>
+
+	<nav class="rail panel">
+		<button class="ib on"><i data-i="cursor"></i></button>
+		<button class="ib"><i data-i="hand"></i></button>
+		<button class="ib"><i data-i="frame"></i></button>
+		<button class="ib"><i data-i="note"></i></button>
+		<button class="ib"><i data-i="image"></i></button>
+		<button class="ib" style="color:var(--blue)"><i data-i="sparkles"></i></button>
+	</nav>
+
+	<!-- motion trails: where images came from -->
+	<svg class="trail" viewBox="0 0 1512 982">
+		<defs><marker id="a" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L8 4 L0 8z" fill="#3a5bff"/></marker></defs>
+		<path d="M760 690 C 700 600, 520 560, 420 470" fill="none" stroke="#3a5bff" stroke-width="1.5" stroke-dasharray="3 5" marker-end="url(#a)" opacity=".7"/>
+		<path d="M820 640 C 900 560, 1040 520, 1110 440" fill="none" stroke="#3a5bff" stroke-width="1.5" stroke-dasharray="3 5" marker-end="url(#a)" opacity=".7"/>
+		<path d="M700 300 C 720 360, 760 420, 760 520" fill="none" stroke="#3a5bff" stroke-width="1.5" stroke-dasharray="3 5" marker-end="url(#a)" opacity=".7"/>
+	</svg>
+	<div class="ghost" style="left:728px;top:660px;width:64px;height:64px"></div>
+	<div class="ghost" style="left:800px;top:612px;width:56px;height:70px"></div>
+	<div class="ghost" style="left:670px;top:262px;width:62px;height:44px"></div>
+
+	<!-- Warm chrome / red -->
+	<div class="hull" style="--tint:#e0261c;left:110px;top:120px;width:430px;height:390px"></div>
+	<div class="hl" style="left:130px;top:104px"><span class="dots" data-swatches="52"><i style="background:var(--swatch)"></i><i style="background:var(--swatch)"></i><i style="background:var(--swatch)"></i></span>Hard red light<small>9</small></div>
+	<div class="img" data-img="52" style="left:150px;top:150px;width:150px;height:190px"></div>
+	<div class="img" data-img="25" style="left:312px;top:150px;width:110px;height:110px"></div>
+	<div class="img" data-img="50" style="left:432px;top:150px;width:80px;height:110px"></div>
+	<div class="img" data-img="7" style="left:312px;top:270px;width:200px;height:120px"></div>
+	<div class="img" data-img="34" style="left:150px;top:350px;width:150px;height:130px"></div>
+	<div class="img" data-img="19" style="left:312px;top:400px;width:95px;height:80px"></div>
+	<div class="img" data-img="56" style="left:417px;top:400px;width:95px;height:80px"></div>
+
+	<!-- Cold metal -->
+	<div class="hull" style="--tint:#6b7a8f;left:580px;top:96px;width:400px;height:330px"></div>
+	<div class="hl" style="left:600px;top:80px"><span class="dots" data-swatches="3"><i style="background:var(--swatch)"></i><i style="background:var(--swatch)"></i><i style="background:var(--swatch)"></i></span>Cold metal<small>11</small></div>
+	<div class="img" data-img="3" style="left:616px;top:126px;width:200px;height:130px"></div>
+	<div class="img" data-img="40" style="left:826px;top:126px;width:126px;height:80px"></div>
+	<div class="img" data-img="46" style="left:826px;top:216px;width:126px;height:110px"></div>
+	<div class="img" data-img="28" style="left:616px;top:266px;width:96px;height:130px"></div>
+	<div class="img" data-img="21" style="left:722px;top:266px;width:94px;height:130px"></div>
+	<div class="img" data-img="36" style="left:826px;top:336px;width:126px;height:60px"></div>
+
+	<!-- Teal / digital -->
+	<div class="hull" style="--tint:#10a58a;left:1020px;top:130px;width:400px;height:330px"></div>
+	<div class="hl" style="left:1040px;top:114px"><span class="dots" data-swatches="11"><i style="background:var(--swatch)"></i><i style="background:var(--swatch)"></i><i style="background:var(--swatch)"></i></span>Teal signal<small>8</small></div>
+	<div class="img" data-img="11" style="left:1056px;top:160px;width:120px;height:170px"></div>
+	<div class="img" data-img="27" style="left:1186px;top:160px;width:200px;height:110px"></div>
+	<div class="img" data-img="44" style="left:1186px;top:280px;width:96px;height:150px"></div>
+	<div class="img" data-img="12" style="left:1292px;top:280px;width:94px;height:70px"></div>
+	<div class="img" data-img="31" style="left:1056px;top:340px;width:120px;height:90px"></div>
+	<div class="img" data-img="13" style="left:1292px;top:360px;width:94px;height:70px"></div>
+
+	<!-- Soft organic -->
+	<div class="hull" style="--tint:#d98bc4;left:600px;top:470px;width:380px;height:280px"></div>
+	<div class="hl" style="left:620px;top:454px"><span class="dots" data-swatches="45"><i style="background:var(--swatch)"></i><i style="background:var(--swatch)"></i><i style="background:var(--swatch)"></i></span>Soft organic<small>7</small></div>
+	<div class="img" data-img="45" style="left:636px;top:500px;width:140px;height:110px"></div>
+	<div class="img" data-img="41" style="left:786px;top:500px;width:160px;height:110px"></div>
+	<div class="img" data-img="24" style="left:636px;top:620px;width:96px;height:100px"></div>
+	<div class="img" data-img="20" style="left:742px;top:620px;width:96px;height:100px"></div>
+	<div class="img" data-img="17" style="left:848px;top:620px;width:98px;height:100px"></div>
+
+	<!-- Grids & wireframe -->
+	<div class="hull" style="--tint:#3a3a40;left:1020px;top:500px;width:400px;height:250px"></div>
+	<div class="hl" style="left:1040px;top:484px"><span class="dots" data-swatches="30"><i style="background:var(--swatch)"></i><i style="background:var(--swatch)"></i><i style="background:var(--swatch)"></i></span>Wireframe &amp; grid<small>7</small></div>
+	<div class="img" data-img="30" style="left:1056px;top:530px;width:150px;height:100px"></div>
+	<div class="img" data-img="48" style="left:1216px;top:530px;width:80px;height:190px"></div>
+	<div class="img" data-img="14" style="left:1306px;top:530px;width:80px;height:90px"></div>
+	<div class="img" data-img="9" style="left:1056px;top:640px;width:150px;height:80px"></div>
+	<div class="img" data-img="57" style="left:1306px;top:630px;width:80px;height:90px"></div>
+
+	<div class="why panel" style="left:140px;top:560px">
+		<div class="mono" style="display:flex;align-items:center;gap:6px"><i data-i="eye" style="width:13px;height:13px"></i>Why “Hard red light”</div>
+		<div class="r"><span>Dominant hue · red</span><b>92%</b></div><div class="bar"><i style="width:92%"></i></div>
+		<div class="r"><span>Lighting · single source</span><b>78%</b></div><div class="bar"><i style="width:78%"></i></div>
+		<div class="r"><span>Subject · object on plane</span><b>64%</b></div><div class="bar"><i style="width:64%"></i></div>
+	</div>
+
+	<div class="toast panel ai-ring">
+		<span class="orb" style="width:34px;height:34px;align-self:start"></span>
+		<div>
+			<h4>Sorted 42 images into 5 moods</h4>
+			<p>Grouped by colour, light and subject. Your frames weren’t touched.</p>
+			<div class="seg"><button class="on">Mood</button><button>Colour</button><button>Subject</button><button>Source</button><button>Date added</button></div>
+		</div>
+		<div class="acts"><button class="btn">Undo</button><button class="btn dark">Keep &amp; frame each</button></div>
+	</div>
+
+	<script type="module" src="../shared/media.js"></script>
+</body>
+</html>

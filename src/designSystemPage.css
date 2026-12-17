@@ -1,0 +1,60 @@
+/* Design system reference page (design-system.html). Renders Board's real tokens and components. */
+html, body, #root { height: auto; min-height: 100%; overflow: auto; }
+
+.ds-page {
+	max-width: 1180px;
+	margin: 0 auto;
+	padding: 56px 48px 96px;
+	color: var(--ds-ink);
+	font-family: var(--ds-font);
+	background: var(--ds-canvas);
+}
+body { background: var(--ds-canvas); }
+
+.ds-page-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 48px; }
+.ds-page-header h1 { margin: 0; font-size: 40px; font-weight: 600; letter-spacing: -0.03em; line-height: 1.05; }
+.ds-page-header p { margin: 10px 0 0; max-width: 520px; color: var(--ds-ink-secondary); font-size: 15px; line-height: 1.5; }
+
+.ds-section { padding: 32px 0; border-top: 1px solid var(--ds-border); }
+.ds-section > h2 { margin: 0 0 4px; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ds-ink-muted); }
+.ds-section > p { margin: 0 0 20px; color: var(--ds-ink-secondary); font-size: 14px; }
+
+.ds-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.ds-swatch { overflow: hidden; border: 1px solid var(--ds-border); border-radius: var(--ds-radius-card); background: var(--ds-surface); }
+.ds-swatch-chip { height: 72px; border-bottom: 1px solid var(--ds-border); }
+.ds-swatch-meta { display: grid; gap: 2px; padding: 10px 12px; }
+.ds-swatch-meta strong { font-size: 13px; font-weight: 600; }
+.ds-swatch-meta code { color: var(--ds-ink-muted); font: 11px/1.4 ui-monospace, 'SF Mono', Consolas, monospace; }
+
+.ds-modes { display: grid; gap: 16px; grid-template-columns: 1fr 1fr; }
+.ds-mode { padding: 24px; border: 1px solid var(--ds-border); border-radius: var(--ds-radius-panel); }
+.ds-mode h3 { margin: 0 0 16px; font-size: 14px; font-weight: 600; }
+.ds-mode.is-light { background: var(--ds-canvas); color: var(--ds-ink); }
+.ds-mode.is-dark { background: var(--ds-dark-canvas); color: var(--ds-dark-ink); border-color: var(--ds-dark-border); }
+.ds-mode-card { display: grid; gap: 6px; padding: 16px; border-radius: var(--ds-radius-card); }
+.ds-mode.is-light .ds-mode-card { background: var(--ds-surface); border: 1px solid var(--ds-border); box-shadow: var(--ds-shadow-glass); }
+.ds-mode.is-dark .ds-mode-card { background: var(--ds-dark-surface); border: 1px solid var(--ds-dark-border); }
+.ds-mode-card strong { font-size: 15px; }
+.ds-mode.is-light .ds-mode-card span { color: var(--ds-ink-secondary); font-size: 13px; }
+.ds-mode.is-dark .ds-mode-card span { color: var(--ds-dark-ink-secondary); font-size: 13px; }
+.ds-mode-row { display: flex; gap: 8px; margin-top: 12px; }
+.ds-dot { width: 28px; height: 28px; border-radius: 50%; border: 1px solid rgb(127 127 127 / 25%); }
+
+.ds-type { display: grid; gap: 18px; }
+.ds-type-row { display: grid; grid-template-columns: 160px 1fr; align-items: baseline; gap: 24px; }
+.ds-type-row code { color: var(--ds-ink-muted); font: 11px/1.4 ui-monospace, 'SF Mono', Consolas, monospace; }
+
+.ds-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.ds-stack { display: grid; gap: 20px; }
+.ds-label { width: 90px; color: var(--ds-ink-muted); font-size: 12px; }
+
+.ds-shapes { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.ds-shape { display: grid; place-items: center; height: 110px; background: var(--ds-surface); border: 1px solid var(--ds-border); color: var(--ds-ink-secondary); font-size: 12px; text-align: center; }
+
+.ds-menu-demo { position: static; width: 240px; padding: 6px; }
+.ds-menu-demo [role='menuitem'] { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--ds-radius-control); font-size: 13px; }
+.ds-menu-demo [role='menuitem']:first-child { background: var(--ds-surface-muted); }
+.ds-menu-demo [role='separator'] { height: 1px; margin: 6px 0; background: var(--ds-border); }
+.ds-menu-demo kbd { margin-left: auto; color: var(--ds-ink-muted); font: 11px ui-monospace, Consolas, monospace; }
+
+.ds-rail-demo { position: static; transform: none; display: inline-flex; }

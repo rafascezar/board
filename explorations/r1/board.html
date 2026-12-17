@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8" />
+	<title>Refined · Board</title>
+	<link rel="stylesheet" href="../shared/base.css" />
+	<link rel="stylesheet" href="r1.css" />
+	<style>
+		.tiles { position: absolute; inset: 28px; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(2, 1fr); gap: 16px; }
+		.tiles > div { position: relative; border-radius: 6px; }
+		.caption { position: absolute; left: 0; bottom: -20px; font-size: 11px; color: var(--muted); font-weight: 500; }
+	</style>
+</head>
+<body>
+	<div class="canvas">
+		<!-- Frame A -->
+		<div class="frame" style="left: 116px; top: 200px; width: 812px; height: 540px;">
+			<div class="frame-title">Moodboard <span>6 items</span></div>
+			<div class="tiles">
+				<div data-img="3"><span class="badge">GIF</span><span class="play"><i data-i="play"></i></span></div>
+				<div data-img="11"></div>
+				<div data-img="7"></div>
+				<div data-img="19"></div>
+				<div data-img="24"><span class="badge">VIDEO</span><span class="play"><i data-i="play"></i></span></div>
+				<div data-img="30"></div>
+			</div>
+		</div>
+
+		<!-- Frame B, selected group inside -->
+		<div class="frame" style="left: 1000px; top: 200px; width: 640px; height: 420px;">
+			<div class="frame-title">Material &amp; Light <span>5 items</span></div>
+			<div class="item is-sel" data-img="41" style="left: 28px; top: 28px; width: 200px; height: 264px;"></div>
+			<div class="item is-sel" data-img="45" style="left: 244px; top: 28px; width: 200px; height: 124px;"></div>
+			<div class="item is-sel" data-img="52" style="left: 244px; top: 168px; width: 200px; height: 124px;"></div>
+			<div class="item" data-img="56" style="left: 460px; top: 28px; width: 200px; height: 264px;"></div>
+			<div class="item" data-img="14" style="left: 28px; top: 308px; width: 416px; height: 90px;"></div>
+			<div class="sel" style="left: 22px; top: 22px; width: 428px; height: 276px;"><i class="h"></i><i class="h"></i><i class="h"></i><i class="h"></i></div>
+		</div>
+
+		<!-- Loose items below -->
+		<div class="item" data-img="9" style="left: 116px; top: 810px; width: 260px; height: 180px;"></div>
+		<div class="item" data-img="27" style="left: 392px; top: 810px; width: 180px; height: 240px;"></div>
+		<div class="item" data-img="35" style="left: 588px; top: 810px; width: 340px; height: 200px;"><span class="badge">GIF</span></div>
+		<div class="sticky" style="left: 1000px; top: 670px; width: 230px; transform: rotate(-1.2deg);">
+			Lead with chrome + teal. Keep the type quiet so the product reads first.
+			<small><span style="width:16px;height:16px;border-radius:50%;background:#d9c56b;display:inline-block"></span>Rafael · today</small>
+		</div>
+		<div class="item" data-img="48" style="left: 1260px; top: 660px; width: 300px; height: 200px;"></div>
+	</div>
+
+	<!-- Header -->
+	<div class="bar hdr-left">
+		<button class="ib"><i data-i="arrow-left"></i></button>
+		<div class="board-id"><span class="thumb" data-img="3" data-img-tier="md"></span><div><b>Form OS</b><small>Edited just now</small></div></div>
+		<span class="sep"></span>
+		<button class="txtbtn"><i data-i="layers"></i>Page 1<i data-i="chevron-down"></i></button>
+	</div>
+	<div class="bar hdr-right">
+		<span class="status"><i></i>Saved on this device</span>
+		<span class="sep"></span>
+		<button class="ib"><i data-i="search"></i></button>
+		<button class="ib"><i data-i="layers"></i></button>
+		<button class="ib"><i data-i="history"></i></button>
+		<button class="ib"><i data-i="moon"></i></button>
+		<button class="txtbtn"><i data-i="grid"></i>Canvas</button>
+		<span class="sep"></span>
+		<button class="primary"><i data-i="share"></i>Export</button>
+	</div>
+
+	<!-- Tool rail -->
+	<div class="bar rail">
+		<button class="ib is-on"><i data-i="cursor"></i></button>
+		<button class="ib"><i data-i="hand"></i></button>
+		<span class="hsep"></span>
+		<button class="ib"><i data-i="pen"></i></button>
+		<button class="ib"><i data-i="note"></i></button>
+		<button class="ib"><i data-i="type"></i></button>
+		<button class="ib"><i data-i="square"></i></button>
+		<button class="ib"><i data-i="arrow"></i></button>
+		<button class="ib"><i data-i="frame"></i></button>
+		<span class="hsep"></span>
+		<button class="ib"><i data-i="image"></i></button>
+		<button class="ib"><i data-i="folder"></i></button>
+		<button class="ib"><i data-i="link"></i></button>
+	</div>
+
+	<!-- Selection bar -->
+	<div class="bar selbar" style="left: 838px; top: 96px;">
+		<span class="count"><i>3</i>selected</span>
+		<span class="sep"></span>
+		<button class="txtbtn">Style<i data-i="chevron-down"></i></button>
+		<button class="txtbtn">Arrange<i data-i="chevron-down"></i></button>
+		<button class="txtbtn"><i data-i="crop"></i>Crop</button>
+		<span class="sep"></span>
+		<button class="ib"><i data-i="maximize"></i></button>
+		<button class="ib"><i data-i="download"></i></button>
+		<button class="ib is-hover"><i data-i="frame"></i></button>
+		<button class="ib"><i data-i="layers"></i></button>
+		<span class="sep"></span>
+		<button class="ib"><i data-i="copy"></i></button>
+		<button class="ib"><i data-i="trash"></i></button>
+	</div>
+	<div class="tip" style="left: 1162px; top: 142px;">Frame selection <kbd>⇧F</kbd></div>
+
+	<!-- View controls -->
+	<div class="bar view">
+		<button class="ib"><i data-i="undo"></i></button>
+		<button class="ib"><i data-i="redo"></i></button>
+		<span class="sep"></span>
+		<button class="ib"><i data-i="map"></i></button>
+		<button class="ib"><i data-i="minus"></i></button>
+		<span class="zoomval">64%</span>
+		<button class="ib"><i data-i="plus"></i></button>
+		<button class="ib"><i data-i="maximize"></i></button>
+	</div>
+
+	<script type="module" src="../shared/media.js"></script>
+</body>
+</html>

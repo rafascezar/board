@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8" />
+	<title>Atelier · Contact sheet</title>
+	<link rel="stylesheet" href="../shared/base.css" />
+	<link rel="stylesheet" href="r2.css" />
+	<style>
+		main { position: relative; overflow: hidden; }
+		.top { display: flex; align-items: center; gap: 10px; height: 60px; border-bottom: 1px solid var(--line); padding: 0 32px; }
+		.crumb { color: var(--muted); font-weight: 500; display: flex; align-items: center; gap: 6px; }
+		.crumb [data-i] { width: 13px; height: 13px; }
+		.crumb b { color: var(--ink); font-weight: 600; }
+		.top .right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+		.head { display: flex; align-items: flex-end; gap: 24px; padding: 28px 32px 18px; }
+		.head h1 { font-size: 44px; line-height: 1; }
+		.head h1 em { color: var(--muted); }
+		.head p { color: var(--ink-2); margin-top: 10px; font-size: 14px; }
+		.ctrl { margin-left: auto; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+		.ctrl .row { display: flex; align-items: center; gap: 10px; color: var(--muted); font-weight: 500; }
+		.sheet { padding: 0 32px; }
+		.grp { display: flex; align-items: baseline; gap: 12px; padding: 14px 0 10px; border-top: 1px solid var(--line-2); }
+		.grp .no { font-family: var(--serif); font-size: 26px; letter-spacing: -0.02em; }
+		.grp h3 { font-family: var(--serif); font-weight: 400; font-size: 22px; letter-spacing: -0.02em; }
+		.grp span { color: var(--muted); font-weight: 500; }
+		.grp .act { margin-left: auto; color: var(--accent); font-weight: 600; font-size: 12px; }
+		.cells { display: grid; grid-template-columns: repeat(7, 1fr); gap: 18px 16px; padding-bottom: 18px; }
+		.cell .im { height: 118px; border-radius: 2px; position: relative; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+		.cell .cap { display: flex; gap: 6px; margin-top: 8px; font-size: 11.5px; font-weight: 500; color: var(--ink-2); white-space: nowrap; overflow: hidden; }
+		.cell .cap b { font-family: var(--serif); font-weight: 400; font-size: 13px; color: var(--ink); }
+		.cell .src { font-size: 11px; color: var(--muted); margin-top: 2px; display: flex; gap: 6px; }
+		.cell .src i { width: 8px; height: 8px; border-radius: 2px; align-self: center; }
+		.cell.sel .im { outline: 2px solid var(--accent); outline-offset: 3px; }
+		.cell .ck { position: absolute; left: 6px; top: 6px; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; }
+		.cell .ck [data-i] { width: 12px; height: 12px; }
+		.cell .dup { position: absolute; right: 6px; top: 6px; height: 20px; padding: 0 7px; border-radius: 10px; background: rgba(251,250,247,.92); font-size: 10.5px; font-weight: 700; color: var(--ink-2); display: grid; place-items: center; }
+		.selbar { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 16px; border-radius: 11px; background: var(--ink); color: var(--panel); box-shadow: 0 20px 40px -16px rgba(0,0,0,.5); white-space: nowrap; }
+		.selbar b { font-weight: 600; margin-right: 8px; }
+		.selbar button { height: 32px; padding: 0 12px; border-radius: 7px; display: inline-flex; align-items: center; gap: 7px; font-weight: 500; color: var(--panel); }
+		.selbar button [data-i] { width: 15px; height: 15px; }
+		.selbar button.hi { background: var(--accent); color: #fff; }
+		.selbar .sep { width: 1px; height: 18px; background: rgba(255,255,255,.18); }
+	</style>
+</head>
+<body>
+	<div class="app">
+		<nav class="side">
+			<div class="ws"><span class="mono">R</span><div><b>Rafael's Studio</b><small>Private · this device</small></div><i data-i="chevron-down"></i></div>
+			<a class="nav"><i data-i="home"></i>Home</a>
+			<a class="nav"><i data-i="inbox"></i>Inbox<span class="n hot">12</span></a>
+			<a class="nav"><i data-i="search"></i>Search<span class="n">⌘K</span></a>
+			<a class="nav"><i data-i="tag"></i>Tag index</a>
+			<div class="sec">Boards<i data-i="plus"></i></div>
+			<a class="nav on"><span class="thumbnav" data-img="3" data-img-tier="sm"></span>Form OS<span class="n">74</span></a>
+			<a class="nav"><span class="thumbnav" data-img="45" data-img-tier="sm"></span>Material &amp; Light<span class="n">41</span></a>
+			<a class="nav"><span class="thumbnav" data-img="19" data-img-tier="sm"></span>Motion references<span class="n">58</span></a>
+			<a class="nav"><span class="thumbnav" data-img="9" data-img-tier="sm"></span>Retail concepts<span class="n">36</span></a>
+			<a class="nav"><span class="thumbnav" data-img="48" data-img-tier="sm"></span>Type &amp; packaging<span class="n">62</span></a>
+			<div class="sec">Collections</div>
+			<a class="nav"><span class="dot" style="background:#9aa3ad"></span>Chrome &amp; metal<span class="n">23</span></a>
+			<a class="nav"><span class="dot" style="background:#1f8f7a"></span>Teal motion<span class="n">17</span></a>
+			<a class="nav"><span class="dot" style="background:#d2321f"></span>Red objects<span class="n">9</span></a>
+			<div class="foot"><i data-i="lock"></i>312 references · 1.2 GB</div>
+		</nav>
+		<main>
+			<div class="top">
+				<span class="crumb">Form OS<i data-i="chevron-right"></i><b>Contact sheet</b></span>
+				<div class="right">
+					<div class="seg"><button><i data-i="frame"></i>Canvas</button><button class="on"><i data-i="grid"></i>Sheet</button><button><i data-i="list"></i>List</button></div>
+				</div>
+			</div>
+			<section class="head">
+				<div>
+					<div class="eyebrow">Index of references</div>
+					<h1 class="serif" style="margin-top:10px">Form OS, <em>all 74 plates.</em></h1>
+					<p>Every reference numbered in reading order. Captions, tags and sources travel with the image.</p>
+				</div>
+				<div class="ctrl">
+					<div class="row">Group by <div class="seg"><button class="on">Chapter</button><button>Colour</button><button>Source</button><button>Date added</button></div></div>
+					<div class="row">Sort <div class="seg"><button class="on">Plate no.</button><button>Newest</button><button>Hue</button></div><button class="btn"><i data-i="filter"></i>Untagged · 6</button></div>
+				</div>
+			</section>
+			<div class="sheet">
+				<div class="grp"><span class="no">01</span><h3>Direction</h3><span>14 plates</span><span class="act">Show all</span></div>
+				<div class="cells">
+					<div class="cell"><div class="im" data-img="3" data-img-tier="md"></div><div class="cap"><b>01</b>chrome-wave-02</div><div class="src"><i style="background:#9aa3ad"></i>are.na · chrome</div></div>
+					<div class="cell"><div class="im" data-img="11" data-img-tier="md"></div><div class="cap"><b>02</b>teal-tunnel</div><div class="src"><i style="background:#1f8f7a"></i>vimeo · motion</div></div>
+					<div class="cell sel"><div class="im" data-img="52" data-img-tier="md"><span class="ck"><i data-i="check"></i></span></div><div class="cap"><b>03</b>red-horizon</div><div class="src"><i style="background:#d2321f"></i>behance · object</div></div>
+					<div class="cell sel"><div class="im" data-img="30" data-img-tier="md"><span class="ck"><i data-i="check"></i></span></div><div class="cap"><b>04</b>wireframe-car</div><div class="src"><i style="background:#cfd9d6"></i>Finder · grid</div></div>
+					<div class="cell"><div class="im" data-img="27" data-img-tier="md"></div><div class="cap"><b>05</b>emblem-teal</div><div class="src"><i style="background:#1f8f7a"></i>pinterest · logo</div></div>
+					<div class="cell sel"><div class="im" data-img="21" data-img-tier="md"><span class="ck"><i data-i="check"></i></span><span class="dup">×2</span></div><div class="cap"><b>06</b>chrome-wave-01</div><div class="src"><i style="background:#9aa3ad"></i>are.na · chrome</div></div>
+					<div class="cell"><div class="im" data-img="36" data-img-tier="md"></div><div class="cap"><b>07</b>white-room</div><div class="src"><i style="background:#c8c8c8"></i>dezeen · space</div></div>
+				</div>
+				<div class="grp"><span class="no">02</span><h3>Material</h3><span>22 plates</span><span class="act">Show all</span></div>
+				<div class="cells">
+					<div class="cell"><div class="im" data-img="7" data-img-tier="md"></div><div class="cap"><b>15</b>pink-noise</div><div class="src"><i style="background:#c87a83"></i>Finder · texture</div></div>
+					<div class="cell"><div class="im" data-img="45" data-img-tier="md"></div><div class="cap"><b>16</b>orchid-render</div><div class="src"><i style="background:#2a3a9c"></i>are.na · floral</div></div>
+					<div class="cell"><div class="im" data-img="41" data-img-tier="md"></div><div class="cap"><b>17</b>bouquet</div><div class="src"><i style="background:#e3c37a"></i>pinterest · floral</div></div>
+					<div class="cell"><div class="im" data-img="40" data-img-tier="md"></div><div class="cap"><b>18</b>movement</div><div class="src"><i style="background:#8c8f96"></i>hodinkee · metal</div></div>
+					<div class="cell"><div class="im" data-img="34" data-img-tier="md"></div><div class="cap"><b>19</b>torn-red</div><div class="src"><i style="background:#c4281c"></i>Finder · <span style="color:var(--accent)">untagged</span></div></div>
+					<div class="cell"><div class="im" data-img="28" data-img-tier="md"></div><div class="cap"><b>20</b>liquid-figure</div><div class="src"><i style="background:#c9a77a"></i>instagram · chrome</div></div>
+					<div class="cell"><div class="im" data-img="44" data-img-tier="md"></div><div class="cap"><b>21</b>camo-apple</div><div class="src"><i style="background:#6c8a2a"></i>are.na · object</div></div>
+				</div>
+				<div class="grp"><span class="no">03</span><h3>System</h3><span>38 plates</span><span class="act">Show all</span></div>
+				<div class="cells">
+					<div class="cell"><div class="im" data-img="48" data-img-tier="md"></div><div class="cap"><b>37</b>pixel-rack</div><div class="src"><i style="background:#5a3f8c"></i>Finder · grid</div></div>
+					<div class="cell"><div class="im" data-img="14" data-img-tier="md"></div><div class="cap"><b>38</b>stacked-wire</div><div class="src"><i style="background:#222"></i>are.na · grid</div></div>
+					<div class="cell"><div class="im" data-img="9" data-img-tier="md"></div><div class="cap"><b>39</b>forest-screen</div><div class="src"><i style="background:#66a04a"></i>Finder · screen</div></div>
+					<div class="cell"><div class="im" data-img="57" data-img-tier="md"></div><div class="cap"><b>40</b>mesh-ridge</div><div class="src"><i style="background:#999"></i>are.na · grid</div></div>
+					<div class="cell"><div class="im" data-img="19" data-img-tier="md"></div><div class="cap"><b>41</b>device-red-dot</div><div class="src"><i style="background:#2a2a2a"></i>behance · object</div></div>
+					<div class="cell"><div class="im" data-img="13" data-img-tier="md"></div><div class="cap"><b>42</b>crt-chair</div><div class="src"><i style="background:#b9bfd0"></i>pinterest · space</div></div>
+					<div class="cell"><div class="im" data-img="20" data-img-tier="md"></div><div class="cap"><b>43</b>blue-blob</div><div class="src"><i style="background:#2b47d6"></i>Finder · form</div></div>
+				</div>
+			</div>
+			<div class="selbar">
+				<b>3 selected</b>
+				<button><i data-i="folder"></i>Move to chapter</button>
+				<button><i data-i="tag"></i>Tag</button>
+				<button><i data-i="frame"></i>Frame on canvas</button>
+				<span class="sep"></span>
+				<button><i data-i="copy"></i>Merge duplicate</button>
+				<button class="hi"><i data-i="star"></i>New collection</button>
+			</div>
+		</main>
+	</div>
+	<script type="module" src="../shared/media.js"></script>
+</body>
+</html>

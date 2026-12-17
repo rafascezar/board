@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8" />
+	<title>Refined · Inbox</title>
+	<link rel="stylesheet" href="../shared/base.css" />
+	<link rel="stylesheet" href="r1.css" />
+	<style>
+		.top { height: 72px; display: flex; align-items: center; gap: 16px; padding: 0 32px; border-bottom: 1px solid var(--line); }
+		.logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; letter-spacing: -0.02em; }
+		.logo .mark { width: 26px; height: 26px; border-radius: 8px; background: var(--ink); position: relative; }
+		.logo .mark::before, .logo .mark::after { content: ''; position: absolute; background: var(--paper); border-radius: 2px; }
+		.logo .mark::before { left: 6px; top: 6px; width: 6px; height: 14px; }
+		.logo .mark::after { left: 14px; top: 6px; width: 6px; height: 6px; }
+		.nav { display: flex; gap: 2px; margin-left: 12px; }
+		.nav a { height: 34px; padding: 0 12px; border-radius: 10px; display: inline-flex; align-items: center; gap: 7px; font-weight: 500; color: var(--muted); }
+		.nav a [data-i] { width: 15px; height: 15px; }
+		.nav a.on { background: var(--surface-solid); color: var(--ink); box-shadow: var(--shadow); }
+		.nav a .n { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 6px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; }
+		.top .right { margin-left: auto; display: flex; gap: 8px; }
+		.ghost { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 10px; font-weight: 500; color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--line-2); }
+		.ghost [data-i] { width: 15px; height: 15px; }
+
+		aside { position: absolute; left: 32px; top: 104px; width: 300px; bottom: 32px; display: flex; flex-direction: column; gap: 16px; }
+		.drop { height: 228px; border-radius: 16px; border: 1.5px dashed var(--accent); background: var(--accent-soft); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 20px; }
+		.drop .ic { width: 48px; height: 48px; border-radius: 14px; background: var(--surface-solid); box-shadow: var(--shadow); display: grid; place-items: center; color: var(--accent); }
+		.drop .ic [data-i] { width: 22px; height: 22px; }
+		.drop b { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+		.drop p { color: var(--ink-2); line-height: 1.45; }
+		.paste { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px 0 12px; border-radius: 12px; background: var(--surface-solid); box-shadow: var(--shadow); color: var(--muted); }
+		.paste span { flex: 1; }
+		.box { border-radius: 16px; background: var(--surface-solid); box-shadow: var(--shadow); padding: 8px; }
+		.box .label { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 8px 8px 6px; }
+		.src { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 8px; border-radius: 10px; font-weight: 500; color: var(--ink-2); }
+		.src [data-i] { width: 15px; height: 15px; color: var(--muted); }
+		.src span { margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+		.src.on { background: var(--hover); color: var(--ink); }
+
+		main { position: absolute; left: 364px; right: 32px; top: 104px; bottom: 0; }
+		.headline { display: flex; align-items: flex-end; gap: 14px; margin-bottom: 18px; }
+		h1 { font-size: 30px; font-weight: 650; letter-spacing: -0.03em; line-height: 1; }
+		.meta { color: var(--muted); font-weight: 500; padding-bottom: 3px; }
+		.seg { margin-left: auto; display: flex; padding: 3px; border-radius: 10px; background: var(--hover); }
+		.seg button { height: 28px; padding: 0 12px; border-radius: 8px; font-weight: 500; color: var(--muted); }
+		.seg button.on { background: var(--surface-solid); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 0 0 1px var(--line); }
+		.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+		.card { border-radius: 14px; background: var(--surface-solid); box-shadow: var(--shadow); overflow: hidden; position: relative; }
+		.card .im { height: 176px; position: relative; }
+		.card .check { position: absolute; left: 10px; top: 10px; width: 22px; height: 22px; border-radius: 7px; background: rgba(255,255,255,.85); box-shadow: inset 0 0 0 1.5px rgba(0,0,0,.15); display: grid; place-items: center; color: #fff; }
+		.card .check [data-i] { width: 13px; height: 13px; }
+		.card.sel { box-shadow: 0 0 0 2px var(--accent), var(--shadow); }
+		.card.sel .check { background: var(--accent); box-shadow: none; }
+		.card .body { padding: 10px 12px 12px; }
+		.card .from { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; font-weight: 500; }
+		.card .from [data-i] { width: 12px; height: 12px; }
+		.card .from em { margin-left: auto; font-style: normal; }
+		.card .to { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+		.dest { flex: 1; display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 8px; border-radius: 9px; box-shadow: inset 0 0 0 1px var(--line-2); font-weight: 500; color: var(--ink-2); min-width: 0; }
+		.dest .t { width: 18px; height: 18px; border-radius: 5px; flex: none; }
+		.dest span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+		.dest [data-i] { width: 13px; height: 13px; color: var(--muted); }
+		.place { height: 32px; padding: 0 12px; border-radius: 9px; background: var(--ink); color: var(--paper); font-weight: 600; font-size: 12px; }
+		.dup { position: absolute; right: 10px; top: 10px; height: 22px; padding: 0 8px; border-radius: 7px; background: rgba(23,23,26,.72); color: #fff; font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; gap: 5px; backdrop-filter: blur(8px); }
+		.dup [data-i] { width: 12px; height: 12px; }
+
+		.actionbar { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); margin-left: 166px; }
+		.actionbar .count { display: inline-flex; align-items: center; gap: 8px; padding: 0 10px 0 8px; font-weight: 600; }
+		.actionbar .count i { display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 6px; background: var(--accent); color: #fff; font-style: normal; font-size: 11px; }
+		.menu .mi .t { width: 20px; height: 20px; border-radius: 5px; flex: none; }
+		.menu .mi small { margin-left: auto; color: var(--muted); font-size: 11px; }
+	</style>
+</head>
+<body>
+	<header class="top">
+		<div class="logo"><span class="mark"></span>Board</div>
+		<nav class="nav">
+			<a><i data-i="grid"></i>Boards</a>
+			<a class="on"><i data-i="inbox"></i>Inbox<span class="n">12</span></a>
+			<a><i data-i="image"></i>Library</a>
+		</nav>
+		<div class="right">
+			<button class="ghost"><i data-i="search"></i>Search<kbd>⌘K</kbd></button>
+		</div>
+	</header>
+
+	<aside>
+		<div class="drop">
+			<span class="ic"><i data-i="download"></i></span>
+			<b>Drop anything here</b>
+			<p>Images, GIFs, videos or whole folders. They wait here until you place them on a board.</p>
+		</div>
+		<label class="paste"><i data-i="link" style="width:15px;height:15px"></i><span>Paste a link or image</span><kbd>⌘V</kbd></label>
+		<div class="box">
+			<div class="label">Sources</div>
+			<div class="src on"><i data-i="inbox"></i>Everything<span>12</span></div>
+			<div class="src"><i data-i="download"></i>Dropped files<span>5</span></div>
+			<div class="src"><i data-i="link"></i>Pasted links<span>4</span></div>
+			<div class="src"><i data-i="globe"></i>Browser extension<span>2</span></div>
+			<div class="src"><i data-i="folder"></i>Watched folder<span>1</span></div>
+		</div>
+		<div class="box" style="margin-top:auto">
+			<div class="src"><i data-i="folder"></i>~/Pictures/References<span style="color:var(--ok)">Watching</span></div>
+		</div>
+	</aside>
+
+	<main>
+		<div class="headline">
+			<h1>Inbox</h1>
+			<span class="meta">12 unsorted · newest first</span>
+			<div class="seg"><button class="on">All</button><button>Images</button><button>Video</button><button>Duplicates 1</button></div>
+		</div>
+		<div class="grid">
+			<div class="card sel"><div class="im" data-img="40"><span class="check"><i data-i="check"></i></span></div><div class="body"><div class="from"><i data-i="globe"></i>hodinkee.com<em>2m</em></div><div class="to"><div class="dest"><i class="t" data-img="3" data-img-tier="sm"></i><span>Form OS · Material</span><i data-i="chevron-down"></i></div><button class="place">Place</button></div></div></div>
+			<div class="card sel"><div class="im" data-img="28"><span class="check"><i data-i="check"></i></span></div><div class="body"><div class="from"><i data-i="link"></i>are.na/liquid-metal<em>5m</em></div><div class="to"><div class="dest"><i class="t" data-img="3" data-img-tier="sm"></i><span>Form OS · Material</span><i data-i="chevron-down"></i></div><button class="place">Place</button></div></div></div>
+			<div class="card sel"><div class="im" data-img="21"><span class="check"><i data-i="check"></i></span></div><div class="body"><div class="from"><i data-i="download"></i>chrome-02.png<em>5m</em></div><div class="to"><div class="dest"><i class="t" data-img="3" data-img-tier="sm"></i><span>Form OS · Material</span><i data-i="chevron-down"></i></div><button class="place">Place</button></div></div></div>
+			<div class="card"><div class="im" data-img="50"><span class="check"></span></div><div class="body"><div class="from"><i data-i="globe"></i>behance.net<em>12m</em></div><div class="to"><div class="dest"><i class="t" data-img="45" data-img-tier="sm"></i><span>Material &amp; Light</span><i data-i="chevron-down"></i></div><button class="place">Place</button></div></div></div>
+			<div class="card"><div class="im" data-img="44"><span class="check"></span></div><div class="body"><div class="from"><i data-i="download"></i>apple-camo.mp4<em>1h</em></div><div class="to"><div class="dest"><i class="t" data-img="19" data-img-tier="sm"></i><span>Motion references</span><i data-i="chevron-down"></i></div><button class="place">Place</button></div></div></div>
+			<div class="card"><div class="im" data-img="12"><span class="check"></span></div><div class="body"><div class="from"><i data-i="link"></i>pinterest.com<em>1h</em></div><div class="to"><div class="dest"><i class="t" data-img="48" data-img-tier="sm"></i><span>Type &amp; packaging</span><i data-i="chevron-down"></i></div><button class="place">Place</button></div></div></div>
+			<div class="card"><div class="im" data-img="52"><span class="check"></span><span class="dup"><i data-i="copy"></i>Already in Form OS</span></div><div class="body"><div class="from"><i data-i="folder"></i>Watched folder<em>3h</em></div><div class="to"><div class="dest"><span style="color:var(--muted)">Keep one copy</span></div><button class="place" style="background:var(--hover);color:var(--ink)">Skip</button></div></div></div>
+			<div class="card"><div class="im" data-img="13"><span class="check"></span></div><div class="body"><div class="from"><i data-i="globe"></i>Extension<em>Yesterday</em></div><div class="to"><div class="dest"><i class="t" data-img="9" data-img-tier="sm"></i><span>Retail concepts</span><i data-i="chevron-down"></i></div><button class="place">Place</button></div></div></div>
+		</div>
+	</main>
+
+	<div class="bar actionbar">
+		<span class="count"><i>3</i>selected</span>
+		<span class="sep"></span>
+		<button class="txtbtn"><i data-i="tag"></i>Tag</button>
+		<button class="txtbtn"><i data-i="folder"></i>Place on<i data-i="chevron-down"></i></button>
+		<span class="sep"></span>
+		<button class="ib"><i data-i="trash"></i></button>
+		<button class="primary" style="margin-left:4px">Place 3 on Form OS<kbd style="background:rgba(255,255,255,.16);color:inherit;border-color:transparent">↵</kbd></button>
+	</div>
+	<div class="menu" style="left:850px;top:690px;width:260px">
+		<div class="label">Place on</div>
+		<div class="mi is-hover"><i class="t" data-img="3" data-img-tier="sm"></i>Form OS<small>Material</small></div>
+		<div class="mi"><i class="t" data-img="45" data-img-tier="sm"></i>Material &amp; Light</div>
+		<div class="mi"><i class="t" data-img="19" data-img-tier="sm"></i>Motion references</div>
+		<div class="mi"><i class="t" data-img="9" data-img-tier="sm"></i>Retail concepts</div>
+		<hr />
+		<div class="mi"><i data-i="plus"></i>New board…</div>
+	</div>
+
+	<script type="module" src="../shared/media.js"></script>
+</body>
+</html>

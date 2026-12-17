@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8" />
+	<title>Lab · Story mode</title>
+	<link rel="stylesheet" href="../shared/base.css" />
+	<link rel="stylesheet" href="r4.css" />
+	<style>
+		.left { position: absolute; left: 0; top: 56px; bottom: 0; width: 520px; border-right: 1px solid var(--line); background-image: radial-gradient(rgba(14,14,16,.07) 1px, transparent 1px); background-size: 20px 20px; }
+		.left .hd { position: absolute; left: 20px; top: 16px; right: 20px; display: flex; align-items: center; justify-content: space-between; }
+		.left .hd b { font-weight: 650; font-size: 14px; }
+		.mf { position: absolute; border-radius: 8px; background: #fff; box-shadow: 0 0 0 1px var(--line-2); padding: 8px; display: grid; gap: 4px; }
+		.mf > div { border-radius: 2px; }
+		.mf .n { position: absolute; left: -12px; top: -12px; width: 26px; height: 26px; border-radius: 50%; background: var(--ink); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 12px; box-shadow: 0 0 0 3px var(--bg); }
+		.mf .t { position: absolute; left: 0; top: calc(100% + 6px); font-size: 11.5px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+		.mf.on { box-shadow: 0 0 0 2px var(--blue); }
+		.mf.on .n { background: var(--blue); }
+		.path { position: absolute; inset: 0; pointer-events: none; }
+
+		.gen { position: absolute; left: 20px; right: 20px; bottom: 20px; padding: 16px; }
+		.gen h4 { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 650; }
+		.gen .opts { display: grid; grid-template-columns: 70px 1fr; gap: 10px 12px; align-items: center; margin-top: 14px; font-size: 12px; color: var(--ink-2); }
+		.gen .seg { display: inline-flex; padding: 3px; border-radius: 9px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }
+		.gen .seg button { height: 26px; padding: 0 10px; border-radius: 7px; font-weight: 550; font-size: 12px; color: var(--ink-2); display: inline-flex; align-items: center; gap: 5px; }
+		.gen .seg button [data-i] { width: 13px; height: 13px; }
+		.gen .seg button.on { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.1), 0 0 0 1px var(--line); }
+
+		.main { position: absolute; left: 520px; right: 0; top: 56px; bottom: 0; }
+		.stage { position: absolute; left: 40px; right: 40px; top: 28px; height: 600px; display: grid; place-items: center; }
+		.slide { width: 900px; height: 560px; background: #fff; border-radius: 6px; box-shadow: 0 0 0 1px var(--line), 0 40px 80px -40px rgba(14,14,16,.4); display: grid; grid-template-columns: 1fr 1fr; overflow: hidden; position: relative; }
+		.slide .txt { padding: 48px 44px; display: flex; flex-direction: column; }
+		.slide .k { font: 600 11px/1 var(--mono); letter-spacing: .1em; color: var(--muted); text-transform: uppercase; }
+		.slide h1 { font-size: 50px; line-height: 1; letter-spacing: -0.045em; font-weight: 650; margin-top: 18px; }
+		.slide h1 .gw { position: relative; }
+		.slide h1 .gw::after { content: ''; position: absolute; left: 0; right: 0; bottom: -2px; height: 3px; border-radius: 2px; background: var(--ai); }
+		.slide p { margin-top: 86px; font-size: 15px; line-height: 1.55; color: var(--ink-2); max-width: 340px; }
+		.slide .pal { margin-top: auto; display: flex; gap: 8px; }
+		.slide .pal div { display: flex; flex-direction: column; gap: 6px; font: 500 10.5px/1 var(--mono); color: var(--muted); }
+		.slide .pal i { width: 54px; height: 54px; border-radius: 6px; background: var(--swatch, #ccc); }
+		.slide .pics { display: grid; grid-template-rows: 1.4fr 1fr; grid-template-columns: 1fr 1fr; gap: 6px; padding: 6px 6px 6px 0; }
+		.slide .pics > div:first-child { grid-column: span 2; border-radius: 3px; }
+		.slide .pics > div { border-radius: 3px; }
+		.sel-txt { position: absolute; left: 36px; top: 76px; width: 380px; height: 128px; border: 1.5px solid var(--blue); border-radius: 4px; }
+		.rewrite { position: absolute; left: 36px; top: 214px; display: flex; gap: 4px; padding: 4px; border-radius: 10px; }
+		.rewrite button { height: 28px; padding: 0 10px; border-radius: 7px; font-weight: 550; font-size: 12px; display: inline-flex; align-items: center; gap: 6px; }
+		.rewrite button.on { background: var(--bg); }
+		.rewrite button [data-i] { width: 13px; height: 13px; }
+
+		.strip { position: absolute; left: 40px; right: 40px; bottom: 24px; display: flex; gap: 12px; align-items: flex-end; }
+		.st { width: 136px; flex: none; }
+		.st .s { height: 92px; border-radius: 5px; background: #fff; box-shadow: 0 0 0 1px var(--line-2); padding: 6px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+		.st .s > div { border-radius: 2px; }
+		.st .s .l { display: flex; flex-direction: column; gap: 4px; padding: 4px; }
+		.st .s .l i { height: 5px; border-radius: 2px; background: rgba(14,14,16,.7); }
+		.st .s .l i + i { background: rgba(14,14,16,.15); width: 80%; }
+		.st span { display: block; margin-top: 6px; font-size: 11.5px; font-weight: 600; color: var(--ink-2); }
+		.st.on .s { box-shadow: 0 0 0 2px var(--blue); }
+		.st.new .s { display: grid; place-items: center; grid-template-columns: 1fr; background: transparent; box-shadow: none; border: 1.5px dashed var(--line-2); color: var(--muted); }
+		.st .gen-b { width: 100%; height: 3px; border-radius: 2px; background: var(--ai); margin-top: 6px; opacity: .8; }
+	</style>
+</head>
+<body>
+	<header class="top" style="border-bottom:1px solid var(--line)">
+		<span class="logo"><i></i>Board Lab</span>
+		<span class="crumb">/ Form OS / <b>Story</b></span>
+		<div class="right">
+			<div class="avs"><span class="av" style="background:#3a5bff">R</span><span class="av" style="background:#ff6a3d">M</span><span class="av" style="background:#12b76a">J</span></div>
+			<button class="btn"><i data-i="play"></i>Present</button>
+			<button class="btn dark"><i data-i="link"></i>Publish story</button>
+		</div>
+	</header>
+
+	<aside class="left">
+		<div class="hd"><b>Story order</b><span class="mono">Drag frames to reorder</span></div>
+		<svg class="path" viewBox="0 0 520 926"><path d="M150 210 C 260 210, 300 160, 360 170 M 400 260 C 420 330, 300 360, 210 380 M 180 470 C 200 520, 300 540, 360 520" fill="none" stroke="#3a5bff" stroke-width="1.5" stroke-dasharray="4 5"/></svg>
+		<div class="mf" style="left:40px;top:120px;width:160px;height:130px;grid-template-columns:1.3fr 1fr"><span class="n">1</span><div data-img="52" data-img-tier="sm"></div><div data-img="3" data-img-tier="sm"></div><span class="t">Direction</span></div>
+		<div class="mf on" style="left:300px;top:110px;width:180px;height:140px;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr"><span class="n">2</span><div data-img="28" data-img-tier="sm"></div><div data-img="40" data-img-tier="sm"></div><div data-img="21" data-img-tier="sm"></div><div data-img="36" data-img-tier="sm"></div><span class="t">Material</span></div>
+		<div class="mf" style="left:60px;top:340px;width:170px;height:120px;grid-template-columns:1fr 1fr 1fr"><span class="n">3</span><div data-img="11" data-img-tier="sm"></div><div data-img="27" data-img-tier="sm"></div><div data-img="44" data-img-tier="sm"></div><span class="t">Signal colour</span></div>
+		<div class="mf" style="left:300px;top:470px;width:160px;height:110px;grid-template-columns:1fr 1fr"><span class="n">4</span><div data-img="30" data-img-tier="sm"></div><div data-img="48" data-img-tier="sm"></div><span class="t">System</span></div>
+
+		<div class="cursor" style="left:410px;top:300px"><svg viewBox="0 0 18 18"><path d="M2 1 L16 8 L9 10 L6 17z" fill="#12b76a" stroke="#fff" stroke-width="1.5"/></svg><span style="background:#12b76a">Jonas</span></div>
+
+		<div class="gen panel ai-ring">
+			<h4><span class="orb" style="width:18px;height:18px"></span>Story from 4 frames</h4>
+			<div class="opts">
+				<span>Voice</span><div class="seg"><button class="on">Editorial</button><button>Pitch</button><button>Plain</button></div>
+				<span>Output</span><div class="seg"><button class="on"><i data-i="columns"></i>Deck</button><button><i data-i="globe"></i>Web page</button><button><i data-i="film"></i>30s reel</button></div>
+				<span>Length</span><div class="seg"><button>Short</button><button class="on">6 slides</button><button>Long</button></div>
+			</div>
+		</div>
+	</aside>
+
+	<main class="main">
+		<div class="stage">
+			<article class="slide">
+				<div class="txt">
+					<span class="k">02 · Material</span>
+					<h1>Metal that feels <span class="gw">cold to the touch</span>.</h1>
+					<p>Brushed steel, watch movements and liquid chrome. Every surface is engineered, nothing is ornamental.</p>
+					<div class="pal" data-swatches="40">
+						<div><i></i><span data-hex>—</span></div>
+						<div><i></i><span data-hex>—</span></div>
+						<div><i></i><span data-hex>—</span></div>
+						<div><i></i><span data-hex>—</span></div>
+					</div>
+				</div>
+				<div class="pics"><div data-img="40"></div><div data-img="28"></div><div data-img="21"></div></div>
+				<span class="sel-txt"></span>
+				<div class="rewrite panel"><button class="on"><i data-i="wand"></i>Rewrite</button><button>Shorter</button><button>Bolder</button><button>Ask Maya</button></div>
+				<div class="cursor" style="left:396px;top:150px"><svg viewBox="0 0 18 18"><path d="M2 1 L16 8 L9 10 L6 17z" fill="#ff6a3d" stroke="#fff" stroke-width="1.5"/></svg><span style="background:#ff6a3d">Maya · editing headline</span></div>
+			</article>
+		</div>
+
+		<div class="strip">
+			<div class="st"><div class="s"><div class="l"><i></i><i></i></div><div data-img="52" data-img-tier="sm"></div></div><span>Cover</span><div class="gen-b"></div></div>
+			<div class="st"><div class="s"><div class="l"><i></i><i></i></div><div data-img="3" data-img-tier="sm"></div></div><span>01 Direction</span><div class="gen-b"></div></div>
+			<div class="st on"><div class="s"><div class="l"><i></i><i></i></div><div data-img="40" data-img-tier="sm"></div></div><span>02 Material</span><div class="gen-b"></div></div>
+			<div class="st"><div class="s"><div class="l"><i></i><i></i></div><div data-img="11" data-img-tier="sm"></div></div><span>03 Signal colour</span><div class="gen-b"></div></div>
+			<div class="st"><div class="s"><div class="l"><i></i><i></i></div><div data-img="30" data-img-tier="sm"></div></div><span>04 System</span><div class="gen-b" style="width:40%"></div></div>
+			<div class="st new"><div class="s"><i data-i="plus"></i></div><span>Add slide</span></div>
+		</div>
+	</main>
+
+	<script type="module" src="../shared/media.js"></script>
+</body>
+</html>

@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8" />
+	<title>Refined · Tidy</title>
+	<link rel="stylesheet" href="../shared/base.css" />
+	<link rel="stylesheet" href="r1.css" />
+	<style>
+		.before .item { opacity: .9; }
+		.ghost { position: absolute; border-radius: 6px; box-shadow: 0 0 0 1.5px var(--accent); opacity: .92; }
+		.ghost::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: rgba(59,108,255,.10); }
+		.tagline { position: absolute; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 8px; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+		.tagline.b { background: var(--surface-solid); color: var(--muted); box-shadow: var(--shadow); }
+		.tagline.a { background: var(--accent); color: #fff; }
+		.arrowline { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+
+		.panel { position: absolute; right: 16px; top: 72px; bottom: 16px; width: 320px; border-radius: 16px; background: var(--surface-solid); box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden; }
+		.ph { display: flex; align-items: center; gap: 8px; padding: 14px 14px 10px 16px; }
+		.ph b { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+		.ph small { color: var(--muted); font-weight: 500; }
+		.ph .ib { margin-left: auto; width: 28px; height: 28px; }
+		.sec { padding: 12px 16px; border-top: 1px solid var(--line); }
+		.sec .label { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 10px; display: flex; justify-content: space-between; }
+		.sec .label span { text-transform: none; letter-spacing: 0; font-weight: 500; }
+		.icons { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+		.ab { height: 34px; border-radius: 9px; display: grid; place-items: center; box-shadow: inset 0 0 0 1px var(--line); position: relative; }
+		.ab:hover { background: var(--hover); }
+		/* tiny align glyphs */
+		.g { position: relative; width: 16px; height: 16px; }
+		.g i { position: absolute; background: var(--ink-2); border-radius: 1.5px; }
+		.g b { position: absolute; background: var(--accent); }
+		.modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+		.mode { height: 64px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--line-2); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 11.5px; font-weight: 500; color: var(--ink-2); }
+		.mode .pic { display: grid; gap: 2px; width: 26px; height: 20px; }
+		.mode .pic i { background: var(--muted); border-radius: 1.5px; }
+		.mode.on { box-shadow: 0 0 0 1.5px var(--accent); background: var(--accent-soft); color: var(--ink); }
+		.mode.on .pic i { background: var(--accent); }
+		.seg { display: flex; padding: 3px; border-radius: 10px; background: var(--hover); }
+		.seg button { flex: 1; height: 28px; border-radius: 8px; font-weight: 500; color: var(--muted); font-size: 12px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+		.seg button.on { background: var(--surface-solid); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 0 0 1px var(--line); }
+		.seg button [data-i] { width: 13px; height: 13px; }
+		.ctl { display: flex; align-items: center; gap: 12px; margin-top: 12px; font-weight: 500; color: var(--ink-2); }
+		.ctl .track { flex: 1; height: 4px; border-radius: 2px; background: var(--line-2); position: relative; }
+		.ctl .track b { position: absolute; left: 0; top: 0; height: 100%; width: 40%; background: var(--ink); border-radius: 2px; }
+		.ctl .track i { position: absolute; left: 40%; top: 50%; width: 16px; height: 16px; margin: -8px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px var(--line-2), 0 2px 6px rgba(0,0,0,.18); }
+		.ctl .val { min-width: 44px; height: 28px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line-2); display: grid; place-items: center; font-variant-numeric: tabular-nums; font-size: 12px; }
+		.toggle { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; font-weight: 500; color: var(--ink-2); }
+		.sw { width: 32px; height: 18px; border-radius: 99px; background: var(--ink); position: relative; }
+		.sw::after { content: ''; position: absolute; right: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; }
+		.sw.off { background: var(--line-2); }
+		.sw.off::after { right: auto; left: 2px; }
+		.pf { margin-top: auto; padding: 14px 16px; border-top: 1px solid var(--line); display: flex; gap: 8px; }
+		.pf button { flex: 1; height: 38px; border-radius: 10px; font-weight: 600; }
+		.pf .cancel { box-shadow: inset 0 0 0 1px var(--line-2); color: var(--ink-2); }
+		.pf .apply { background: var(--ink); color: var(--paper); display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+		.pf .apply kbd { background: rgba(255,255,255,.16); color: inherit; border-color: transparent; }
+	</style>
+</head>
+<body>
+	<div class="canvas">
+		<!-- Before: the messy pile, still in place -->
+		<div class="before">
+			<div class="item" data-img="45" style="left:150px;top:240px;width:210px;height:150px"></div>
+			<div class="item" data-img="52" style="left:300px;top:190px;width:150px;height:190px"></div>
+			<div class="item" data-img="3" style="left:420px;top:320px;width:230px;height:140px"></div>
+			<div class="item" data-img="11" style="left:170px;top:420px;width:140px;height:190px"></div>
+			<div class="item" data-img="7" style="left:280px;top:470px;width:190px;height:130px"></div>
+			<div class="item" data-img="27" style="left:480px;top:500px;width:170px;height:120px"></div>
+			<div class="item" data-img="50" style="left:360px;top:640px;width:150px;height:110px"></div>
+			<div class="item" data-img="12" style="left:200px;top:650px;width:130px;height:100px"></div>
+		</div>
+		<div class="sel" style="left:144px;top:184px;width:512px;height:572px"><i class="h"></i><i class="h"></i><i class="h"></i><i class="h"></i></div>
+		<span class="tagline b" style="left:144px;top:146px">Before · 8 items</span>
+
+		<!-- After: ghost preview, sorted by colour into a 4 × 2 grid -->
+		<span class="tagline a" style="left:740px;top:290px"><i data-i="eye" style="width:12px;height:12px"></i>Preview · grid by colour</span>
+		<div class="ghost" data-img="52" style="left:740px;top:330px;width:120px;height:120px"></div>
+		<div class="ghost" data-img="50" style="left:872px;top:330px;width:120px;height:120px"></div>
+		<div class="ghost" data-img="7" style="left:1004px;top:330px;width:120px;height:120px"></div>
+		<div class="ghost" data-img="12" style="left:740px;top:462px;width:120px;height:120px"></div>
+		<div class="ghost" data-img="11" style="left:872px;top:462px;width:120px;height:120px"></div>
+		<div class="ghost" data-img="27" style="left:1004px;top:462px;width:120px;height:120px"></div>
+		<div class="ghost" data-img="45" style="left:740px;top:594px;width:120px;height:120px"></div>
+		<div class="ghost" data-img="3" style="left:872px;top:594px;width:120px;height:120px"></div>
+		<svg class="arrowline"><path d="M664 470 C 690 470, 700 470, 726 470" stroke="var(--accent)" stroke-width="1.5" fill="none" stroke-dasharray="3 4"/><path d="M720 465 L728 470 L720 475" stroke="var(--accent)" stroke-width="1.5" fill="none"/></svg>
+	</div>
+
+	<div class="bar hdr-left">
+		<button class="ib"><i data-i="arrow-left"></i></button>
+		<div class="board-id"><span class="thumb" data-img="3" data-img-tier="md"></span><div><b>Form OS</b><small>Unsorted drop</small></div></div>
+		<span class="sep"></span>
+		<button class="txtbtn"><i data-i="layers"></i>Page 1<i data-i="chevron-down"></i></button>
+	</div>
+
+	<div class="bar rail">
+		<button class="ib is-on"><i data-i="cursor"></i></button>
+		<button class="ib"><i data-i="hand"></i></button>
+		<span class="hsep"></span>
+		<button class="ib"><i data-i="note"></i></button>
+		<button class="ib"><i data-i="type"></i></button>
+		<button class="ib"><i data-i="frame"></i></button>
+		<span class="hsep"></span>
+		<button class="ib"><i data-i="image"></i></button>
+		<button class="ib"><i data-i="link"></i></button>
+	</div>
+
+	<div class="bar selbar" style="left:150px;top:96px">
+		<span class="count"><i>8</i>selected</span>
+		<span class="sep"></span>
+		<button class="txtbtn">Style<i data-i="chevron-down"></i></button>
+		<button class="txtbtn is-hover" style="background:var(--accent-soft);color:var(--accent)"><i data-i="grid" style="color:var(--accent)"></i>Tidy up<kbd>T</kbd></button>
+		<button class="ib"><i data-i="frame"></i></button>
+		<button class="ib"><i data-i="trash"></i></button>
+	</div>
+
+	<aside class="panel">
+		<div class="ph"><b>Arrange</b><small>8 items</small><button class="ib"><i data-i="x"></i></button></div>
+		<div class="sec">
+			<div class="label">Align &amp; distribute</div>
+			<div class="icons">
+				<span class="ab"><span class="g"><b style="left:1px;top:1px;width:1.5px;height:14px"></b><i style="left:4px;top:3px;width:10px;height:4px"></i><i style="left:4px;top:9px;width:6px;height:4px"></i></span></span>
+				<span class="ab"><span class="g"><b style="left:7px;top:1px;width:1.5px;height:14px"></b><i style="left:2px;top:3px;width:12px;height:4px"></i><i style="left:4px;top:9px;width:8px;height:4px"></i></span></span>
+				<span class="ab"><span class="g"><b style="right:1px;top:1px;width:1.5px;height:14px"></b><i style="right:4px;top:3px;width:10px;height:4px"></i><i style="right:4px;top:9px;width:6px;height:4px"></i></span></span>
+				<span class="ab"><span class="g"><b style="left:1px;top:1px;width:14px;height:1.5px"></b><i style="left:3px;top:4px;width:4px;height:10px"></i><i style="left:9px;top:4px;width:4px;height:6px"></i></span></span>
+				<span class="ab"><span class="g"><i style="left:1px;top:4px;width:3px;height:8px"></i><i style="left:6.5px;top:4px;width:3px;height:8px"></i><i style="left:12px;top:4px;width:3px;height:8px"></i></span></span>
+				<span class="ab"><span class="g"><i style="left:4px;top:1px;width:8px;height:3px"></i><i style="left:4px;top:6.5px;width:8px;height:3px"></i><i style="left:4px;top:12px;width:8px;height:3px"></i></span></span>
+			</div>
+		</div>
+		<div class="sec">
+			<div class="label">Tidy up into</div>
+			<div class="modes">
+				<div class="mode on"><span class="pic" style="grid-template-columns:repeat(3,1fr)"><i></i><i></i><i></i><i></i><i></i><i></i></span>Grid</div>
+				<div class="mode"><span class="pic" style="grid-template-columns:1fr 1fr 1fr;grid-template-rows:12px 6px"><i style="grid-row:span 2"></i><i></i><i style="grid-row:span 2"></i><i></i></span>Masonry</div>
+				<div class="mode"><span class="pic" style="grid-template-columns:repeat(4,1fr);align-content:center"><i style="height:10px"></i><i style="height:10px"></i><i style="height:10px"></i><i style="height:10px"></i></span>Row</div>
+				<div class="mode"><span class="pic" style="grid-template-columns:1fr;width:12px"><i></i><i></i><i></i></span>Column</div>
+			</div>
+			<div class="ctl">Columns<span class="track"><b style="width:30%"></b><i style="left:30%"></i></span><span class="val">3</span></div>
+			<div class="ctl">Spacing<span class="track"><b></b><i></i></span><span class="val">12 px</span></div>
+			<div class="toggle">Same size for all<span class="sw"></span></div>
+		</div>
+		<div class="sec">
+			<div class="label">Sort by <span>warm to cool</span></div>
+			<div class="seg"><button class="on"><i data-i="palette"></i>Colour</button><button>Size</button><button>Date</button><button>Name</button></div>
+			<div class="toggle">Wrap in a frame<span class="sw off"></span></div>
+		</div>
+		<div class="pf"><button class="cancel">Cancel</button><button class="apply">Tidy 8 items<kbd>↵</kbd></button></div>
+	</aside>
+
+	<div class="bar view" style="right:352px">
+		<button class="ib"><i data-i="undo"></i></button>
+		<button class="ib"><i data-i="redo"></i></button>
+		<span class="sep"></span>
+		<button class="ib"><i data-i="minus"></i></button>
+		<span class="zoomval">80%</span>
+		<button class="ib"><i data-i="plus"></i></button>
+	</div>
+
+	<script type="module" src="../shared/media.js"></script>
+</body>
+</html>

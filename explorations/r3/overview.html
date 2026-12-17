@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8" />
+	<title>Darkroom · Overview</title>
+	<link rel="stylesheet" href="../shared/base.css" />
+	<link rel="stylesheet" href="r3.css" />
+	<style>
+		body { background: radial-gradient(1200px 700px at 52% 48%, #141416, var(--bg)); }
+		.plane { position: absolute; inset: 0; background-image: radial-gradient(rgba(255,255,255,.07) 1px, transparent 1px); background-size: 28px 28px; mask-image: radial-gradient(90% 80% at 50% 50%, #000 40%, transparent 85%); }
+		.island { position: absolute; }
+		.island .img { box-shadow: 0 18px 40px -18px rgba(0,0,0,.95); }
+		.island .lbl { position: absolute; left: 0; display: flex; gap: 12px; white-space: nowrap; align-items: baseline; }
+		.island .lbl b { font-weight: 600; font-size: 14px; color: var(--ink); letter-spacing: -0.01em; }
+		.island.dim { opacity: .42; filter: saturate(.6); }
+		.island.hot .ring { position: absolute; inset: -18px; border-radius: 14px; box-shadow: 0 0 0 1px rgba(255,181,71,.55), 0 0 60px -10px rgba(255,181,71,.35); }
+		.island.hot .lbl b { color: var(--amber); }
+		.peek { position: absolute; width: 268px; padding: 14px; }
+		.peek .row { display: flex; justify-content: space-between; padding: 7px 0; border-top: 1px solid var(--line); }
+		.peek .row:first-of-type { border-top: 0; }
+		.peek .row span:last-child { color: var(--ink); font-family: var(--mono); font-size: 11px; }
+		.peek .pal { display: flex; height: 22px; border-radius: 4px; overflow: hidden; margin: 10px 0 12px; }
+		.peek .pal i { flex: 1; background: var(--swatch, #333); }
+		.peek .open { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; padding: 9px 12px; border-radius: 9px; background: var(--amber); color: #1a1205; font-weight: 600; }
+		.link-line { position: absolute; border-top: 1px dashed rgba(255,255,255,.12); transform-origin: 0 0; }
+		.minimap { width: 168px; height: 104px; padding: 8px; position: relative; }
+		.minimap i { position: absolute; background: rgba(255,255,255,.22); border-radius: 2px; }
+		.minimap .vp { position: absolute; left: 30px; top: 18px; width: 104px; height: 64px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--amber); background: rgba(255,181,71,.06); }
+		.zoom { display: flex; align-items: center; gap: 2px; padding: 4px; }
+		.zoom span { font-family: var(--mono); font-size: 11px; color: var(--ink-2); padding: 0 8px; }
+		.headline { position: absolute; left: 50%; top: 92px; transform: translateX(-50%); text-align: center; }
+		.headline h1 { font-size: 13px; font-weight: 500; color: var(--ink-2); letter-spacing: 0; }
+		.headline h1 b { color: var(--ink); font-weight: 600; }
+	</style>
+</head>
+<body>
+	<div class="plane"></div>
+
+	<div class="corner tl">
+		<span class="mark"><i class="dot"></i>Darkroom</span>
+		<span class="crumb">/ <b>All boards</b></span>
+	</div>
+	<div class="corner tr">
+		<span class="mono">5 boards · 214 images · 1.2 GB</span>
+		<div class="avs"><span class="av" style="background:#ffb547">R</span><span class="av" style="background:#8fb8ff">M</span></div>
+		<button class="ghost-btn"><i data-i="plus"></i></button>
+	</div>
+
+	<div class="headline"><h1>Every board lives on one plane. <b>Zoom in to enter.</b></h1></div>
+
+	<!-- connectors: boards that share images -->
+	<div class="link-line" style="left:520px;top:420px;width:250px;transform:rotate(-8deg)"></div>
+	<div class="link-line" style="left:930px;top:400px;width:210px;transform:rotate(22deg)"></div>
+	<div class="link-line" style="left:610px;top:560px;width:230px;transform:rotate(30deg)"></div>
+
+	<!-- Form OS (hover) -->
+	<div class="island hot" style="left:600px;top:250px;width:330px;height:240px">
+		<div class="ring"></div>
+		<div class="img" data-img="52" style="left:0;top:0;width:150px;height:190px"></div>
+		<div class="img" data-img="3" style="left:162px;top:0;width:168px;height:110px"></div>
+		<div class="img" data-img="30" style="left:162px;top:122px;width:80px;height:68px"></div>
+		<div class="img" data-img="11" style="left:252px;top:122px;width:78px;height:118px"></div>
+		<div class="img" data-img="45" style="left:0;top:202px;width:150px;height:38px"></div>
+		<div class="lbl" style="top:262px"><b>Form OS</b><span class="mono">42 img · 2h ago</span></div>
+	</div>
+	<div class="peek glass" style="left:966px;top:236px">
+		<div class="mono" style="margin-bottom:8px">Board · Form OS</div>
+		<div class="pal" data-swatches="52"><i></i><i></i><i></i><i></i><i></i></div>
+		<div class="row"><span class="mono">Images</span><span>42</span></div>
+		<div class="row"><span class="mono">Frames</span><span>03</span></div>
+		<div class="row"><span class="mono">Shared with</span><span>2 people</span></div>
+		<div class="row"><span class="mono">Last edit</span><span>14:22</span></div>
+		<div class="open">Enter board <span class="kbd" style="background:rgba(0,0,0,.12);color:#1a1205;box-shadow:none">↵</span></div>
+	</div>
+
+	<!-- Chrome studies -->
+	<div class="island" style="left:180px;top:300px;width:300px;height:220px">
+		<div class="img" data-img="7" style="left:0;top:0;width:120px;height:120px"></div>
+		<div class="img" data-img="19" style="left:130px;top:0;width:170px;height:80px"></div>
+		<div class="img" data-img="24" style="left:130px;top:90px;width:90px;height:130px"></div>
+		<div class="img" data-img="41" style="left:230px;top:90px;width:70px;height:70px"></div>
+		<div class="img" data-img="14" style="left:0;top:130px;width:120px;height:90px"></div>
+		<div class="lbl" style="top:240px"><b>Chrome studies</b><span class="mono">31 img</span></div>
+	</div>
+
+	<!-- Moodboard Q1 -->
+	<div class="island dim" style="left:820px;top:590px;width:260px;height:170px">
+		<div class="img" data-img="9" style="left:0;top:0;width:160px;height:110px"></div>
+		<div class="img" data-img="48" style="left:170px;top:0;width:90px;height:170px"></div>
+		<div class="img" data-img="22" style="left:0;top:120px;width:76px;height:50px"></div>
+		<div class="img" data-img="35" style="left:84px;top:120px;width:76px;height:50px"></div>
+		<div class="lbl" style="top:188px"><b>Packaging Q1</b><span class="mono">18 img</span></div>
+	</div>
+
+	<!-- Type -->
+	<div class="island dim" style="left:1180px;top:520px;width:200px;height:150px">
+		<div class="img" data-img="27" style="left:0;top:0;width:96px;height:150px"></div>
+		<div class="img" data-img="33" style="left:104px;top:0;width:96px;height:70px"></div>
+		<div class="img" data-img="38" style="left:104px;top:78px;width:96px;height:72px"></div>
+		<div class="lbl" style="top:168px"><b>Type specimens</b><span class="mono">12 img</span></div>
+	</div>
+
+	<!-- Interiors -->
+	<div class="island dim" style="left:330px;top:640px;width:230px;height:150px">
+		<div class="img" data-img="16" style="left:0;top:0;width:110px;height:150px"></div>
+		<div class="img" data-img="28" style="left:118px;top:0;width:112px;height:72px"></div>
+		<div class="img" data-img="56" style="left:118px;top:80px;width:112px;height:70px"></div>
+		<div class="lbl" style="top:168px"><b>Interiors</b><span class="mono">27 img</span></div>
+	</div>
+
+	<div class="corner bl">
+		<div class="minimap glass">
+			<i style="left:26px;top:40px;width:28px;height:22px"></i>
+			<i style="left:66px;top:28px;width:32px;height:24px;background:var(--amber)"></i>
+			<i style="left:92px;top:62px;width:26px;height:18px"></i>
+			<i style="left:126px;top:56px;width:20px;height:16px"></i>
+			<i style="left:42px;top:70px;width:22px;height:16px"></i>
+			<span class="vp"></span>
+		</div>
+	</div>
+
+	<div style="position:absolute;left:50%;bottom:26px;transform:translateX(-50%);z-index:20">
+		<div class="hint glass"><i data-i="search" style="width:15px;height:15px"></i>Search boards, images, colours<span class="kbd">⌘</span><span class="kbd" style="margin-left:-4px">K</span></div>
+	</div>
+
+	<div class="corner br">
+		<div class="zoom glass"><button class="ghost-btn"><i data-i="minus"></i></button><span>12%</span><button class="ghost-btn"><i data-i="plus"></i></button></div>
+	</div>
+
+	<script type="module" src="../shared/media.js"></script>
+</body>
+</html>

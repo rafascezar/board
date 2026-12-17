@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8" />
+	<title>Darkroom · Focus</title>
+	<link rel="stylesheet" href="../shared/base.css" />
+	<link rel="stylesheet" href="r3.css" />
+	<style>
+		body { background: #060607; }
+		.hero { position: absolute; left: 90px; top: 86px; width: 860px; height: 700px; border-radius: 2px; box-shadow: 0 60px 120px -40px rgba(0,0,0,1); }
+		.glow { position: absolute; left: 0; top: 0; width: 1100px; height: 982px; filter: blur(120px) saturate(1.4); opacity: .32; }
+		.loupe { position: absolute; left: 560px; top: 380px; width: 120px; height: 120px; border-radius: 50%; box-shadow: 0 0 0 2px var(--ink), 0 0 0 6px rgba(0,0,0,.4), 0 20px 40px rgba(0,0,0,.6); background-size: 1100%; background-position: 62% 60%; }
+		.loupe::after { content: ''; position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px; border: 1.5px solid #fff; mix-blend-mode: difference; }
+		.loupe-tag { position: absolute; left: 690px; top: 420px; display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 6px; border-radius: 8px; }
+		.loupe-tag i.sw { width: 22px; height: 22px; border-radius: 5px; background: #c8141a; box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); }
+		.loupe-tag b { font-family: var(--mono); font-size: 12px; font-weight: 500; }
+
+		.side { position: absolute; right: 24px; top: 86px; width: 420px; bottom: 150px; display: flex; flex-direction: column; gap: 14px; }
+		.card { padding: 18px; }
+		.title { font-size: 26px; font-weight: 550; letter-spacing: -0.03em; line-height: 1.1; }
+		.src { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--ink-2); }
+		.src [data-i] { width: 14px; height: 14px; }
+		.meta { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1px; margin-top: 16px; background: var(--line); border-radius: 8px; overflow: hidden; }
+		.meta div { background: #141416; padding: 10px 12px; }
+		.meta b { display: block; font-family: var(--mono); font-weight: 500; font-size: 13px; color: var(--ink); margin-top: 3px; }
+		.pal { display: flex; flex-direction: column; gap: 2px; margin-top: 12px; }
+		.pal .sw { display: flex; align-items: center; gap: 12px; height: 34px; padding-right: 10px; border-radius: 6px; overflow: hidden; background: rgba(255,255,255,.025); }
+		.pal .sw i { width: 56px; align-self: stretch; background: var(--swatch, #333); }
+		.pal .sw span { font-family: var(--mono); font-size: 12px; color: var(--ink); }
+		.pal .sw small { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+		.pal .sw.on { box-shadow: inset 0 0 0 1px var(--amber); }
+		.hist { position: relative; height: 70px; margin-top: 14px; display: flex; align-items: flex-end; gap: 2px; }
+		.hist i { flex: 1; border-radius: 1px 1px 0 0; background: linear-gradient(to top, rgba(255,181,71,.15), rgba(255,181,71,.6)); }
+		.tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+		.tags span { padding: 5px 10px; border-radius: 99px; background: rgba(255,255,255,.05); box-shadow: inset 0 0 0 1px var(--line-2); color: var(--ink-2); font-size: 12px; }
+		.tags span.ai { background: var(--amber-soft); box-shadow: inset 0 0 0 1px rgba(255,181,71,.35); color: var(--amber); }
+
+		.strip { position: absolute; left: 0; right: 0; bottom: 0; height: 128px; display: flex; align-items: center; gap: 10px; padding: 0 90px; background: linear-gradient(to top, rgba(0,0,0,.8), transparent); }
+		.strip .t { width: 84px; height: 64px; border-radius: 3px; opacity: .45; flex: none; }
+		.strip .t.on { opacity: 1; width: 112px; height: 80px; box-shadow: 0 0 0 2px #060607, 0 0 0 3.5px var(--amber); }
+		.strip .pos { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+		.nav { position: absolute; top: 410px; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: var(--ink-2); }
+		.nav [data-i] { width: 18px; height: 18px; }
+	</style>
+</head>
+<body>
+	<div class="glow" data-img="52"></div>
+
+	<div class="corner tl">
+		<button class="ghost-btn glass" style="border-radius:10px"><i data-i="arrow-left"></i></button>
+		<span class="crumb">Form OS / 01 — Direction / <b>Red sphere</b></span>
+	</div>
+	<div class="corner tr">
+		<span class="mono"><span class="kbd">Esc</span>&nbsp; back to board</span>
+	</div>
+
+	<div class="hero" data-img="52"></div>
+	<button class="nav glass" style="left:30px"><i data-i="chevron-left"></i></button>
+	<button class="nav glass" style="left:976px"><i data-i="chevron-right"></i></button>
+
+	<div class="loupe" data-img="52"></div>
+	<div class="loupe-tag glass"><i class="sw"></i><b>#C8141A</b><span class="mono">Sampled</span></div>
+
+	<aside class="side">
+		<div class="card glass">
+			<div class="mono">Image · 07 of 42</div>
+			<div class="title" style="margin-top:8px">Red sphere, horizon</div>
+			<div class="src"><i data-i="link"></i>are.na/form-os-refs<span class="mono" style="margin-left:auto">added 12 Dec</span></div>
+			<div class="meta">
+				<div><span class="mono">Size</span><b>3840×4800</b></div>
+				<div><span class="mono">Ratio</span><b>4:5</b></div>
+				<div><span class="mono">Used in</span><b>3 boards</b></div>
+			</div>
+		</div>
+		<div class="card glass">
+			<div style="display:flex;justify-content:space-between"><span class="mono">Palette</span><span class="mono amber">Copy all</span></div>
+			<div class="pal" data-swatches="52">
+				<div class="sw on"><i></i><span data-hex>—</span><small>38%</small></div>
+				<div class="sw"><i></i><span data-hex>—</span><small>24%</small></div>
+				<div class="sw"><i></i><span data-hex>—</span><small>17%</small></div>
+				<div class="sw"><i></i><span data-hex>—</span><small>12%</small></div>
+				<div class="sw"><i></i><span data-hex>—</span><small>9%</small></div>
+			</div>
+			<div class="hist">
+				<i style="height:12%"></i><i style="height:18%"></i><i style="height:30%"></i><i style="height:22%"></i><i style="height:16%"></i><i style="height:12%"></i><i style="height:10%"></i><i style="height:14%"></i><i style="height:20%"></i><i style="height:34%"></i><i style="height:58%"></i><i style="height:86%"></i><i style="height:100%"></i><i style="height:74%"></i><i style="height:48%"></i><i style="height:30%"></i><i style="height:22%"></i><i style="height:14%"></i><i style="height:9%"></i><i style="height:6%"></i><i style="height:8%"></i><i style="height:12%"></i><i style="height:7%"></i><i style="height:4%"></i>
+			</div>
+		</div>
+		<div class="card glass">
+			<span class="mono">Tags</span>
+			<div class="tags"><span>sphere</span><span>red</span><span>horizon</span><span class="ai">+ reflection</span><span class="ai">+ minimal</span><span class="ai">+ studio light</span></div>
+		</div>
+	</aside>
+
+	<div class="strip">
+		<div class="t" data-img="3" data-img-tier="sm"></div>
+		<div class="t" data-img="11" data-img-tier="sm"></div>
+		<div class="t" data-img="30" data-img-tier="sm"></div>
+		<div class="t on" data-img="52" data-img-tier="md"></div>
+		<div class="t" data-img="7" data-img-tier="sm"></div>
+		<div class="t" data-img="45" data-img-tier="sm"></div>
+		<div class="t" data-img="19" data-img-tier="sm"></div>
+		<div class="t" data-img="41" data-img-tier="sm"></div>
+		<div class="t" data-img="24" data-img-tier="sm"></div>
+		<div class="pos"><span class="kbd">←</span><span class="kbd">→</span><span class="mono">07 / 42</span></div>
+	</div>
+
+	<script type="module" src="../shared/media.js"></script>
+</body>
+</html>

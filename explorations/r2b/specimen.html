@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8" />
+	<title>Atelier · Specimen</title>
+	<link rel="stylesheet" href="../shared/base.css" />
+	<link rel="stylesheet" href="r2.css" />
+	<style>
+		body { background: #e4e0d7; }
+		.top { position: absolute; left: 0; right: 0; top: 0; height: 60px; display: flex; align-items: center; gap: 10px; padding: 0 28px; border-bottom: 1px solid var(--line); }
+		.crumb { color: var(--muted); font-weight: 500; display: flex; align-items: center; gap: 6px; }
+		.crumb [data-i] { width: 13px; height: 13px; }
+		.crumb b { color: var(--ink); font-weight: 600; }
+		.top .right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+		.top .pager { display: flex; align-items: center; gap: 4px; color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+		.sheet { position: absolute; left: 28px; right: 28px; top: 84px; bottom: 28px; background: var(--card); border-radius: 4px; box-shadow: 0 0 0 1px var(--line), 0 30px 60px -40px rgba(0,0,0,.35); display: grid; grid-template-columns: 560px 1fr 300px; }
+		.plate { padding: 32px; border-right: 1px solid var(--line); display: flex; flex-direction: column; }
+		.plate .im { flex: 1; border-radius: 2px; position: relative; }
+		.plate .scale { display: flex; justify-content: space-between; margin-top: 10px; font-size: 11px; color: var(--muted); font-weight: 600; letter-spacing: .04em; }
+		.plate .ruler { height: 6px; margin-top: 6px; background: repeating-linear-gradient(90deg, var(--line-2) 0 1px, transparent 1px 10%); border-bottom: 1px solid var(--line-2); }
+
+		.rec { padding: 32px 36px; display: flex; flex-direction: column; overflow: hidden; }
+		.no { display: flex; align-items: baseline; gap: 14px; }
+		.no .big { font-family: var(--serif); font-size: 72px; line-height: .8; letter-spacing: -0.04em; color: var(--accent); }
+		.no .eyebrow { letter-spacing: .14em; }
+		.rec h1 { font-family: var(--serif); font-weight: 400; font-size: 42px; line-height: 1.02; letter-spacing: -0.03em; margin-top: 18px; }
+		.rec .lede { font-family: var(--serif); font-size: 17px; line-height: 1.5; color: var(--ink-2); margin-top: 14px; max-width: 520px; }
+		.facts { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 24px; border-top: 1px solid var(--line-2); }
+		.facts div { padding: 12px 0; border-bottom: 1px solid var(--line); }
+		.facts small { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+		.facts b { display: block; margin-top: 4px; font-weight: 600; font-variant-numeric: tabular-nums; }
+		.facts b.link { color: var(--accent); }
+		.notes { margin-top: 22px; }
+		.notes .eyebrow { display: flex; justify-content: space-between; }
+		.notes .eyebrow span { text-transform: none; letter-spacing: 0; color: var(--muted); font-weight: 500; }
+		.note { margin-top: 10px; padding: 14px 16px; border-radius: 4px; background: #fffdf6; box-shadow: inset 0 0 0 1px var(--line); font-family: var(--serif); font-size: 16px; line-height: 1.5; color: var(--ink); }
+		.note small { display: block; margin-top: 8px; font-family: 'DM Sans Variable', sans-serif; font-size: 11px; color: var(--muted); }
+		.tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 22px; }
+
+		.aside { border-left: 1px solid var(--line); padding: 32px 24px; display: flex; flex-direction: column; gap: 26px; overflow: hidden; }
+		.aside .eyebrow { margin-bottom: 10px; display: flex; justify-content: space-between; }
+		.aside .eyebrow span { text-transform: none; letter-spacing: 0; color: var(--accent); font-weight: 600; }
+		.sw { display: flex; flex-direction: column; gap: 4px; }
+		.sw div { display: grid; grid-template-columns: 38px 1fr auto; align-items: center; gap: 10px; }
+		.sw i { height: 30px; border-radius: 3px; background: var(--swatch, #ccc); box-shadow: inset 0 0 0 1px rgba(0,0,0,.06); }
+		.sw span { font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+		.sw small { color: var(--muted); font-weight: 500; font-size: 11px; }
+		.used { display: flex; flex-direction: column; gap: 6px; }
+		.used span { display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 6px; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--line); font-weight: 500; }
+		.used i { width: 28px; height: 28px; border-radius: 3px; display: block; }
+		.used small { margin-left: auto; color: var(--muted); font-size: 11px; }
+		.rel { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+		.rel div { aspect-ratio: 1; border-radius: 3px; position: relative; }
+		.rel div b { position: absolute; left: 4px; bottom: 4px; font-size: 10px; font-weight: 700; color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,.6); }
+	</style>
+</head>
+<body>
+	<header class="top">
+		<button class="ib"><i data-i="arrow-left"></i></button>
+		<span class="crumb">Form OS<i data-i="chevron-right"></i>01 Direction<i data-i="chevron-right"></i><b>Plate 03</b></span>
+		<div class="right">
+			<span class="pager"><button class="ib"><i data-i="chevron-left"></i></button>03 / 74<button class="ib"><i data-i="chevron-right"></i></button></span>
+			<button class="btn"><i data-i="star"></i>Favourite</button>
+			<button class="btn"><i data-i="download"></i>Original</button>
+		</div>
+	</header>
+
+	<article class="sheet">
+		<div class="plate">
+			<div class="im" data-img="52"></div>
+			<div class="scale"><span>0</span><span>3840 px</span></div>
+			<div class="ruler"></div>
+		</div>
+		<div class="rec">
+			<div class="no"><span class="big">03</span><span class="eyebrow">Specimen · Direction</span></div>
+			<h1>Red sphere on a still horizon</h1>
+			<p class="lede">Single object, single light source. The reflection carries as much weight as the form itself, a reminder to leave the lower third empty.</p>
+			<div class="facts">
+				<div><small>Dimensions</small><b>3840 × 4800</b></div>
+				<div><small>Ratio</small><b>4 : 5</b></div>
+				<div><small>File</small><b>JPEG · 4.2 MB</b></div>
+				<div><small>Collected</small><b>12 Dec 2026</b></div>
+				<div><small>Via</small><b>Browser clip</b></div>
+				<div><small>Source</small><b class="link">behance.net ↗</b></div>
+			</div>
+			<div class="notes">
+				<div class="eyebrow">Notes<span>2 entries</span></div>
+				<div class="note">Hero candidate for the launch page. Pair with the chrome wave as a diptych.<small>12 Dec · on collecting</small></div>
+				<div class="note">Kept over plate 06, which is the same shot cropped tighter.<small>14 Dec · while tidying</small></div>
+			</div>
+			<div class="tags"><span class="tag">red</span><span class="tag">sphere</span><span class="tag">horizon</span><span class="tag">studio light</span><span class="tag ai"><i data-i="sparkles"></i>minimal</span><span class="tag ai"><i data-i="sparkles"></i>reflection</span><span class="tag"><i data-i="plus"></i>Add</span></div>
+		</div>
+		<aside class="aside">
+			<div>
+				<div class="eyebrow">Palette<span>Copy</span></div>
+				<div class="sw" data-swatches="52">
+					<div><i></i><span data-hex>—</span><small>38%</small></div>
+					<div><i></i><span data-hex>—</span><small>24%</small></div>
+					<div><i></i><span data-hex>—</span><small>17%</small></div>
+					<div><i></i><span data-hex>—</span><small>12%</small></div>
+					<div><i></i><span data-hex>—</span><small>9%</small></div>
+				</div>
+			</div>
+			<div>
+				<div class="eyebrow">Filed in</div>
+				<div class="used">
+					<span><i data-img="3" data-img-tier="sm"></i>Form OS · 01 Direction<small>plate 03</small></span>
+					<span><i data-img="45" data-img-tier="sm"></i>Material &amp; Light<small>plate 11</small></span>
+					<span><i style="background:#d2321f"></i>Red objects<small>collection</small></span>
+				</div>
+			</div>
+			<div>
+				<div class="eyebrow">Kindred plates<span>More</span></div>
+				<div class="rel">
+					<div data-img="50" data-img-tier="md"><b>21</b></div>
+					<div data-img="34" data-img-tier="md"><b>19</b></div>
+					<div data-img="44" data-img-tier="md"><b>21</b></div>
+					<div data-img="3" data-img-tier="md"><b>01</b></div>
+					<div data-img="19" data-img-tier="md"><b>41</b></div>
+					<div data-img="25" data-img-tier="md"><b>—</b></div>
+				</div>
+			</div>
+		</aside>
+	</article>
+	<script type="module" src="../shared/media.js"></script>
+</body>
+</html>

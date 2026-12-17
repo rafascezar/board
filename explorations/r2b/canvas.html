@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8" />
+	<title>Atelier · Canvas</title>
+	<link rel="stylesheet" href="../shared/base.css" />
+	<link rel="stylesheet" href="r2.css" />
+	<style>
+		.app { grid-template-columns: 56px 1fr 340px; }
+		.rail { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; padding: 12px 0; gap: 4px; }
+		.rail .mono { width: 30px; height: 30px; border-radius: 8px; background: var(--ink); color: var(--panel); display: grid; place-items: center; font-family: var(--serif); font-style: italic; font-size: 16px; margin-bottom: 10px; }
+		.rail .ib { color: var(--muted); }
+		.rail .ib.cur { background: var(--card); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
+		.rail .bt { width: 30px; height: 30px; border-radius: 7px; box-shadow: inset 0 0 0 1px var(--line); }
+		.rail .bt.cur { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--ink); }
+		.rail .div { width: 24px; height: 1px; background: var(--line); margin: 8px 0; }
+		.stage { position: relative; overflow: hidden; background: #e7e4dc; }
+		.bar { position: absolute; left: 0; right: 0; top: 0; height: 56px; display: flex; align-items: center; gap: 10px; padding: 0 16px 0 20px; background: rgba(236, 233, 226, 0.85); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); z-index: 3; }
+		.crumb { color: var(--muted); font-weight: 500; display: flex; align-items: center; gap: 6px; }
+		.crumb [data-i] { width: 13px; height: 13px; }
+		.crumb b { color: var(--ink); font-weight: 600; }
+		.bar .seg { position: absolute; left: 50%; transform: translateX(-50%); }
+		.bar .right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+		.chapter { position: absolute; }
+		.chapter .no { font-family: var(--serif); font-size: 64px; line-height: 0.8; color: var(--ink); letter-spacing: -0.04em; }
+		.chapter h2 { font-family: var(--serif); font-weight: 400; font-size: 30px; letter-spacing: -0.02em; margin-top: 10px; }
+		.chapter p { color: var(--muted); margin-top: 8px; line-height: 1.5; max-width: 230px; }
+		.fig { position: absolute; }
+		.fig > div { width: 100%; height: 100%; border-radius: 2px; box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 18px 30px -18px rgba(0,0,0,.35); }
+		.fig figcaption { position: absolute; left: 0; top: calc(100% + 8px); font-size: 11px; color: var(--muted); font-weight: 500; white-space: nowrap; letter-spacing: 0.01em; }
+		.fig figcaption b { color: var(--ink-2); font-weight: 600; margin-right: 6px; }
+		.fig.sel > div { outline: 2px solid var(--accent); outline-offset: 4px; }
+		.fig.sel .lab { position: absolute; left: -6px; top: -32px; height: 22px; padding: 0 8px; border-radius: 4px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; }
+		.rule { position: absolute; height: 1px; background: var(--line-2); }
+		.note { position: absolute; width: 210px; padding: 14px 16px; background: var(--card); box-shadow: 0 0 0 1px var(--line); border-radius: 3px; font-family: var(--serif); font-size: 17px; line-height: 1.35; color: var(--ink); }
+		.note small { display: block; font-family: 'DM Sans Variable', sans-serif; font-size: 11px; color: var(--muted); margin-top: 10px; font-weight: 500; }
+		.dock { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: 5px; border-radius: 11px; background: var(--card); box-shadow: 0 0 0 1px var(--line), 0 16px 32px -16px rgba(0,0,0,.3); z-index: 3; }
+		.dock .sep { width: 1px; height: 20px; background: var(--line-2); margin: 0 4px; }
+		.zoom { position: absolute; right: 16px; bottom: 20px; display: flex; align-items: center; gap: 2px; padding: 5px; border-radius: 11px; background: var(--card); box-shadow: 0 0 0 1px var(--line); z-index: 3; font-weight: 600; color: var(--ink-2); }
+		.zoom span { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
+		.insp { background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; overflow: hidden; }
+		.ih { display: flex; align-items: center; height: 56px; padding: 0 12px 0 20px; border-bottom: 1px solid var(--line); }
+		.ih .seg { margin-right: auto; }
+		.pv { margin: 20px 20px 0; height: 196px; border-radius: 4px; position: relative; }
+		.pv .zoomhint { position: absolute; right: 8px; bottom: 8px; width: 28px; height: 28px; border-radius: 6px; display: grid; place-items: center; background: rgba(255,255,255,.85); }
+		.pv .zoomhint [data-i] { width: 14px; height: 14px; }
+		.title { padding: 16px 20px 0; }
+		.title h3 { font-family: var(--serif); font-weight: 400; font-size: 24px; letter-spacing: -0.02em; }
+		.title p { color: var(--muted); margin-top: 4px; font-weight: 500; }
+		.blk { padding: 16px 20px 0; }
+		.blk .eyebrow { margin-bottom: 10px; display: flex; align-items: center; }
+		.blk .eyebrow span { margin-left: auto; letter-spacing: 0; text-transform: none; font-weight: 600; color: var(--accent); font-size: 11.5px; }
+		.meta { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; }
+		.meta div { display: flex; flex-direction: column; gap: 2px; }
+		.meta small { color: var(--muted); font-size: 11px; font-weight: 500; }
+		.meta b { font-weight: 600; font-variant-numeric: tabular-nums; }
+		.pal { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+		.pal > div { --swatch: #ccc; }
+		.pal i { display: block; height: 40px; border-radius: 4px; background: var(--swatch); box-shadow: inset 0 0 0 1px rgba(0,0,0,.06); }
+		.pal small { display: block; margin-top: 5px; font-size: 10px; color: var(--muted); font-weight: 600; letter-spacing: 0.02em; }
+		.tags { display: flex; flex-wrap: wrap; gap: 6px; }
+		.notes { padding: 10px 12px; border-radius: 6px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-2); line-height: 1.5; }
+		.used { display: flex; gap: 8px; }
+		.used span { display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; border-radius: 7px; box-shadow: inset 0 0 0 1px var(--line); font-weight: 500; }
+		.used i { width: 22px; height: 22px; border-radius: 4px; display: block; }
+	</style>
+</head>
+<body>
+	<div class="app">
+		<nav class="rail">
+			<span class="mono">R</span>
+			<button class="ib"><i data-i="home"></i></button>
+			<button class="ib"><i data-i="inbox"></i></button>
+			<button class="ib"><i data-i="search"></i></button>
+			<span class="div"></span>
+			<span class="bt cur" data-img="3" data-img-tier="sm"></span>
+			<span class="bt" data-img="45" data-img-tier="sm"></span>
+			<span class="bt" data-img="19" data-img-tier="sm"></span>
+			<span class="bt" data-img="9" data-img-tier="sm"></span>
+			<button class="ib"><i data-i="plus"></i></button>
+		</nav>
+
+		<section class="stage">
+			<div class="bar">
+				<span class="crumb">Form OS<i data-i="chevron-right"></i><b>01 Direction</b></span>
+				<div class="seg"><button class="on"><i data-i="frame"></i>Canvas</button><button><i data-i="grid"></i>Grid</button><button><i data-i="list"></i>List</button></div>
+				<div class="right">
+					<button class="ib"><i data-i="history"></i></button>
+					<button class="btn"><i data-i="columns"></i>Tidy chapter</button>
+					<button class="btn dark"><i data-i="plus"></i>Add references</button>
+				</div>
+			</div>
+
+			<div class="chapter" style="left: 48px; top: 104px;">
+				<div class="no">01</div>
+				<h2>Direction</h2>
+				<p>Chrome surfaces and cold teal light. Product first, type quiet.</p>
+			</div>
+			<div class="rule" style="left: 48px; top: 316px; width: 230px;"></div>
+			<div class="note" style="left: 48px; top: 340px;">“It should feel machined, not decorated.”<small>Note · Dec 12</small></div>
+
+			<figure class="fig" style="left: 316px; top: 104px; width: 300px; height: 380px;"><div data-img="3"></div><figcaption><b>Fig. 1</b>chrome-wave-02</figcaption></figure>
+			<figure class="fig" style="left: 640px; top: 104px; width: 220px; height: 150px;"><div data-img="11"></div><figcaption><b>Fig. 2</b>teal-tunnel</figcaption></figure>
+			<figure class="fig sel" style="left: 640px; top: 320px; width: 220px; height: 164px;"><span class="lab">Fig. 3</span><div data-img="52"></div><figcaption><b>Fig. 3</b>red-horizon</figcaption></figure>
+			<figure class="fig" style="left: 884px; top: 104px; width: 200px; height: 270px;"><div data-img="30"></div><figcaption><b>Fig. 4</b>wireframe-car</figcaption></figure>
+
+			<div class="chapter" style="left: 48px; top: 560px;">
+				<div class="no">02</div>
+				<h2>Material</h2>
+				<p>Soft organic forms against hard light.</p>
+			</div>
+			<div class="rule" style="left: 48px; top: 740px; width: 230px;"></div>
+			<figure class="fig" style="left: 316px; top: 560px; width: 240px; height: 300px;"><div data-img="7"></div><figcaption><b>Fig. 5</b>pink-noise</figcaption></figure>
+			<figure class="fig" style="left: 580px; top: 560px; width: 280px; height: 190px;"><div data-img="45"></div><figcaption><b>Fig. 6</b>orchid-render</figcaption></figure>
+			<figure class="fig" style="left: 884px; top: 560px; width: 200px; height: 200px;"><div data-img="41"></div><figcaption><b>Fig. 7</b>bouquet</figcaption></figure>
+
+			<div class="dock">
+				<button class="ib on"><i data-i="cursor"></i></button>
+				<button class="ib"><i data-i="hand"></i></button>
+				<span class="sep"></span>
+				<button class="ib"><i data-i="note"></i></button>
+				<button class="ib"><i data-i="type"></i></button>
+				<button class="ib"><i data-i="frame"></i></button>
+				<button class="ib"><i data-i="arrow"></i></button>
+				<span class="sep"></span>
+				<button class="ib"><i data-i="image"></i></button>
+				<button class="ib"><i data-i="link"></i></button>
+			</div>
+			<div class="zoom"><button class="ib"><i data-i="minus"></i></button><span>58%</span><button class="ib"><i data-i="plus"></i></button></div>
+		</section>
+
+		<aside class="insp">
+			<div class="ih"><div class="seg"><button class="on">Reference</button><button>Chapter</button></div><button class="ib"><i data-i="x"></i></button></div>
+			<div class="pv" data-img="52"><span class="zoomhint"><i data-i="maximize"></i></span></div>
+			<div class="title"><h3>red-horizon</h3><p>Fig. 3 · 01 Direction</p></div>
+			<div class="blk"><div class="meta">
+				<div><small>Dimensions</small><b>2400 × 1600</b></div>
+				<div><small>Format</small><b>JPEG · 1.8 MB</b></div>
+				<div><small>Added</small><b>Dec 12 · Finder</b></div>
+				<div><small>Source</small><b style="color:var(--accent)">behance.net ↗</b></div>
+			</div></div>
+			<div class="blk"><div class="eyebrow">Palette<span>Copy all</span></div>
+				<div class="pal" data-swatches="52">
+					<div><i></i><small data-hex>—</small></div><div><i></i><small data-hex>—</small></div><div><i></i><small data-hex>—</small></div><div><i></i><small data-hex>—</small></div><div><i></i><small data-hex>—</small></div>
+				</div>
+			</div>
+			<div class="blk"><div class="eyebrow">Tags<span>Accept suggestions</span></div>
+				<div class="tags"><span class="tag">red</span><span class="tag">sphere</span><span class="tag ai"><i data-i="sparkles"></i>minimal</span><span class="tag ai"><i data-i="sparkles"></i>studio light</span><span class="tag"><i data-i="plus"></i>Add</span></div>
+			</div>
+			<div class="blk"><div class="eyebrow">Note</div><div class="notes">Hero candidate for the launch page. Try with the chrome wave as a diptych.</div></div>
+			<div class="blk"><div class="eyebrow">Appears in</div><div class="used"><span><i data-img="45" data-img-tier="sm"></i>Material &amp; Light</span><span><i data-img="9" data-img-tier="sm"></i>Retail</span></div></div>
+		</aside>
+	</div>
+	<script type="module" src="../shared/media.js"></script>
+</body>
+</html>

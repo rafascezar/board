@@ -1,0 +1,61 @@
+/* Route 2 · Atelier — an editorial studio: library-first, three panes, hairlines instead of shadows,
+   serif display over a quiet sans, one vermilion accent. Boards become chapters you can present. */
+:root {
+	--bg: #ece9e2;
+	--panel: #f6f4ef;
+	--card: #fbfaf7;
+	--ink: #161513;
+	--ink-2: #3b3833;
+	--muted: #8a847a;
+	--line: rgba(22, 21, 19, 0.1);
+	--line-2: rgba(22, 21, 19, 0.18);
+	--hover: rgba(22, 21, 19, 0.05);
+	--accent: #e5482d;
+	--accent-soft: rgba(229, 72, 45, 0.1);
+	--serif: 'Sitka Display', 'Iowan Old Style', 'Georgia', serif;
+	font-family: 'DM Sans Variable', system-ui, sans-serif;
+	font-size: 13px;
+	color: var(--ink);
+	letter-spacing: -0.005em;
+}
+body { background: var(--bg); }
+.app { position: absolute; inset: 0; display: grid; grid-template-columns: 248px 1fr; }
+
+/* Sidebar */
+.side { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 14px 12px; gap: 2px; }
+.ws { display: flex; align-items: center; gap: 10px; padding: 6px 8px 14px; }
+.ws .mono { width: 28px; height: 28px; border-radius: 7px; background: var(--ink); color: var(--panel); display: grid; place-items: center; font-family: var(--serif); font-size: 16px; font-style: italic; }
+.ws b { font-weight: 600; display: block; }
+.ws small { color: var(--muted); font-size: 11px; display: block; }
+.ws [data-i] { margin-left: auto; color: var(--muted); width: 14px; height: 14px; }
+.nav { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 8px; border-radius: 7px; color: var(--ink-2); font-weight: 500; }
+.nav [data-i] { width: 16px; height: 16px; color: var(--muted); }
+.nav .n { margin-left: auto; font-size: 11px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.nav .n.hot { color: #fff; background: var(--accent); padding: 1px 6px; border-radius: 10px; }
+.nav.on { background: var(--card); box-shadow: 0 0 0 1px var(--line); color: var(--ink); }
+.nav.on [data-i] { color: var(--ink); }
+.sec { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); padding: 18px 8px 6px; display: flex; align-items: center; }
+.sec [data-i] { margin-left: auto; width: 13px; height: 13px; }
+.dot { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+.side .thumbnav { width: 20px; height: 20px; border-radius: 5px; flex: none; box-shadow: inset 0 0 0 1px var(--line); }
+.side .foot { margin-top: auto; padding: 10px 8px 2px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11.5px; font-weight: 500; }
+.side .foot [data-i] { width: 13px; height: 13px; }
+
+/* Common */
+.serif { font-family: var(--serif); font-weight: 400; letter-spacing: -0.02em; }
+.btn { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border-radius: 7px; font-weight: 500; color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--line-2); background: var(--card); }
+.btn [data-i] { width: 15px; height: 15px; }
+.btn.dark { background: var(--ink); color: var(--panel); box-shadow: none; }
+.btn.accent { background: var(--accent); color: #fff; box-shadow: none; }
+.ib { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 7px; color: var(--ink-2); }
+.ib [data-i] { width: 16px; height: 16px; }
+.ib.on { background: var(--ink); color: var(--panel); }
+kbd { font-family: inherit; font-size: 11px; color: var(--muted); padding: 1px 5px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--line-2); }
+.eyebrow { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); }
+.tag { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: 12px; font-size: 12px; font-weight: 500; color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--line-2); }
+.tag.ai { color: var(--accent); box-shadow: inset 0 0 0 1px rgba(229, 72, 45, 0.35); background: var(--accent-soft); }
+.tag [data-i] { width: 12px; height: 12px; }
+.seg { display: inline-flex; padding: 3px; border-radius: 8px; background: var(--hover); }
+.seg button { height: 26px; padding: 0 11px; border-radius: 6px; font-weight: 500; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+.seg button [data-i] { width: 14px; height: 14px; }
+.seg button.on { background: var(--card); color: var(--ink); box-shadow: 0 0 0 1px var(--line), 0 1px 2px rgba(0, 0, 0, 0.05); }

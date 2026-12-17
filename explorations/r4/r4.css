@@ -1,0 +1,50 @@
+/* Route 4 · Lab — the board as a collaborator. Bright, precise, one living gradient for intelligence. */
+:root {
+	--bg: #f3f3f1;
+	--paper: #ffffff;
+	--ink: #0e0e10;
+	--ink-2: #4a4a50;
+	--muted: #8b8b92;
+	--line: rgba(14, 14, 16, .08);
+	--line-2: rgba(14, 14, 16, .14);
+	--blue: #3a5bff;
+	--ai: linear-gradient(110deg, #7b5cff 0%, #3a5bff 40%, #19c3e6 75%, #6ef0b4 100%);
+	--mono: 'Cascadia Mono', 'JetBrains Mono', ui-monospace, Consolas, monospace;
+}
+body { background: var(--bg); color: var(--ink); font: 450 13px/1.4 'DM Sans Variable', system-ui, sans-serif; letter-spacing: -0.005em; }
+.mono { font-family: var(--mono); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+
+.panel { background: var(--paper); border-radius: 14px; box-shadow: 0 0 0 1px var(--line), 0 12px 32px -12px rgba(14,14,16,.18); }
+.ai-text { background: var(--ai); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.ai-ring { position: relative; }
+.ai-ring::before { content: ''; position: absolute; inset: -1.5px; border-radius: inherit; padding: 1.5px; background: var(--ai); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none; }
+.orb { width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle at 32% 30%, #fff 0 8%, transparent 30%), var(--ai); box-shadow: 0 0 18px rgba(58,91,255,.45); flex: none; }
+
+/* Top bar: one line, quiet. */
+.top { position: absolute; left: 0; right: 0; top: 0; height: 56px; display: flex; align-items: center; gap: 14px; padding: 0 18px; z-index: 10; }
+.logo { display: flex; align-items: center; gap: 9px; font-weight: 650; font-size: 15px; letter-spacing: -0.02em; }
+.logo i { width: 20px; height: 20px; border-radius: 6px; background: var(--ink); position: relative; }
+.logo i::after { content: ''; position: absolute; inset: 5px; border-radius: 2px; background: var(--ai); }
+.crumb { color: var(--muted); font-weight: 500; }
+.crumb b { color: var(--ink); font-weight: 600; }
+.top .right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+
+.btn { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border-radius: 8px; font-weight: 550; background: var(--paper); box-shadow: 0 0 0 1px var(--line-2); }
+.btn [data-i] { width: 15px; height: 15px; }
+.btn.dark { background: var(--ink); color: #fff; box-shadow: none; }
+.btn.ai { color: #fff; background: var(--ai); box-shadow: 0 6px 16px -6px rgba(58,91,255,.6); }
+.ib { width: 32px; height: 32px; display: inline-grid; place-items: center; border-radius: 8px; color: var(--ink-2); }
+.ib [data-i] { width: 16px; height: 16px; }
+.ib.on { background: var(--ink); color: #fff; }
+
+.av { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; color: #fff; box-shadow: 0 0 0 2px var(--bg); }
+.avs { display: flex; }
+.avs .av + .av { margin-left: -7px; }
+
+.img { position: absolute; border-radius: 4px; box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 10px 24px -14px rgba(0,0,0,.35); }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 99px; background: var(--paper); box-shadow: 0 0 0 1px var(--line-2); font-weight: 550; font-size: 12px; }
+.chip i.sw { width: 10px; height: 10px; border-radius: 50%; background: var(--swatch, #999); }
+
+.cursor { position: absolute; z-index: 30; }
+.cursor svg { width: 18px; height: 18px; display: block; }
+.cursor span { position: absolute; left: 14px; top: 16px; padding: 3px 8px; border-radius: 99px 99px 99px 4px; color: #fff; font-weight: 600; font-size: 11.5px; white-space: nowrap; }

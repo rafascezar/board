@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8" />
+	<title>Darkroom · Cull</title>
+	<link rel="stylesheet" href="../shared/base.css" />
+	<link rel="stylesheet" href="r3.css" />
+	<style>
+		body { background: #060607; }
+		.prog { position: absolute; left: 0; right: 0; top: 0; height: 2px; background: rgba(255,255,255,.06); z-index: 30; }
+		.prog i { display: block; width: 38%; height: 100%; background: var(--amber); box-shadow: 0 0 12px rgba(255,181,71,.6); }
+		.hero { position: absolute; left: 50%; top: 92px; width: 720px; height: 600px; margin-left: -360px; border-radius: 2px; box-shadow: 0 60px 120px -40px #000; }
+		.flag { position: absolute; left: 50%; top: 110px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border-radius: 99px; background: var(--amber); color: #1a1205; font-weight: 700; font-size: 12px; letter-spacing: .02em; z-index: 5; box-shadow: 0 8px 24px -6px rgba(255,181,71,.6); }
+		.flag [data-i] { width: 14px; height: 14px; }
+		.stars { position: absolute; left: 50%; top: 706px; transform: translateX(-50%); display: flex; gap: 6px; align-items: center; }
+		.stars i { width: 16px; height: 16px; color: var(--muted); }
+		.stars i.on { color: var(--amber); }
+		.keys { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); display: flex; gap: 10px; }
+		.key { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 16px 0 8px; border-radius: 12px; color: var(--ink-2); font-weight: 550; }
+		.key .kbd { height: 28px; min-width: 28px; font-size: 13px; }
+		.key.pick { color: var(--amber); box-shadow: inset 0 0 0 1px rgba(255,181,71,.45), 0 24px 60px -20px rgba(0,0,0,.8); }
+		.key.pick .kbd { background: var(--amber); color: #1a1205; box-shadow: none; }
+		.key.rej .kbd { color: #ff6b5e; }
+		.side { position: absolute; top: 92px; width: 230px; display: flex; flex-direction: column; gap: 12px; }
+		.side.l { left: 28px; }
+		.side.r { right: 28px; }
+		.card { padding: 16px; }
+		.big { font: 500 34px/1 var(--mono); letter-spacing: -0.02em; margin-top: 8px; }
+		.big small { font-size: 14px; color: var(--muted); }
+		.tally { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1px; background: var(--line); border-radius: 8px; overflow: hidden; margin-top: 14px; }
+		.tally div { background: #141416; padding: 9px 10px; }
+		.tally b { display: block; font: 500 16px/1.2 var(--mono); margin-top: 3px; }
+		.row { display: flex; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--line); }
+		.row:first-of-type { border-top: 0; }
+		.row span:last-child { font-family: var(--mono); font-size: 11.5px; color: var(--ink); }
+		.sim { display: flex; gap: 6px; margin-top: 10px; }
+		.sim i { flex: 1; height: 54px; border-radius: 3px; }
+		.note { color: var(--ink-2); line-height: 1.5; margin-top: 8px; }
+		.dest { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 9px; margin-top: 6px; color: var(--ink-2); }
+		.dest.on { background: var(--amber-soft); color: var(--amber); box-shadow: inset 0 0 0 1px rgba(255,181,71,.3); }
+		.dest [data-i] { width: 15px; height: 15px; }
+		.dest .kbd { margin-left: auto; }
+
+		.strip { position: absolute; left: 0; right: 0; bottom: 0; height: 112px; display: flex; align-items: center; gap: 8px; padding: 0 28px; background: linear-gradient(to top, rgba(0,0,0,.85), transparent); }
+		.t { position: relative; width: 78px; height: 60px; border-radius: 3px; flex: none; }
+		.t.rej { opacity: .22; filter: grayscale(1); }
+		.t.pk::after { content: ''; position: absolute; left: 5px; top: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 0 2px #060607; }
+		.t.rej::after { content: '×'; position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 22px; }
+		.t.cur { width: 100px; height: 76px; box-shadow: 0 0 0 2px #060607, 0 0 0 3.5px var(--amber); }
+		.t.todo { opacity: .5; }
+		.strip .div { width: 1px; height: 40px; background: var(--line-2); margin: 0 6px; flex: none; }
+	</style>
+</head>
+<body>
+	<div class="prog"><i></i></div>
+	<div class="corner tl">
+		<span class="mark"><i class="dot"></i>Darkroom</span>
+		<span class="crumb">/ Inbox / <b>Cull import</b></span>
+	</div>
+	<div class="corner tr"><span class="mono">19 of 50 · ~2 min left</span><button class="ghost-btn"><i data-i="x"></i></button></div>
+
+	<aside class="side l">
+		<div class="card glass">
+			<div class="mono">Import · are.na/form-os-refs</div>
+			<div class="big">19<small> / 50</small></div>
+			<div class="tally">
+				<div><span class="mono">Picks</span><b class="amber">08</b></div>
+				<div><span class="mono">Rejects</span><b>09</b></div>
+				<div><span class="mono">Rated</span><b>02</b></div>
+			</div>
+		</div>
+		<div class="card glass">
+			<div class="mono">Picks go to</div>
+			<div class="dest on"><i data-i="folder"></i>Form OS<span class="kbd">B</span></div>
+			<div class="dest"><i data-i="frame"></i>02 — Material</div>
+			<div class="dest"><i data-i="inbox"></i>Keep in inbox</div>
+		</div>
+		<div class="card glass">
+			<div class="mono">Rejects</div>
+			<div class="note">Kept for 30 days in Trash, then removed for good. Nothing is deleted while you cull.</div>
+		</div>
+	</aside>
+
+	<div class="hero" data-img="40"></div>
+	<div class="flag"><i data-i="check"></i>PICK</div>
+	<div class="stars"><i data-i="star" class="on"></i><i data-i="star" class="on"></i><i data-i="star" class="on"></i><i data-i="star" class="on"></i><i data-i="star"></i><span class="mono" style="margin-left:6px">4 · rated</span></div>
+
+	<div class="keys">
+		<div class="key glass rej"><span class="kbd">X</span>Reject</div>
+		<div class="key glass pick"><span class="kbd">P</span>Pick</div>
+		<div class="key glass"><span class="kbd">1–5</span>Rate</div>
+		<div class="key glass"><span class="kbd">U</span>Undo</div>
+		<div class="key glass"><span class="kbd">Space</span>Skip</div>
+	</div>
+
+	<aside class="side r">
+		<div class="card glass">
+			<div class="mono">This image</div>
+			<div class="row" style="margin-top:6px"><span class="mono">Size</span><span>4200×3150</span></div>
+			<div class="row"><span class="mono">Sharpness</span><span class="amber">High</span></div>
+			<div class="row"><span class="mono">Tags</span><span>watch, chrome</span></div>
+		</div>
+		<div class="card glass">
+			<div class="mono">Looks like 2 you kept</div>
+			<div class="sim"><i data-img="21" data-img-tier="sm"></i><i data-img="3" data-img-tier="sm"></i></div>
+			<div class="note">Reject if it’s a near-copy. Similar picks stack together.</div>
+		</div>
+	</aside>
+
+	<div class="strip">
+		<div class="t pk" data-img="52" data-img-tier="sm"></div>
+		<div class="t rej" data-img="9" data-img-tier="sm"></div>
+		<div class="t pk" data-img="3" data-img-tier="sm"></div>
+		<div class="t rej" data-img="16" data-img-tier="sm"></div>
+		<div class="t rej" data-img="22" data-img-tier="sm"></div>
+		<div class="t pk" data-img="11" data-img-tier="sm"></div>
+		<div class="t pk" data-img="21" data-img-tier="sm"></div>
+		<div class="t rej" data-img="35" data-img-tier="sm"></div>
+		<div class="t pk" data-img="27" data-img-tier="sm"></div>
+		<div class="t cur" data-img="40" data-img-tier="sm"></div>
+		<div class="div"></div>
+		<div class="t todo" data-img="44" data-img-tier="sm"></div>
+		<div class="t todo" data-img="12" data-img-tier="sm"></div>
+		<div class="t todo" data-img="31" data-img-tier="sm"></div>
+		<div class="t todo" data-img="50" data-img-tier="sm"></div>
+		<div class="t todo" data-img="13" data-img-tier="sm"></div>
+		<div class="t todo" data-img="57" data-img-tier="sm"></div>
+		<div class="t todo" data-img="20" data-img-tier="sm"></div>
+	</div>
+
+	<script type="module" src="../shared/media.js"></script>
+</body>
+</html>

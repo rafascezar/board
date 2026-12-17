@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8" />
+	<title>Lab · Smart boards</title>
+	<link rel="stylesheet" href="../shared/base.css" />
+	<link rel="stylesheet" href="r4.css" />
+	<style>
+		.nav { position: absolute; left: 16px; top: 64px; bottom: 16px; width: 240px; padding: 14px 10px; display: flex; flex-direction: column; gap: 2px; }
+		.nav .sec { padding: 12px 10px 6px; }
+		.nav a { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border-radius: 8px; font-weight: 550; color: var(--ink-2); }
+		.nav a [data-i] { width: 15px; height: 15px; }
+		.nav a small { margin-left: auto; font: 500 11px/1 var(--mono); color: var(--muted); }
+		.nav a.on { background: var(--bg); color: var(--ink); }
+		.nav a .live { width: 6px; height: 6px; border-radius: 50%; background: #12b76a; margin-left: -4px; }
+		.nav .new { margin-top: auto; height: 36px; border-radius: 8px; border: 1.5px dashed var(--line-2); display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--ink-2); font-weight: 550; }
+
+		.main { position: absolute; left: 272px; right: 16px; top: 64px; bottom: 16px; }
+		.head { display: flex; align-items: flex-end; gap: 16px; padding: 6px 4px 0; }
+		.head h1 { font-size: 30px; font-weight: 650; letter-spacing: -0.035em; display: flex; align-items: center; gap: 12px; }
+		.head h1 .badge { font: 600 11px/1 var(--mono); letter-spacing: .06em; color: #12b76a; background: rgba(18,183,106,.1); padding: 6px 8px; border-radius: 6px; display: inline-flex; align-items: center; gap: 6px; }
+		.head h1 .badge i { width: 6px; height: 6px; border-radius: 50%; background: #12b76a; }
+		.head p { color: var(--ink-2); margin-top: 6px; }
+		.head .right { margin-left: auto; display: flex; gap: 8px; }
+
+		.rules { margin-top: 18px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+		.rule { display: flex; align-items: center; gap: 8px; }
+		.rule .w { width: 52px; font: 600 11px/1 var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+		.pill { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px; border-radius: 9px; background: var(--bg); font-weight: 550; box-shadow: inset 0 0 0 1px var(--line); }
+		.pill.f { color: var(--muted); font-weight: 500; }
+		.pill.v { background: #fff; box-shadow: inset 0 0 0 1px var(--line-2); }
+		.pill [data-i] { width: 14px; height: 14px; }
+		.pill i.sw { width: 14px; height: 14px; border-radius: 4px; }
+		.rule .x { width: 28px; height: 28px; display: grid; place-items: center; color: var(--muted); margin-left: auto; }
+		.rule .x [data-i] { width: 14px; height: 14px; }
+		.rules .add { display: flex; gap: 8px; margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--line); align-items: center; }
+		.rules .add .nl { flex: 1; display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 12px; border-radius: 9px; background: linear-gradient(110deg, rgba(123,92,255,.07), rgba(25,195,230,.07)); color: var(--ink-2); }
+		.rules .add .nl b { color: var(--ink); font-weight: 550; }
+
+		.bar { display: flex; align-items: center; gap: 10px; margin: 16px 4px 12px; }
+		.bar .count { font-weight: 650; font-size: 15px; }
+		.bar .right { margin-left: auto; display: flex; gap: 6px; }
+		.new-in { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 99px; background: rgba(58,91,255,.1); color: var(--blue); font-weight: 600; font-size: 12px; }
+
+		.grid { display: grid; grid-template-columns: repeat(7, 1fr); grid-auto-rows: 118px; gap: 10px; }
+		.cell { border-radius: 6px; position: relative; overflow: hidden; background-color: #ddd; }
+		.cell.w2 { grid-column: span 2; }
+		.cell.h2 { grid-row: span 2; }
+		.cell .src { position: absolute; left: 6px; bottom: 6px; height: 20px; padding: 0 7px; border-radius: 6px; background: rgba(255,255,255,.9); font-size: 10.5px; font-weight: 600; display: flex; align-items: center; }
+		.cell.fresh { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--blue); }
+		.cell.fresh::after { content: 'New'; position: absolute; right: 6px; top: 6px; height: 20px; padding: 0 7px; border-radius: 6px; background: var(--blue); color: #fff; font-size: 10.5px; font-weight: 700; display: flex; align-items: center; }
+	</style>
+</head>
+<body>
+	<header class="top">
+		<span class="logo"><i></i>Board Lab</span>
+		<span class="crumb">/ Smart boards / <b>Red from Are.na</b></span>
+		<div class="right"><span class="mono">Library · 214 images</span></div>
+	</header>
+
+	<nav class="nav panel">
+		<span class="mono sec">Boards</span>
+		<a><i data-i="grid"></i>Form OS<small>42</small></a>
+		<a><i data-i="grid"></i>Chrome studies<small>31</small></a>
+		<a><i data-i="grid"></i>Interiors<small>27</small></a>
+		<span class="mono sec">Smart boards</span>
+		<a class="on"><i data-i="zap"></i>Red from Are.na<small>18</small></a>
+		<a><i data-i="zap"></i>Unsorted this week<small>12</small></a>
+		<a><i data-i="zap"></i>Portrait, 4:5<small>46</small></a>
+		<a><i data-i="zap"></i>Never placed<small>9</small></a>
+		<a><i data-i="zap"></i>Looks like “chrome wave”<small>23</small></a>
+		<span class="mono sec">Suggested</span>
+		<a style="color:var(--blue)"><i data-i="sparkles"></i>Everything teal<small>14</small></a>
+		<a style="color:var(--blue)"><i data-i="sparkles"></i>Product renders<small>21</small></a>
+		<button class="new"><i data-i="plus"></i>New smart board</button>
+	</nav>
+
+	<main class="main">
+		<div class="head">
+			<div>
+				<h1>Red from Are.na <span class="badge"><i></i>LIVE</span></h1>
+				<p>Fills itself as you collect. Nothing is copied: images stay in their boards, this is a lens over your library.</p>
+			</div>
+			<div class="right"><button class="btn"><i data-i="copy"></i>Turn into board</button><button class="btn dark"><i data-i="frame"></i>Place on Form OS</button></div>
+		</div>
+
+		<section class="rules panel">
+			<div class="rule"><span class="w">Where</span><span class="pill f">dominant colour</span><span class="pill f">is close to</span><span class="pill v"><i class="sw" style="background:#d1140f"></i>Red · ±18°</span><span class="x"><i data-i="x"></i></span></div>
+			<div class="rule"><span class="w">And</span><span class="pill f">source</span><span class="pill f">is</span><span class="pill v"><i data-i="link"></i>are.na</span><span class="pill v"><i data-i="globe"></i>cosmos.so</span><span class="x"><i data-i="x"></i></span></div>
+			<div class="rule"><span class="w">And</span><span class="pill f">added</span><span class="pill f">in the last</span><span class="pill v"><i data-i="clock"></i>30 days</span><span class="x"><i data-i="x"></i></span></div>
+			<div class="rule"><span class="w">But not</span><span class="pill f">tagged</span><span class="pill v"><i data-i="tag"></i>typography</span><span class="x"><i data-i="x"></i></span></div>
+			<div class="add">
+				<button class="btn"><i data-i="plus"></i>Rule</button>
+				<div class="nl"><span class="orb" style="width:16px;height:16px"></span>Or describe it: <b>“only renders with a single light source”</b></div>
+			</div>
+		</section>
+
+		<div class="bar">
+			<span class="count">18 images</span><span class="new-in"><i data-i="zap" style="width:12px;height:12px"></i>2 arrived today</span>
+			<div class="right"><span class="chip">Newest</span><span class="chip"><i data-i="grid" style="width:13px;height:13px"></i>Grid</span></div>
+		</div>
+
+		<div class="grid">
+			<div class="cell h2 fresh" data-img="52"><span class="src">are.na</span></div>
+			<div class="cell w2 fresh" data-img="50"><span class="src">cosmos.so</span></div>
+			<div class="cell" data-img="34"><span class="src">are.na</span></div>
+			<div class="cell" data-img="7"><span class="src">are.na</span></div>
+			<div class="cell h2" data-img="56"><span class="src">are.na</span></div>
+			<div class="cell" data-img="25"><span class="src">are.na</span></div>
+			<div class="cell" data-img="19"><span class="src">cosmos.so</span></div>
+			<div class="cell w2" data-img="17"><span class="src">are.na</span></div>
+			<div class="cell" data-img="40"><span class="src">are.na</span></div>
+			<div class="cell" data-img="46"><span class="src">are.na</span></div>
+			<div class="cell w2" data-img="24"><span class="src">cosmos.so</span></div>
+			<div class="cell" data-img="9"><span class="src">are.na</span></div>
+			<div class="cell" data-img="22"><span class="src">are.na</span></div>
+			<div class="cell" data-img="35"><span class="src">are.na</span></div>
+		</div>
+	</main>
+
+	<script type="module" src="../shared/media.js"></script>
+</body>
+</html>

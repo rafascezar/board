@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8" />
+	<title>Atelier · Tag index</title>
+	<link rel="stylesheet" href="../shared/base.css" />
+	<link rel="stylesheet" href="r2.css" />
+	<style>
+		.app { grid-template-columns: 248px 1fr 340px; }
+		main { overflow: hidden; padding: 0 36px; position: relative; }
+		.top { display: flex; align-items: center; gap: 10px; height: 60px; border-bottom: 1px solid var(--line); margin: 0 -36px; padding: 0 36px; }
+		.crumb { color: var(--muted); font-weight: 500; }
+		.crumb b { color: var(--ink); font-weight: 600; }
+		.filter { margin-left: auto; display: flex; align-items: center; gap: 8px; width: 240px; height: 32px; padding: 0 10px; border-radius: 7px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
+		.head { padding: 30px 0 16px; display: flex; align-items: flex-end; gap: 20px; border-bottom: 1px solid var(--line-2); }
+		.head h1 { font-size: 64px; line-height: .9; letter-spacing: -0.04em; }
+		.head p { color: var(--ink-2); font-size: 14px; margin-bottom: 4px; }
+		.head .seg { margin-left: auto; }
+		.alpha { display: flex; gap: 2px; padding: 12px 0; color: var(--muted); font-family: var(--serif); font-size: 16px; }
+		.alpha span { width: 24px; text-align: center; }
+		.alpha span.on { color: var(--ink); }
+		.alpha span.dim { opacity: .35; }
+		.cols { columns: 2; column-gap: 40px; }
+		.letter { break-inside: avoid; padding-top: 6px; }
+		.letter > h2 { font-family: var(--serif); font-weight: 400; font-size: 34px; letter-spacing: -0.03em; color: var(--accent); line-height: 1; margin-bottom: 6px; }
+		.e { break-inside: avoid; padding: 8px 0 10px; border-bottom: 1px solid var(--line); }
+		.e .ln { display: flex; align-items: baseline; gap: 8px; }
+		.e .ln b { font-family: var(--serif); font-weight: 400; font-size: 19px; letter-spacing: -0.01em; }
+		.e .ln .leader { flex: 1; border-bottom: 1px dotted var(--line-2); transform: translateY(-4px); }
+		.e .ln .n { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ink-2); }
+		.e .see { color: var(--muted); font-style: italic; font-family: var(--serif); font-size: 14px; margin-top: 2px; }
+		.e .row { display: flex; gap: 4px; margin-top: 8px; }
+		.e .row i { width: 44px; height: 34px; border-radius: 2px; display: block; }
+		.e.sel { background: var(--accent-soft); margin: 0 -10px; padding-left: 10px; padding-right: 10px; border-radius: 6px; border-bottom-color: transparent; }
+		.e.sel .ln b { color: var(--accent); }
+
+		.tidy { background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; overflow: hidden; }
+		.th { padding: 20px 20px 14px; border-bottom: 1px solid var(--line); }
+		.th h3 { font-family: var(--serif); font-weight: 400; font-size: 26px; letter-spacing: -0.02em; margin-top: 6px; }
+		.th p { color: var(--muted); margin-top: 4px; font-weight: 500; }
+		.card { margin: 14px 16px 0; padding: 14px; border-radius: 8px; background: var(--card); box-shadow: 0 0 0 1px var(--line); }
+		.card .k { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+		.card .k [data-i] { width: 14px; height: 14px; color: var(--accent); }
+		.card .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; align-items: center; }
+		.card .chips .arrow { color: var(--muted); }
+		.card .tag.tgt { background: var(--ink); color: var(--panel); box-shadow: none; }
+		.card p { color: var(--ink-2); margin-top: 8px; line-height: 1.45; }
+		.card .acts { display: flex; gap: 6px; margin-top: 12px; }
+		.card .acts .btn { height: 28px; font-size: 12px; }
+		.card .imgs { display: flex; gap: 4px; margin-top: 10px; }
+		.card .imgs i { width: 40px; height: 40px; border-radius: 3px; display: block; }
+		.rename { display: flex; align-items: center; gap: 8px; margin-top: 10px; height: 34px; padding: 0 10px; border-radius: 6px; box-shadow: inset 0 0 0 1.5px var(--accent); background: #fff; font-family: var(--serif); font-size: 16px; }
+		.rename .caret { width: 1.5px; height: 18px; background: var(--accent); margin-left: -6px; }
+		.rename small { margin-left: auto; font-family: 'DM Sans Variable', sans-serif; color: var(--muted); font-size: 11px; }
+	</style>
+</head>
+<body>
+	<div class="app">
+		<nav class="side">
+			<div class="ws"><span class="mono">R</span><div><b>Rafael's Studio</b><small>Private · this device</small></div><i data-i="chevron-down"></i></div>
+			<a class="nav"><i data-i="home"></i>Home</a>
+			<a class="nav"><i data-i="inbox"></i>Inbox<span class="n hot">12</span></a>
+			<a class="nav"><i data-i="search"></i>Search<span class="n">⌘K</span></a>
+			<a class="nav on"><i data-i="tag"></i>Tag index<span class="n">86</span></a>
+			<div class="sec">Boards<i data-i="plus"></i></div>
+			<a class="nav"><span class="thumbnav" data-img="3" data-img-tier="sm"></span>Form OS<span class="n">74</span></a>
+			<a class="nav"><span class="thumbnav" data-img="45" data-img-tier="sm"></span>Material &amp; Light<span class="n">41</span></a>
+			<a class="nav"><span class="thumbnav" data-img="19" data-img-tier="sm"></span>Motion references<span class="n">58</span></a>
+			<a class="nav"><span class="thumbnav" data-img="9" data-img-tier="sm"></span>Retail concepts<span class="n">36</span></a>
+			<a class="nav"><span class="thumbnav" data-img="48" data-img-tier="sm"></span>Type &amp; packaging<span class="n">62</span></a>
+			<div class="sec">Collections</div>
+			<a class="nav"><span class="dot" style="background:#9aa3ad"></span>Chrome &amp; metal<span class="n">23</span></a>
+			<a class="nav"><span class="dot" style="background:#1f8f7a"></span>Teal motion<span class="n">17</span></a>
+			<a class="nav"><span class="dot" style="background:#d2321f"></span>Red objects<span class="n">9</span></a>
+			<div class="foot"><i data-i="lock"></i>312 references · 1.2 GB</div>
+		</nav>
+		<main>
+			<div class="top">
+				<span class="crumb"><b>Tag index</b> · all boards</span>
+				<label class="filter"><i data-i="search"></i><span>Find a tag</span></label>
+			</div>
+			<section class="head">
+				<h1 class="serif">Index</h1>
+				<p>86 tags across 312 references.<br />Click a tag to see every plate that carries it.</p>
+				<div class="seg"><button class="on">A–Z</button><button>Most used</button><button>Recent</button></div>
+			</section>
+			<div class="alpha"><span class="on">A</span><span class="on">B</span><span class="on">C</span><span class="dim">D</span><span class="dim">E</span><span>F</span><span>G</span><span>H</span><span class="dim">I</span><span class="dim">J</span><span class="dim">K</span><span>L</span><span>M</span><span>N</span><span>O</span><span>P</span><span class="dim">Q</span><span>R</span><span>S</span><span>T</span><span class="dim">U</span><span class="dim">V</span><span>W</span><span class="dim">X</span><span class="dim">Y</span><span class="dim">Z</span></div>
+			<div class="cols">
+				<div class="letter"><h2>A</h2>
+					<div class="e"><div class="ln"><b>anodised</b><span class="leader"></span><span class="n">8</span></div><div class="row"><i data-img="19" data-img-tier="sm"></i><i data-img="46" data-img-tier="sm"></i><i data-img="25" data-img-tier="sm"></i><i data-img="40" data-img-tier="sm"></i></div></div>
+					<div class="e"><div class="ln"><b>architecture</b><span class="leader"></span><span class="n">14</span></div><div class="see">see also interior, space</div></div>
+				</div>
+				<div class="letter"><h2>B</h2>
+					<div class="e"><div class="ln"><b>blue</b><span class="leader"></span><span class="n">19</span></div><div class="row"><i data-img="45" data-img-tier="sm"></i><i data-img="20" data-img-tier="sm"></i><i data-img="17" data-img-tier="sm"></i><i data-img="13" data-img-tier="sm"></i><i data-img="9" data-img-tier="sm"></i></div></div>
+				</div>
+				<div class="letter"><h2>C</h2>
+					<div class="e sel"><div class="ln"><b>chrome</b><span class="leader"></span><span class="n">23</span></div><div class="see">also filed as chromed (4), metallic chrome (2)</div><div class="row"><i data-img="3" data-img-tier="sm"></i><i data-img="21" data-img-tier="sm"></i><i data-img="28" data-img-tier="sm"></i><i data-img="40" data-img-tier="sm"></i><i data-img="36" data-img-tier="sm"></i><i data-img="46" data-img-tier="sm"></i></div></div>
+					<div class="e"><div class="ln"><b>CRT</b><span class="leader"></span><span class="n">5</span></div><div class="row"><i data-img="13" data-img-tier="sm"></i><i data-img="16" data-img-tier="sm"></i></div></div>
+				</div>
+				<div class="letter"><h2>F</h2>
+					<div class="e"><div class="ln"><b>floral</b><span class="leader"></span><span class="n">14</span></div><div class="row"><i data-img="41" data-img-tier="sm"></i><i data-img="45" data-img-tier="sm"></i><i data-img="24" data-img-tier="sm"></i></div></div>
+				</div>
+				<div class="letter"><h2>G</h2>
+					<div class="e"><div class="ln"><b>grid</b><span class="leader"></span><span class="n">17</span></div><div class="row"><i data-img="30" data-img-tier="sm"></i><i data-img="48" data-img-tier="sm"></i><i data-img="14" data-img-tier="sm"></i><i data-img="57" data-img-tier="sm"></i><i data-img="9" data-img-tier="sm"></i></div></div>
+					<div class="e"><div class="ln"><b>green</b><span class="leader"></span><span class="n">11</span></div><div class="see">see also teal</div></div>
+				</div>
+				<div class="letter"><h2>M</h2>
+					<div class="e"><div class="ln"><b>macro</b><span class="leader"></span><span class="n">6</span></div><div class="row"><i data-img="40" data-img-tier="sm"></i><i data-img="7" data-img-tier="sm"></i><i data-img="34" data-img-tier="sm"></i></div></div>
+				</div>
+				<div class="letter"><h2>R</h2>
+					<div class="e"><div class="ln"><b>red</b><span class="leader"></span><span class="n">9</span></div><div class="row"><i data-img="52" data-img-tier="sm"></i><i data-img="50" data-img-tier="sm"></i><i data-img="34" data-img-tier="sm"></i><i data-img="25" data-img-tier="sm"></i></div></div>
+					<div class="e"><div class="ln"><b>render</b><span class="leader"></span><span class="n">31</span></div><div class="see">see also 3D, CGI</div></div>
+				</div>
+				<div class="letter"><h2>S</h2>
+					<div class="e"><div class="ln"><b>studio light</b><span class="leader"></span><span class="n">12</span></div><div class="row"><i data-img="52" data-img-tier="sm"></i><i data-img="3" data-img-tier="sm"></i><i data-img="44" data-img-tier="sm"></i></div></div>
+				</div>
+				<div class="letter"><h2>T</h2>
+					<div class="e"><div class="ln"><b>teal</b><span class="leader"></span><span class="n">17</span></div><div class="row"><i data-img="11" data-img-tier="sm"></i><i data-img="27" data-img-tier="sm"></i><i data-img="12" data-img-tier="sm"></i></div></div>
+				</div>
+			</div>
+		</main>
+		<aside class="tidy">
+			<div class="th">
+				<div class="eyebrow">Tidy tags</div>
+				<h3>4 suggestions</h3>
+				<p>Spelling variants, near-synonyms and loose ends.</p>
+			</div>
+			<div class="card">
+				<div class="k"><i data-i="copy"></i>Merge 3 variants</div>
+				<div class="chips"><span class="tag">chromed · 4</span><span class="tag">metallic chrome · 2</span><span class="arrow">→</span><span class="tag tgt">chrome · 29</span></div>
+				<div class="acts"><button class="btn dark">Merge</button><button class="btn">Keep separate</button></div>
+			</div>
+			<div class="card">
+				<div class="k"><i data-i="pen"></i>Rename</div>
+				<div class="rename">crt<span class="caret"></span><small>→ CRT · 5 plates</small></div>
+			</div>
+			<div class="card">
+				<div class="k"><i data-i="tag"></i>6 references have no tags</div>
+				<div class="imgs"><i data-img="34" data-img-tier="sm"></i><i data-img="50" data-img-tier="sm"></i><i data-img="12" data-img-tier="sm"></i><i data-img="37" data-img-tier="sm"></i><i data-img="31" data-img-tier="sm"></i><i data-img="56" data-img-tier="sm"></i></div>
+				<p>Suggested: <span class="tag ai" style="height:20px"><i data-i="sparkles"></i>red</span> <span class="tag ai" style="height:20px"><i data-i="sparkles"></i>texture</span></p>
+				<div class="acts"><button class="btn">Tag one by one</button></div>
+			</div>
+			<div class="card">
+				<div class="k"><i data-i="trash"></i>3 tags used once</div>
+				<p>moody, cool-ish, ref-dec — fold into broader tags or delete.</p>
+			</div>
+		</aside>
+	</div>
+	<script type="module" src="../shared/media.js"></script>
+</body>
+</html>
