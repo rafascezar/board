@@ -478,3 +478,4 @@ Profiled with Chrome traces (headless Chrome 159 through CDP, plus the Onlook El
 
 - The production app's Boards screen uses a compact header and a full-width gallery with three desktop columns, unframed previews, and a solid New board tile. Verified the heading, preview grid, board menus and backup entry point in the live Windows preview.
 - The versioned production build passed. Native desktop verification, on-frame drawing and synchronized take comparison remain open.
+- Published the v1.9.0 source release on GitHub and verified the owner-only Board Site deployment from the same release tree. The Site retained its existing access policy.
