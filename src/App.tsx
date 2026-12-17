@@ -44,7 +44,7 @@ import { VersionHistoryDialog, useAutoVersions } from './VersionHistory'
 import { createThumbnailScheduler, loadBoardThumbnails } from './boardThumbnails'
 import { Button } from './components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './components/ui/dialog'
-import { ArrowLeft, Check, Cloud, CloudDownload, Download, FolderOpen, History, Layers, LayoutDashboard, Moon, Plus, Search, Sparkles, Sun, Upload, X } from 'lucide-react'
+import { ArrowLeft, Check, Cloud, CloudDownload, Download, FolderOpen, History, Layers, Moon, Plus, Search, Sparkles, Sun, Upload, X } from 'lucide-react'
 
 const LICENSE_STORAGE_KEY = 'board.tldraw.license.v1'
 // Local development runs without the Site backend; tldraw needs no key on localhost.
@@ -963,9 +963,7 @@ function App() {
 	if (!activeBoard) return (
 		<main className="home-shell">
 			{cloudDialog}
-			<aside className="home-sidebar"><div className="home-brand"><span className="brand-mark"><Sparkles size={18} /></span><span>{BOARD_NAME}</span></div><nav><span className="sidebar-link active"><LayoutDashboard size={18} />All boards</span></nav></aside>
-			<section className="home-screen">
-				<header className="home-header"><div><span className="home-mobile-brand">{BOARD_NAME}</span><h1>Your boards</h1><p>Pick up where you left off, or start with a blank canvas.</p></div><div className="home-backup-actions">
+			<header className="home-header"><div className="home-brand"><span className="brand-mark" aria-hidden="true"><Layers size={17} /></span><span>{BOARD_NAME}</span></div><div className="home-backup-actions">
 					{LOCAL_ONLY ? <span className="home-local-pill">Local only</span> : <Button variant="outline" type="button" onClick={() => setShowCloud(true)}>{cloudLabel}</Button>}
 					<input ref={backupInputRef} type="file" accept=".board,application/octet-stream" hidden onChange={(event) => {
 						const file = event.currentTarget.files?.[0]
@@ -975,11 +973,12 @@ function App() {
 					<Button variant="outline" type="button" disabled={backupBusy} onClick={() => backupInputRef.current?.click()}><Upload size={16} />{backupBusy ? 'Restoring…' : 'Restore backup'}</Button>
 					<Button className="home-new-button" type="button" disabled={backupBusy} onClick={newBoard}><Plus size={17} />New board</Button>
 				</div></header>
+			<section className="home-screen">
 				{backupMessage && <p role="status">{backupMessage}</p>}
 				{syncNotice}
 				{conflictNotices}
 				{cloudProgress && <p className="board-sync-progress" role="status">{cloudProgress}</p>}
-				<div className="home-section-heading"><div><h2>{homeSort === 'edited' ? 'Recent' : 'All boards'}</h2><span>{homeQuery.trim() ? `${shownBoards.length} of ${boards.length}` : boards.length} {boards.length === 1 ? 'board' : 'boards'}</span></div>
+				<div className="home-section-heading"><div><h1>Boards</h1><span>{homeQuery.trim() ? `${shownBoards.length} of ${boards.length}` : boards.length} {boards.length === 1 ? 'board' : 'boards'}</span></div>
 					{boards.length >= HOME_TOOLS_MIN_BOARDS && <HomeTools query={homeQuery} onQuery={setHomeQuery} sort={homeSort} onSort={setHomeSort} />}</div>
 				<section className="board-grid" aria-label="Your boards">
 					{shownBoards.map((board) => <article className="board-card" key={board.id}>
@@ -990,7 +989,7 @@ function App() {
 							else openBoard(board.id)
 						}}><span className={`board-preview preview-${boards.indexOf(board) % 4}${thumbnails[board.id] ? ' has-thumbnail' : ''}`}>{thumbnails[board.id]
 								? <img className="board-preview-image" src={thumbnails[board.id].url} style={{ background: thumbnails[board.id].background }} alt="" draggable={false} />
-								: <><span className="preview-grid" /><strong>{board.name.slice(0, 1).toUpperCase()}</strong></>}<span className="preview-chip">Open canvas</span></span><span className="board-card-copy"><strong>{board.name}</strong><small title={new Date(board.updatedAt).toLocaleString()}>{formatEdited(board.updatedAt, homeNow)}</small></span></button>
+								: <><span className="preview-grid" /><strong aria-hidden="true">{board.name.slice(0, 1).toUpperCase()}</strong></>}</span><span className="board-card-copy"><strong>{board.name}</strong><small title={new Date(board.updatedAt).toLocaleString()}>{formatEdited(board.updatedAt, homeNow)}</small></span></button>
 						<BoardCardMenu board={board} disabled={backupBusy} onRename={() => renameBoard(board)} onDuplicate={() => void duplicateBoard(board)}
 							onBackup={() => void downloadBackup(board)} onRemove={() => deleteBoard(board)} />
 					</article>)}

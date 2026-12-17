@@ -1491,22 +1491,24 @@ html.is-dark-board .board-grid-pattern.is-lines { stroke: rgb(255 255 255 / 5%);
    8. HOME GALLERY & LICENSE SCREEN
    ========================================================================== */
 .home-shell {
-	grid-template-columns: 14.5rem minmax(0, 1fr);
+	grid-template-columns: minmax(0, 1fr);
+	grid-template-rows: auto minmax(0, 1fr);
 	background: var(--ds-canvas);
 	color: var(--ds-ink);
 }
-/* The sidebar hides below 900px (index.css); drop its column too, or the content is
-   squeezed into the 14.5rem sidebar track. */
-@media (max-width: 900px) {
-	.home-shell { grid-template-columns: minmax(0, 1fr); }
-	.home-header { flex-wrap: wrap; row-gap: 1.25rem; }
-}
-.home-sidebar {
-	background: var(--ds-surface-subtle);
-	border-right: 1px solid var(--ds-border);
-	padding: 1.15rem .9rem;
+.home-header {
+	max-width: none;
+	min-height: 64px;
+	margin: 0;
+	padding: 10px clamp(16px, 3.2vw, 48px);
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 10px 20px;
+	background: var(--ds-surface);
+	border-bottom: 1px solid var(--ds-border);
 }
 .home-brand {
+	padding: 0;
 	font-weight: 700;
 	letter-spacing: -0.025em;
 	color: var(--ds-ink);
@@ -1517,35 +1519,18 @@ html.is-dark-board .board-grid-pattern.is-lines { stroke: rgb(255 255 255 / 5%);
 	color: var(--ds-ink-on-solid);
 	box-shadow: none;
 }
-.sidebar-link {
-	border-radius: var(--ds-radius-pill);
-	padding: 0 .85rem;
-	font-size: 13px;
-	font-weight: 400;
-	color: var(--ds-ink-secondary);
-}
-.sidebar-link.active {
-	background: var(--ds-ink);
-	color: var(--ds-ink-on-solid);
-	font-weight: 700;
-}
-
 .home-screen {
 	background: var(--ds-canvas);
-	padding: clamp(1.75rem, 4vw, 3.5rem);
+	padding: clamp(24px, 3.2vw, 48px);
 }
-.home-header h1 {
+.home-section-heading h1 {
+	margin: 0;
 	font-family: var(--ds-font);
-	font-size: clamp(2.1rem, 4vw, 3.1rem);
+	font-size: clamp(30px, 3.2vw, 44px);
 	font-weight: 700;
 	line-height: 1.02;
 	letter-spacing: -0.035em;
 	color: var(--ds-ink);
-}
-.home-header p:not(.eyebrow) {
-	color: var(--ds-ink-muted);
-	font-size: 0.95rem;
-	font-weight: 400;
 }
 .ui-badge {
 	border-color: var(--ds-border);
@@ -1593,28 +1578,45 @@ html.is-dark-board .board-grid-pattern.is-lines { stroke: rgb(255 255 255 / 5%);
 	background: #27272a;
 	transform: none;
 }
-.home-section-heading h2 {
-	font-size: 14px;
-	font-weight: 700;
-	letter-spacing: -0.02em;
+.home-shell .home-section-heading,
+.home-shell .board-grid {
+	max-width: 94rem;
+}
+.home-shell .board-grid {
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 36px 24px;
+}
+@media (max-width: 980px) {
+	.home-shell .board-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 620px) {
+	.home-shell .board-grid { grid-template-columns: minmax(0, 1fr); }
 }
 .home-section-heading span {
 	color: var(--ds-ink-muted);
 	font-variant-numeric: tabular-nums;
 }
-.board-card {
+.board-card:not(.board-card-new) {
+	border: 0;
+	background: transparent;
+	box-shadow: none;
+}
+.board-card:not(.board-card-new):hover {
+	box-shadow: none;
+	transform: none;
+}
+.board-card-open { padding: 0; gap: 0; }
+.board-preview,
+.board-preview.preview-0 {
+	height: auto;
+	aspect-ratio: 16 / 10;
+	margin-bottom: 14px;
+	background: #efefe9;
+	color: #111111;
 	border: 1px solid var(--ds-border);
 	border-radius: var(--ds-radius-panel);
-	background: var(--ds-surface);
-	box-shadow: 0 1px 2px rgb(0 0 0 / 3%);
 }
-.board-card:hover {
-	border-color: var(--ds-border-strong);
-	box-shadow: 0 12px 30px rgb(0 0 0 / 7%);
-	transform: translateY(-2px);
-}
-.board-preview,
-.board-preview.preview-0 { background: #efefe9; color: #111111; border-color: transparent; border-radius: 10px; }
+.board-card:hover .board-preview { border-color: var(--ds-border-strong); }
 .board-preview.preview-1 { background: #eaeae4; color: #111111; }
 .board-preview.preview-2 { background: #f2f2ed; color: #111111; }
 .board-preview.preview-3 { background: #e6e6e0; color: #111111; }
@@ -1633,11 +1635,6 @@ html.is-dark-board .board-grid-pattern.is-lines { stroke: rgb(255 255 255 / 5%);
 	height: 100%;
 	/* Show the whole board; its own background colour fills the letterbox. */
 	object-fit: contain;
-}
-.preview-chip {
-	background: var(--ds-ink);
-	color: var(--ds-ink-on-solid);
-	font-weight: 700;
 }
 .board-card-copy strong { color: var(--ds-ink); font-weight: 700; letter-spacing: -0.02em; }
 .board-card-copy small { color: var(--ds-ink-muted); }
@@ -1738,9 +1735,11 @@ html.is-dark-board .board-grid-pattern.is-lines { stroke: rgb(255 255 255 / 5%);
 	place-content: center;
 	justify-items: center;
 	gap: 10px;
-	min-height: 220px;
-	border: 1px dashed var(--ds-border-strong);
-	background: transparent;
+	align-self: start;
+	aspect-ratio: 16 / 10;
+	border: 1px solid var(--ds-border);
+	border-radius: var(--ds-radius-panel);
+	background: var(--ds-surface-muted);
 	box-shadow: none;
 	color: var(--ds-ink-secondary);
 	font: inherit;
@@ -1756,7 +1755,7 @@ html.is-dark-board .board-grid-pattern.is-lines { stroke: rgb(255 255 255 / 5%);
 	height: 40px;
 	place-items: center;
 	border-radius: var(--ds-radius-pill);
-	background: var(--ds-surface-muted);
+	background: var(--ds-surface);
 	color: var(--ds-ink);
 }
 .home-no-results { grid-column: 1 / -1; margin: 24px 0; color: var(--ds-ink-muted); font-size: 14px; }

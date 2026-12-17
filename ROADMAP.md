@@ -473,3 +473,8 @@ Profiled with Chrome traces (headless Chrome 159 through CDP, plus the Onlook El
 - In the live Onlook board, verified the bottom dock, jumping to a top-level frame, Pick and Reject flags, the Picks filter, and adjacent Layers selections joining into a solid ink block.
 - Verified that the selection bar opens and closes video review, that In and Out set the playback range, and that Clear removes it. On an existing clip, also checked loop playback, shuttle and the frame-note lifecycle through the review handler. Restored the clip after testing. The production web build passed.
 - Remaining checks include physical keyboard input, dark and narrow layout, and native desktop behavior. Frame drawing and synchronized take comparison remain design studies.
+
+### Board v1.9.0 · Design Explo_04
+
+- The production app's Boards screen uses a compact header and a full-width gallery with three desktop columns, unframed previews, and a solid New board tile. Verified the heading, preview grid, board menus and backup entry point in the live Windows preview.
+- The versioned production build passed. Native desktop verification, on-frame drawing and synchronized take comparison remain open.

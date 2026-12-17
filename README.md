@@ -6,6 +6,13 @@ Board is a single-user-first infinite canvas for visual thinking, research, crea
 
 Board follows semantic versioning (`major.minor.patch`). The canonical version is the `version` field in `package.json`; the interface and browser title always render it together with the product name, such as `Board v0.2.0`. Increment the patch for fixes, minor for backward-compatible features, and major for incompatible document or workflow changes.
 
+## Board v1.9.0
+
+- Boards opens in a full-width gallery with larger previews, a compact header, and a solid New board tile.
+- The canvas uses a bottom tool dock. Adjacent selected Layers rows join into a solid block. Number keys jump to top-level frames in reading order.
+- Use P, X and U to pick, reject and clear flags on selected items. Use Shift+P for Pile. The board's Show filter can isolate picks, rejects or unflagged items.
+- Select a video and open Video review from the selection bar. Set In and Out points to loop a range, step through frames, and leave notes pinned to a timestamp.
+
 Board v0.3.0 adds a local Home and board registry. Each board receives an isolated tldraw IndexedDB persistence key; the original `board.document.tldraw.v1` document is automatically registered as the first board without moving its data.
 
 Board v0.5.0 introduces a shadcn-inspired application shell built from editable local components, Radix primitives, and Lucide icons. Home, board cards, navigation, status indicators, the properties panel, license setup, and Miro import now share one polished design system without changing tldraw documents or local board storage.
