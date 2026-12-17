@@ -4,34 +4,49 @@ import { Camera, Maximize2, Pause, Play, Repeat, SkipBack, SkipForward, Volume2,
 import { isAnimatedImage } from './BoardImageShape'
 import { getGifController, subscribeGifRegistry } from './gifDecoder'
 import { grabGifStillToCanvas, grabVideoStillToCanvas } from './boardPowerTools'
-import { VideoScrubPreview } from './VideoScrubPreview'
+import { croppingVideoIdAtom, getSavedVideoTime, mediaLabelsAtom, pauseAllBoardMedia, persistVideoTime, smartAutoplayAtom } from './boardMediaState'
+
+const videoSteppers = new Map<string, (delta: number) => void>()
+export function stepVideoShape(shapeId: string, delta: number) {
+	const step = videoSteppers.get(shapeId)
+	if (!step) return false
+	step(delta)
+	return true
+}
+
+const STANDARD_FPS = [23.976, 24, 25, 29.97, 30, 50, 59.94, 60]
+function snapDetectedFps(rawFps: number) {
+	for (const rate of STANDARD_FPS) {
+		if (Math.abs(rawFps - rate) / rate < 0.04) return rate
+	}
+	return Math.max(12, Math.min(120, Math.round(rawFps)))
+}
+
+function formatPreciseTime(seconds: number) {
+	if (!Number.isFinite(seconds) || seconds < 0) return '0:00.00'
+	const totalCentis = Math.round(seconds * 100)
+	const mins = Math.floor(totalCentis / 6000)
+	const secs = Math.floor((totalCentis % 6000) / 100)
+	const centis = totalCentis % 100
+	return `${mins}:${secs.toString().padStart(2, '0')}.${centis.toString().padStart(2, '0')}`
+}
 
 type MediaBounds = { left: number; top: number; width: number; height: number }
 type ViewportPoint = { x: number; y: number }
 
 function isPointerOverMedia(pointer: ViewportPoint | null, bounds: MediaBounds, includeBar: boolean) {
 	if (!pointer) return false
-	const extraBottom = includeBar ? 48 : 0
+	const extraBottom = includeBar ? 56 : 0
+	const extraX = includeBar ? Math.max(0, (330 - bounds.width) / 2) + 8 : 0
 	return (
-		pointer.x >= bounds.left &&
-		pointer.x <= bounds.left + bounds.width &&
+		pointer.x >= bounds.left - extraX &&
+		pointer.x <= bounds.left + bounds.width + extraX &&
 		pointer.y >= bounds.top &&
 		pointer.y <= bounds.top + bounds.height + extraBottom
 	)
 }
 
-// Shared reactive flags for Focus View trigger and Smart Autoplay (Phase 3 & 4).
-let smartAutoplayEnabled = false
-const smartAutoplayListeners = new Set<() => void>()
-export function getSmartAutoplay() { return smartAutoplayEnabled }
-export function setSmartAutoplay(next: boolean) {
-	smartAutoplayEnabled = next
-	smartAutoplayListeners.forEach((fn) => fn())
-}
-export function subscribeSmartAutoplay(fn: () => void) {
-	smartAutoplayListeners.add(fn)
-	return () => { smartAutoplayListeners.delete(fn) }
-}
+// Shared handler for opening Focus View from media controls.
 
 let focusViewHandler: ((shapeId: TLShapeId) => void) | null = null
 export function registerFocusViewHandler(handler: ((shapeId: TLShapeId) => void) | null) {
@@ -80,25 +95,30 @@ function GifControl({
 	editor,
 	shape,
 	bounds,
-	pointer,
-	onPointerActivity,
+	hasPlayed,
+	isHovered,
+	isMultiSelected,
+	showMediaLabels,
+	onMarkPlayed,
+	onMarkHovered,
+	onManualToggle,
 }: {
 	editor: Editor
 	shape: TLImageShape
 	bounds: MediaBounds
-	pointer: ViewportPoint | null
-	onPointerActivity: (event: React.MouseEvent) => void
+	hasPlayed: boolean
+	isHovered: boolean
+	isMultiSelected: boolean
+	showMediaLabels: boolean
+	onMarkPlayed: () => void
+	onMarkHovered: () => void
+	onManualToggle: () => void
 }) {
 	const playing = shape.props.playing
-	const [hasPlayed, setHasPlayed] = useState(playing)
 	const [barInteracting, setBarInteracting] = useState(false)
-	const barWasVisibleRef = useRef(false)
+	const [barHovered, setBarHovered] = useState(false)
 	const [, setTick] = useState(0)
 	const controller = getGifController(shape.id)
-
-	useEffect(() => {
-		if (playing) setHasPlayed(true)
-	}, [playing])
 
 	useEffect(() => {
 		const unsubReg = subscribeGifRegistry(() => setTick((t) => t + 1))
@@ -122,27 +142,35 @@ function GifControl({
 
 	const state = controller?.getState()
 	const setPlaying = (next: boolean) => {
-		if (next) setHasPlayed(true)
-		editor.updateShape({ id: shape.id, type: 'image', props: { playing: next } })
+		onManualToggle()
+		if (next) onMarkPlayed()
+		editor.run(() => {
+			editor.updateShape({ id: shape.id, type: 'image', props: { playing: next } })
+		}, { history: 'ignore' })
 	}
 	const canShowScrub = bounds.width >= 150 && Boolean(state?.ready)
-	const hovered = isPointerOverMedia(pointer, bounds, barWasVisibleRef.current)
-	const barVisible = canShowScrub && hasPlayed && (!playing || hovered || barInteracting)
-	barWasVisibleRef.current = barVisible
+	const barVisible = canShowScrub && hasPlayed && (isHovered || barInteracting)
+	const suppressCenterPlay = isMultiSelected || (!playing && barVisible && (barHovered || barInteracting))
+
+	useEffect(() => {
+		if (!barVisible) setBarHovered(false)
+	}, [barVisible])
 
 	return (
-		<div className="board-video-overlay" style={overlayStyle(bounds)}>
-			<span className="board-video-badge">GIF</span>
+		<div className={`board-video-overlay ${barVisible ? 'is-bar-visible' : ''}`} style={overlayStyle(bounds)}>
+			{showMediaLabels && <span className="board-video-badge">GIF</span>}
 			{(!playing || !canShowScrub) && (
 				<button
-					className={`board-video-play ${playing ? 'is-playing' : ''}`}
+					className={`board-video-play ${playing ? 'is-playing' : ''} ${suppressCenterPlay ? 'is-suppressed' : ''}`}
 					type="button"
+					aria-hidden={suppressCenterPlay}
+					tabIndex={suppressCenterPlay ? -1 : undefined}
 					aria-label={playing ? 'Pause GIF' : 'Play GIF'}
 					title={playing ? 'Pause GIF' : 'Play GIF'}
 					onPointerDown={(event) => event.stopPropagation()}
 					onClick={(event) => {
 						event.stopPropagation()
-						onPointerActivity(event)
+						onMarkHovered()
 						setPlaying(!playing)
 					}}
 				>
@@ -156,6 +184,8 @@ function GifControl({
 				<div
 					className={`board-media-scrubbar ${barVisible ? '' : 'is-hidden'}`}
 					aria-hidden={!barVisible}
+					onPointerEnter={() => setBarHovered(true)}
+					onPointerLeave={() => setBarHovered(false)}
 					onPointerDown={(e) => { e.stopPropagation(); beginBarInteraction() }}
 					onClick={(e) => e.stopPropagation()}
 				>
@@ -163,7 +193,7 @@ function GifControl({
 						type="button"
 						aria-label="Previous frame"
 						title="Previous frame"
-						onClick={() => controller.step(-1)}
+						onClick={(e) => { e.currentTarget.blur(); controller.step(-1) }}
 					>
 						<SkipBack size={13} />
 					</button>
@@ -172,7 +202,7 @@ function GifControl({
 						className={playing ? 'is-active' : ''}
 						aria-label={playing ? 'Pause GIF' : 'Play GIF'}
 						title={playing ? 'Pause GIF' : 'Play GIF'}
-						onClick={(event) => { onPointerActivity(event); setPlaying(!playing) }}
+						onClick={(event) => { event.currentTarget.blur(); onMarkHovered(); setPlaying(!playing) }}
 					>
 						{playing ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" />}
 					</button>
@@ -180,7 +210,7 @@ function GifControl({
 						type="button"
 						aria-label="Next frame"
 						title="Next frame"
-						onClick={() => controller.step(1)}
+						onClick={(e) => { e.currentTarget.blur(); controller.step(1) }}
 					>
 						<SkipForward size={13} />
 					</button>
@@ -190,9 +220,10 @@ function GifControl({
 						max={Math.max(0, state.frameCount - 1)}
 						value={state.currentFrame}
 						aria-label="Scrub GIF frame"
+						onPointerUp={(e) => e.currentTarget.blur()}
 						onChange={(e) => controller.seekFrame(Number(e.target.value))}
 					/>
-					<span className="board-media-time">{state.currentFrame + 1}/{state.frameCount}</span>
+					<span className="board-media-time is-gif">{state.currentFrame + 1}/{state.frameCount}</span>
 					<button
 						type="button"
 						className={state.loop ? 'is-active' : ''}
@@ -229,32 +260,43 @@ function VideoControl({
 	shape,
 	bounds,
 	isEditing,
-	pointer,
-	onPointerActivity,
+	hasPlayed,
+	isHovered,
+	isMultiSelected,
+	showMediaLabels,
+	onMarkPlayed,
+	onMarkHovered,
+	onManualToggle,
 	onPlay,
 }: {
 	editor: Editor
 	shape: TLVideoShape
 	bounds: MediaBounds
 	isEditing: boolean
-	pointer: ViewportPoint | null
-	onPointerActivity: (event: React.MouseEvent) => void
+	hasPlayed: boolean
+	isHovered: boolean
+	isMultiSelected: boolean
+	showMediaLabels: boolean
+	onMarkPlayed: () => void
+	onMarkHovered: () => void
+	onManualToggle: () => void
 	onPlay: () => void
 }) {
-	const [currentTime, setCurrentTime] = useState(0)
+	const [currentTime, setCurrentTime] = useState(() => getSavedVideoTime(shape))
 	const [duration, setDuration] = useState(0)
 	const [volume, setVolume] = useState(1)
-	const [source, setSource] = useState('')
 	const [muted, setMuted] = useState(false)
 	const [loop, setLoop] = useState(true)
 	const playing = shape.props.playing
-	const [hasPlayed, setHasPlayed] = useState(playing)
 	const [barInteracting, setBarInteracting] = useState(false)
-	const barWasVisibleRef = useRef(false)
-
-	useEffect(() => {
-		if (playing) setHasPlayed(true)
-	}, [playing])
+	const [barHovered, setBarHovered] = useState(false)
+	const fpsRef = useRef(30)
+	const seekingRef = useRef(false)
+	const pendingSeekRef = useRef<number | null>(null)
+	const seekFallbackRef = useRef<number | null>(null)
+	const scrubbingRef = useRef(false)
+	const resumeAfterScrubRef = useRef(false)
+	const vfcActiveRef = useRef(false)
 
 	const beginBarInteraction = () => {
 		setBarInteracting(true)
@@ -267,44 +309,209 @@ function VideoControl({
 		window.addEventListener('pointercancel', end)
 	}
 
+	// Coalesced one-seek-at-a-time pipeline so dragging updates the actual canvas video frame-by-frame without stalling the decoder.
+	const flushSeek = (video: HTMLVideoElement, target: number) => {
+		const maxDur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : duration
+		const clamped = Math.max(0, Math.min(maxDur > 0 ? Math.max(maxDur - 0.002, 0) : target, target))
+		setCurrentTime(clamped)
+		if (Math.abs(video.currentTime - clamped) < 0.0005) return
+		if (seekingRef.current) {
+			pendingSeekRef.current = clamped
+			return
+		}
+		seekingRef.current = true
+		if (seekFallbackRef.current) window.clearTimeout(seekFallbackRef.current)
+		seekFallbackRef.current = window.setTimeout(() => {
+			seekingRef.current = false
+			const next = pendingSeekRef.current
+			pendingSeekRef.current = null
+			if (next !== null) flushSeek(video, next)
+		}, 180)
+		video.currentTime = clamped
+	}
+
+	const stepFrame = (delta: number) => {
+		const video = getVideoElement(editor, shape)
+		if (!video) return
+		onMarkPlayed()
+		if (playing || !video.paused) {
+			video.pause()
+			editor.run(() => {
+				editor.updateShape({ id: shape.id, type: 'video', props: { playing: false } })
+			}, { history: 'ignore' })
+			if (isEditing) editor.setEditingShape(null)
+		}
+		const frameStep = 1 / fpsRef.current
+		const base = pendingSeekRef.current ?? video.currentTime
+		const nudge = delta > 0 ? 0.001 : -0.001
+		const maxDur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : duration
+		const target = Math.max(0, Math.min(maxDur > 0 ? Math.max(maxDur - 0.002, 0) : base + delta * frameStep + nudge, base + delta * frameStep + nudge))
+		flushSeek(video, target)
+		persistVideoTime(editor, shape.id, target)
+	}
+
+	const stepFrameRef = useRef(stepFrame)
+	stepFrameRef.current = stepFrame
+
+	useEffect(() => {
+		const id = shape.id
+		videoSteppers.set(id, (delta) => stepFrameRef.current(delta))
+		return () => {
+			videoSteppers.delete(id)
+			if (seekFallbackRef.current) window.clearTimeout(seekFallbackRef.current)
+		}
+	}, [shape.id])
+
 	useEffect(() => {
 		const container = editor.getContainer()
 		// The video may mount after its overlay while the original resolves.
 		const sync = (event?: Event) => {
 			const video = getVideoElement(editor, shape)
 			if (!video || (event && event.target !== video)) return
+			video.controls = false
 			video.loop = loop
-			setSource(video.currentSrc)
 			setVolume(video.volume)
-			setCurrentTime(video.currentTime || 0)
+			if (!scrubbingRef.current && !seekingRef.current && !(event?.type === 'timeupdate' && vfcActiveRef.current)) {
+				const liveTime = video.currentTime || 0
+				const saved = getSavedVideoTime(shape)
+				// Don't overwrite the saved timestamp with 0 before BoardVideo's initial restore seek lands.
+				if (playing || liveTime > 0.01 || saved <= 0.01) {
+					setCurrentTime(liveTime)
+				}
+			}
 			setDuration(Number.isFinite(video.duration) ? video.duration : 0)
 			setMuted(video.muted)
+		}
+		const onSeeked = (event: Event) => {
+			const video = getVideoElement(editor, shape)
+			if (!video || event.target !== video) return
+			if (seekFallbackRef.current) {
+				window.clearTimeout(seekFallbackRef.current)
+				seekFallbackRef.current = null
+			}
+			seekingRef.current = false
+			const next = pendingSeekRef.current
+			pendingSeekRef.current = null
+			if (next !== null) {
+				flushSeek(video, next)
+			} else if (!scrubbingRef.current) {
+				const settled = video.currentTime || 0
+				setCurrentTime(settled)
+				if (!playing) persistVideoTime(editor, shape.id, settled)
+			}
 		}
 		sync()
 		const events = ['timeupdate', 'loadedmetadata', 'durationchange', 'volumechange']
 		for (const name of events) container.addEventListener(name, sync, true)
+		container.addEventListener('seeked', onSeeked, true)
 		return () => {
 			for (const name of events) container.removeEventListener(name, sync, true)
+			container.removeEventListener('seeked', onSeeked, true)
 		}
 	}, [editor, shape, loop, playing])
 
+	// Frame-accurate timeline sync and automatic FPS detection while playing.
+	useEffect(() => {
+		if (!playing) return
+		let active = true
+		let rafId = 0
+		let vfcId = 0
+		let lastMediaTime: number | null = null
+		const deltas: number[] = []
+		type VfcVideo = HTMLVideoElement & {
+			requestVideoFrameCallback?: (cb: (now: number, meta: { mediaTime: number }) => void) => number
+			cancelVideoFrameCallback?: (handle: number) => void
+		}
+		const video = getVideoElement(editor, shape) as VfcVideo | null
+
+		if (video && typeof video.requestVideoFrameCallback === 'function') {
+			vfcActiveRef.current = true
+			const onFrame = (_now: number, meta: { mediaTime: number }) => {
+				if (!active) return
+				if (!scrubbingRef.current && !seekingRef.current) {
+					setCurrentTime(meta.mediaTime)
+				}
+				if (lastMediaTime !== null) {
+					const dt = meta.mediaTime - lastMediaTime
+					if (dt >= 0.008 && dt <= 0.12) {
+						deltas.push(dt)
+						if (deltas.length >= 6) {
+							const sorted = [...deltas].sort((a, b) => a - b)
+							const median = sorted[Math.floor(sorted.length / 2)]
+							if (median > 0) fpsRef.current = snapDetectedFps(1 / median)
+							if (deltas.length > 24) deltas.shift()
+						}
+					}
+				}
+				lastMediaTime = meta.mediaTime
+				vfcId = video.requestVideoFrameCallback!(onFrame)
+			}
+			vfcId = video.requestVideoFrameCallback(onFrame)
+			return () => {
+				active = false
+				vfcActiveRef.current = false
+				video.cancelVideoFrameCallback?.(vfcId)
+			}
+		}
+
+		const tick = () => {
+			if (!active) return
+			const el = getVideoElement(editor, shape)
+			if (el && !scrubbingRef.current && !seekingRef.current) {
+				setCurrentTime(el.currentTime || 0)
+			}
+			rafId = requestAnimationFrame(tick)
+		}
+		rafId = requestAnimationFrame(tick)
+		return () => {
+			active = false
+			cancelAnimationFrame(rafId)
+		}
+	}, [editor, shape, playing])
+
 	const togglePlay = () => {
+		onManualToggle()
 		const video = getVideoElement(editor, shape)
 		if (playing) {
 			video?.pause()
-			editor.updateShape({ id: shape.id, type: 'video', props: { playing: false } })
+			const pauseTime = video && Number.isFinite(video.currentTime) ? video.currentTime : currentTime
+			setCurrentTime(pauseTime)
+			persistVideoTime(editor, shape.id, pauseTime)
+			editor.run(() => {
+				editor.updateShape({ id: shape.id, type: 'video', props: { playing: false } })
+			}, { history: 'ignore' })
 			if (isEditing) editor.setEditingShape(null)
 		} else {
 			onPlay()
 		}
 	}
 
+	const beginScrub = (event: React.PointerEvent<HTMLInputElement>) => {
+		const inputEl = event.currentTarget
+		scrubbingRef.current = true
+		const video = getVideoElement(editor, shape)
+		resumeAfterScrubRef.current = Boolean(playing && video && !video.paused)
+		if (video && !video.paused) video.pause()
+		const finish = () => {
+			scrubbingRef.current = false
+			inputEl.blur()
+			const el = getVideoElement(editor, shape)
+			const finalTime = pendingSeekRef.current ?? (el && Number.isFinite(el.currentTime) ? el.currentTime : currentTime)
+			persistVideoTime(editor, shape.id, finalTime)
+			if (resumeAfterScrubRef.current && el) {
+				void el.play().catch(() => undefined)
+			}
+			resumeAfterScrubRef.current = false
+			window.removeEventListener('pointerup', finish)
+			window.removeEventListener('pointercancel', finish)
+		}
+		window.addEventListener('pointerup', finish)
+		window.addEventListener('pointercancel', finish)
+	}
+
 	const seek = (nextTime: number) => {
 		const video = getVideoElement(editor, shape)
-		if (video) {
-			video.currentTime = nextTime
-			setCurrentTime(nextTime)
-		}
+		if (video) flushSeek(video, nextTime)
 	}
 
 	const toggleMute = () => {
@@ -316,24 +523,29 @@ function VideoControl({
 	}
 
 	const canShowScrub = bounds.width >= 150
-	const hovered = isPointerOverMedia(pointer, bounds, barWasVisibleRef.current)
-	const barVisible = canShowScrub && hasPlayed && (!playing || hovered || barInteracting)
-	barWasVisibleRef.current = barVisible
+	const barVisible = canShowScrub && hasPlayed && (isHovered || barInteracting)
+	const suppressCenterPlay = isMultiSelected || (!playing && barVisible && (barHovered || barInteracting))
+
+	useEffect(() => {
+		if (!barVisible) setBarHovered(false)
+	}, [barVisible])
 
 	return (
-		<div className="board-video-overlay" style={overlayStyle(bounds)}>
-			<span className="board-video-badge">Video</span>
+		<div className={`board-video-overlay ${barVisible ? 'is-bar-visible' : ''}`} style={overlayStyle(bounds)}>
+			{showMediaLabels && <span className="board-video-badge">Video</span>}
 			{!playing && (
 				<button
-					className="board-video-play"
+					className={`board-video-play ${suppressCenterPlay ? 'is-suppressed' : ''}`}
 					type="button"
+					aria-hidden={suppressCenterPlay}
+					tabIndex={suppressCenterPlay ? -1 : undefined}
 					aria-label="Play video"
 					title="Play video"
 					onPointerDown={(event) => event.stopPropagation()}
 					onClick={(event) => {
 						event.stopPropagation()
-						onPointerActivity(event)
-						setHasPlayed(true)
+						onMarkHovered()
+						onMarkPlayed()
 						onPlay()
 					}}
 				>
@@ -357,32 +569,50 @@ function VideoControl({
 				<div
 					className={`board-media-scrubbar ${barVisible ? '' : 'is-hidden'}`}
 					aria-hidden={!barVisible}
+					onPointerEnter={() => setBarHovered(true)}
+					onPointerLeave={() => setBarHovered(false)}
 					onPointerDown={(e) => { e.stopPropagation(); beginBarInteraction() }}
 					onClick={(e) => e.stopPropagation()}
 				>
 					<button
 						type="button"
+						aria-label="Previous frame"
+						title="Previous frame (←)"
+						onClick={(e) => { e.currentTarget.blur(); stepFrame(-1) }}
+					>
+						<SkipBack size={13} />
+					</button>
+					<button
+						type="button"
 						className={playing ? 'is-active' : ''}
 						aria-label={playing ? 'Pause video' : 'Play video'}
 						title={playing ? 'Pause video' : 'Play video'}
-						onClick={(event) => { onPointerActivity(event); togglePlay() }}
+						onClick={(event) => { event.currentTarget.blur(); onMarkHovered(); togglePlay() }}
 					>
 						{playing ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" />}
 					</button>
-					<VideoScrubPreview src={source} duration={duration}>
-						<input
-							type="range"
-							min={0}
-							max={Math.max(duration, 0.1)}
-							step={0.05}
-							value={Math.min(currentTime, Math.max(duration, 0.1))}
-							aria-label="Scrub video timeline"
-							onChange={(e) => seek(Number(e.target.value))}
-						/>
-					</VideoScrubPreview>
-					<span className="board-media-time">{formatTime(currentTime)}/{formatTime(duration)}</span>
-					{bounds.width >= 360 && <input type="range" aria-label="Video volume" min={0} max={1} step={0.01}
+					<button
+						type="button"
+						aria-label="Next frame"
+						title="Next frame (→)"
+						onClick={(e) => { e.currentTarget.blur(); stepFrame(1) }}
+					>
+						<SkipForward size={13} />
+					</button>
+					<input
+						type="range"
+						min={0}
+						max={Math.max(duration, 0.1)}
+						step="any"
+						value={Math.min(currentTime, Math.max(duration, 0.1))}
+						aria-label="Scrub video frame by frame"
+						onPointerDown={beginScrub}
+						onChange={(e) => seek(Number(e.target.value))}
+					/>
+					<span className="board-media-time is-video">{formatPreciseTime(currentTime)}/{formatTime(duration)}</span>
+					{bounds.width >= 420 && <input type="range" aria-label="Video volume" min={0} max={1} step={0.01}
 						style={{ flex: '0 0 52px' }} value={muted ? 0 : volume}
+						onPointerUp={(e) => e.currentTarget.blur()}
 						onChange={event => {
 							const video = getVideoElement(editor, shape)
 							if (video) {
@@ -390,24 +620,25 @@ function VideoControl({
 								video.muted = video.volume === 0
 							}
 						}} />}
-					<button type="button" aria-label={muted ? 'Unmute video' : 'Mute video'} title={muted ? 'Unmute' : 'Mute'} onClick={toggleMute}>
+					<button type="button" aria-label={muted ? 'Unmute video' : 'Mute video'} title={muted ? 'Unmute' : 'Mute'} onClick={(e) => { e.currentTarget.blur(); toggleMute() }}>
 						{muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
 					</button>
-					<button type="button" className={loop ? 'is-active' : ''} aria-label="Toggle loop" title={loop ? 'Loop on' : 'Loop off'} onClick={() => setLoop((l) => !l)}>
+					<button type="button" className={loop ? 'is-active' : ''} aria-label="Toggle loop" title={loop ? 'Loop on' : 'Loop off'} onClick={(e) => { e.currentTarget.blur(); setLoop((l) => !l) }}>
 						<Repeat size={13} />
 					</button>
 					<button
 						type="button"
 						aria-label="Grab still frame"
 						title="Grab a still frame onto canvas"
-						onClick={() => {
+						onClick={(e) => {
+							e.currentTarget.blur()
 							const video = getVideoElement(editor, shape)
-							if (video) void grabVideoStillToCanvas(editor, shape, video)
+							if (video) void grabVideoStillToCanvas(editor, shape, video, fpsRef.current)
 						}}
 					>
 						<Camera size={13} />
 					</button>
-					<button type="button" aria-label="Open in Focus view" title="Focus view" onClick={() => openInFocusView(shape.id)}>
+					<button type="button" aria-label="Open in Focus view" title="Focus view" onClick={(e) => { e.currentTarget.blur(); openInFocusView(shape.id) }}>
 						<Maximize2 size={13} />
 					</button>
 				</div>
@@ -419,7 +650,17 @@ function VideoControl({
 export function BoardMediaOverlay() {
 	const editor = useEditor()
 	const initializedMedia = useRef(new Set<string>())
-	const [smartAuto, setSmartAuto] = useState(getSmartAutoplay)
+	const smartAuto = useValue('board smart autoplay', () => smartAutoplayAtom.get(), [])
+	const showMediaLabels = useValue('board media labels', () => mediaLabelsAtom.get(), [])
+	const croppingVideoId = useValue('board cropping video id', () => croppingVideoIdAtom.get(), [])
+	const multiSelectedIds = useValue(
+		'board media multi selection',
+		() => {
+			const ids = editor.getSelectedShapeIds()
+			return ids.length > 1 ? new Set<string>(ids) : null
+		},
+		[editor],
+	)
 	const media = useValue('board media', () => editor.getCurrentPageShapes().filter((shape): shape is TLImageShape | TLVideoShape => {
 		if (shape.type === 'video') return true
 		return shape.type === 'image' && !!isAnimatedImage(editor, shape)
@@ -427,20 +668,64 @@ export function BoardMediaOverlay() {
 	const editingShapeId = useValue('editing media', () => editor.getEditingShapeId(), [editor])
 	const camera = useValue('media overlay camera', () => editor.getCamera(), [editor])
 	void camera
-	const hasPlayingMedia = media.some((shape) => shape.props.playing)
-	const [pointer, setPointer] = useState<ViewportPoint | null>(null)
+	const [playedIds, setPlayedIds] = useState<Set<string>>(() => new Set())
+	const [hoveredId, setHoveredId] = useState<string | null>(null)
+	const hoveredIdRef = useRef<string | null>(null)
+	hoveredIdRef.current = hoveredId
+	const boundsMapRef = useRef(new Map<string, MediaBounds>())
+
+	const markPlayed = (id: string) => {
+		setPlayedIds((prev) => {
+			if (prev.has(id)) return prev
+			const next = new Set(prev)
+			next.add(id)
+			return next
+		})
+	}
 
 	useEffect(() => {
-		if (!hasPlayingMedia) {
-			setPointer(null)
+		const playingIds = media.filter((s) => s.props.playing).map((s) => s.id)
+		if (!playingIds.length) return
+		setPlayedIds((prev) => {
+			let changed = false
+			for (const id of playingIds) {
+				if (!prev.has(id)) { changed = true; break }
+			}
+			if (!changed) return prev
+			const next = new Set(prev)
+			for (const id of playingIds) next.add(id)
+			return next
+		})
+	}, [media])
+
+	useEffect(() => {
+		if (playedIds.size === 0) {
+			setHoveredId(null)
 			return
 		}
 		const container = editor.getContainer()
 		const onMove = (event: PointerEvent) => {
 			const rect = container.getBoundingClientRect()
-			setPointer({ x: event.clientX - rect.left, y: event.clientY - rect.top })
+			const pt = { x: event.clientX - rect.left, y: event.clientY - rect.top }
+			const currentHovered = hoveredIdRef.current
+			let nextHovered: string | null = null
+			// Check the currently hovered item first so its extended scrub bar zone stays sticky while moving over it.
+			if (currentHovered && playedIds.has(currentHovered)) {
+				const b = boundsMapRef.current.get(currentHovered)
+				if (b && isPointerOverMedia(pt, b, true)) nextHovered = currentHovered
+			}
+			if (!nextHovered) {
+				for (const id of playedIds) {
+					const b = boundsMapRef.current.get(id)
+					if (b && isPointerOverMedia(pt, b, false)) {
+						nextHovered = id
+						break
+					}
+				}
+			}
+			setHoveredId((prev) => (prev === nextHovered ? prev : nextHovered))
 		}
-		const onLeave = () => setPointer(null)
+		const onLeave = () => setHoveredId(null)
 		window.addEventListener('pointermove', onMove, { passive: true })
 		container.addEventListener('pointerleave', onLeave)
 		window.addEventListener('blur', onLeave)
@@ -449,75 +734,161 @@ export function BoardMediaOverlay() {
 			container.removeEventListener('pointerleave', onLeave)
 			window.removeEventListener('blur', onLeave)
 		}
-	}, [editor, hasPlayingMedia])
+	}, [editor, playedIds])
 
-	const recordPointer = (event: React.MouseEvent) => {
-		const rect = editor.getContainer().getBoundingClientRect()
-		setPointer({ x: event.clientX - rect.left, y: event.clientY - rect.top })
-	}
-
-	useEffect(() => subscribeSmartAutoplay(() => setSmartAuto(getSmartAutoplay())), [])
-
-	// Durable invariant: GIF and MP4 arrive paused on open/refresh.
+	// Durable invariant: GIF and MP4 arrive paused on open/refresh (preserving their saved paused frames).
 	useLayoutEffect(() => {
 		const changes = media.flatMap((shape) => {
 			if (initializedMedia.current.has(shape.id)) return []
 			initializedMedia.current.add(shape.id)
 			return [{ id: shape.id, type: shape.type, props: shape.type === 'video' ? { playing: false, autoplay: false } : { playing: false } }]
 		})
-		if (changes.length) editor.updateShapes(changes as never)
+		if (changes.length) {
+			editor.run(() => {
+				editor.updateShapes(changes as never)
+			}, { history: 'ignore' })
+		}
 	}, [editor, media])
 
-	// Smart Autoplay (opt-in toggle, Phase 4): auto-plays the most centered visible media muted, pauses offscreen media.
+	// Persist current video positions if the user refreshes or leaves the tab mid-playback.
 	useEffect(() => {
-		if (!smartAuto || !media.length) return
-		const vp = editor.getViewportPageBounds()
-		const center = vp.center
-		let bestId: TLShapeId | null = null
-		let bestDist = Infinity
-		for (const shape of media) {
-			const b = editor.getShapePageBounds(shape)
-			if (!b || !vp.collides(b)) continue
-			const dist = Math.hypot(b.center.x - center.x, b.center.y - center.y)
-			if (dist < bestDist) {
-				bestDist = dist
-				bestId = shape.id
-			}
-		}
-		for (const shape of media) {
-			const shouldPlay = shape.id === bestId
-			if (shape.type === 'video') {
+		const flushAllVideos = () => {
+			for (const shape of media) {
+				if (shape.type !== 'video') continue
 				const video = getVideoElement(editor, shape)
-				if (shouldPlay && !shape.props.playing) {
-					if (video) { video.muted = true; void video.play().catch(() => undefined) }
-					editor.updateShape({ id: shape.id, type: 'video', props: { playing: true } })
-				} else if (!shouldPlay && shape.props.playing && shape.id !== editingShapeId) {
-					video?.pause()
-					editor.updateShape({ id: shape.id, type: 'video', props: { playing: false } })
-				}
-			} else if (shape.type === 'image') {
-				if (shouldPlay !== shape.props.playing) {
-					editor.updateShape({ id: shape.id, type: 'image', props: { playing: shouldPlay } })
+				if (video && video.readyState >= 1 && (shape.props.playing || video.currentTime > 0.01)) {
+					persistVideoTime(editor, shape.id, video.currentTime)
 				}
 			}
 		}
-	}, [editor, media, smartAuto, camera, editingShapeId])
+		const onVis = () => {
+			if (document.visibilityState === 'hidden') flushAllVideos()
+		}
+		document.addEventListener('visibilitychange', onVis)
+		window.addEventListener('pagehide', flushAllVideos)
+		return () => {
+			document.removeEventListener('visibilitychange', onVis)
+			window.removeEventListener('pagehide', flushAllVideos)
+		}
+	}, [editor, media])
+
+	const wasSmartAutoRef = useRef(false)
+	const manualPausedIdsRef = useRef(new Set<string>())
+	const mediaRef = useRef(media)
+	mediaRef.current = media
+
+	const cameraKey = `${Math.round(camera.x / 8)},${Math.round(camera.y / 8)},${Math.round(camera.z * 100)}`
+
+	// Smart Autoplay (opt-in toggle): plays all visible videos & GIFs on screen (muted, up to 24
+	// closest to center to stay smooth when zoomed far out), pauses offscreen items, and pauses
+	// everything cleanly (preserving paused frames) when toggled OFF.
+	useEffect(() => {
+		const turnedOff = wasSmartAutoRef.current && !smartAuto
+		const turnedOn = !wasSmartAutoRef.current && smartAuto
+		wasSmartAutoRef.current = smartAuto
+
+		if (turnedOff) {
+			manualPausedIdsRef.current.clear()
+			pauseAllBoardMedia(editor)
+			return
+		}
+
+		if (!smartAuto) return
+
+		const runAutoplay = () => {
+			const currentMedia = mediaRef.current
+			if (!currentMedia.length) return
+			const vp = editor.getViewportPageBounds()
+			const center = vp.center
+			const zoom = editor.getZoomLevel()
+
+			const visible: Array<{ id: TLShapeId; dist: number }> = []
+			const visibleSet = new Set<TLShapeId>()
+			for (const shape of currentMedia) {
+				const b = editor.getShapePageBounds(shape)
+				if (!b || !vp.collides(b)) {
+					// Once a manually paused item scrolls offscreen, allow it to autoplay again when panned back.
+					manualPausedIdsRef.current.delete(shape.id)
+					continue
+				}
+				if (b.w * zoom < 40 || b.h * zoom < 28) continue
+				visible.push({ id: shape.id, dist: Math.hypot(b.center.x - center.x, b.center.y - center.y) })
+			}
+			visible.sort((a, b) => a.dist - b.dist)
+			for (const entry of visible.slice(0, 24)) visibleSet.add(entry.id)
+
+			const updates: Array<Record<string, unknown>> = []
+			for (const shape of currentMedia) {
+				const shouldPlay = visibleSet.has(shape.id) && !manualPausedIdsRef.current.has(shape.id)
+				if (shape.type === 'video') {
+					const video = getVideoElement(editor, shape)
+					if (shouldPlay) {
+						if (video) {
+							video.controls = false
+							video.muted = true
+							video.loop = true
+							if (video.paused && video.readyState >= 1) {
+								void video.play().catch(() => undefined)
+							}
+						}
+						if (!shape.props.playing) {
+							updates.push({ id: shape.id, type: 'video', props: { playing: true, autoplay: false } })
+						}
+					} else {
+						if (video && !video.paused) {
+							video.pause()
+							if (video.readyState >= 1) persistVideoTime(editor, shape.id, video.currentTime)
+						}
+						if (shape.props.playing && shape.id !== editingShapeId) {
+							updates.push({ id: shape.id, type: 'video', props: { playing: false } })
+						}
+					}
+				} else if (shape.type === 'image') {
+					if (shouldPlay !== shape.props.playing) {
+						updates.push({ id: shape.id, type: 'image', props: { playing: shouldPlay } })
+					}
+				}
+			}
+
+			if (updates.length) {
+				editor.run(() => { editor.updateShapes(updates as never) }, { history: 'ignore' })
+			}
+		}
+
+		if (turnedOn) {
+			manualPausedIdsRef.current.clear()
+			runAutoplay()
+			return
+		}
+		const timer = window.setTimeout(runAutoplay, 110)
+		return () => window.clearTimeout(timer)
+	}, [editor, smartAuto, cameraKey, media.length, editingShapeId])
 
 	const playVideo = (shape: TLVideoShape) => {
+		manualPausedIdsRef.current.delete(shape.id)
 		const video = getVideoElement(editor, shape)
 		if (video) {
+			video.controls = false
 			void video.play().catch(() => undefined)
 		}
-		editor.updateShape({ id: shape.id, type: 'video', props: { playing: true, autoplay: false } })
+		editor.run(() => {
+			editor.updateShape({ id: shape.id, type: 'video', props: { playing: true, autoplay: false } })
+		}, { history: 'ignore' })
 		editor.select(shape.id)
-		editor.setEditingShape(shape.id)
+	}
+
+	const visibleEntries: Array<{ shape: TLImageShape | TLVideoShape; bounds: MediaBounds }> = []
+	boundsMapRef.current.clear()
+	for (const shape of media) {
+		const bounds = getBounds(editor, shape)
+		if (!bounds) continue
+		boundsMapRef.current.set(shape.id, bounds)
+		visibleEntries.push({ shape, bounds })
 	}
 
 	return (
 		<div className="board-media-overlays" aria-label="Media controls">
-			{media.map((shape) => {
-				const bounds = getBounds(editor, shape)
-				if (!bounds) return null
+			{visibleEntries.map(({ shape, bounds }) => {
 				if (shape.type === 'image') {
 					return (
 						<GifControl
@@ -525,11 +896,20 @@ export function BoardMediaOverlay() {
 							editor={editor}
 							shape={shape}
 							bounds={bounds}
-							pointer={pointer}
-							onPointerActivity={recordPointer}
+							hasPlayed={playedIds.has(shape.id)}
+							isHovered={hoveredId === shape.id}
+							isMultiSelected={Boolean(multiSelectedIds?.has(shape.id))}
+							showMediaLabels={showMediaLabels}
+							onMarkPlayed={() => markPlayed(shape.id)}
+							onMarkHovered={() => setHoveredId(shape.id)}
+							onManualToggle={() => {
+								if (shape.props.playing) manualPausedIdsRef.current.add(shape.id)
+								else manualPausedIdsRef.current.delete(shape.id)
+							}}
 						/>
 					)
 				}
+				if (shape.type === 'video' && shape.id === croppingVideoId) return null
 				return (
 					<VideoControl
 						key={shape.id}
@@ -537,8 +917,16 @@ export function BoardMediaOverlay() {
 						shape={shape}
 						bounds={bounds}
 						isEditing={shape.id === editingShapeId}
-						pointer={pointer}
-						onPointerActivity={recordPointer}
+						hasPlayed={playedIds.has(shape.id)}
+						isHovered={hoveredId === shape.id}
+						isMultiSelected={Boolean(multiSelectedIds?.has(shape.id))}
+						showMediaLabels={showMediaLabels}
+						onMarkPlayed={() => markPlayed(shape.id)}
+						onMarkHovered={() => setHoveredId(shape.id)}
+						onManualToggle={() => {
+							if (shape.props.playing) manualPausedIdsRef.current.add(shape.id)
+							else manualPausedIdsRef.current.delete(shape.id)
+						}}
 						onPlay={() => playVideo(shape)}
 					/>
 				)

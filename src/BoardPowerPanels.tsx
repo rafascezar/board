@@ -1,8 +1,8 @@
 // Side drawer combining Phase 4 Layers panel and Phase 5 Search, Tags, Auto-tagging, Similar & Duplicates.
-import { useMemo, useState } from 'react'
-import { useValue, type Editor, type TLImageShape, type TLShape, type TLShapeId } from 'tldraw'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { getIndexAbove, getIndexBelow, getIndexBetween, useValue, type Editor, type IndexKey, type TLImageShape, type TLShape, type TLShapeId } from 'tldraw'
 import {
-	ArrowDownToLine, ArrowUpToLine, CopyCheck, Film, Frame, Group, Highlighter, Image, Layers, Link2, Lock,
+	ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, CopyCheck, Film, Frame, GripVertical, Group, Highlighter, Image, Layers, Link2, Lock,
 	Minus, MoveUpRight, PenLine, Search, Shapes, Sparkles, StickyNote, Tag, Type, Unlock, X,
 } from 'lucide-react'
 import {
@@ -50,9 +50,21 @@ export function BoardSidePanel({
 	const [busy, setBusy] = useState(false)
 	const [duplicates, setDuplicates] = useState<DuplicateGroup[] | null>(null)
 	const [similar, setSimilar] = useState<SimilarMatch[] | null>(null)
+	const [dragState, setDragState] = useState<{
+		id: TLShapeId
+		fromIndex: number
+		toIndex: number
+		rowStep: number
+	} | null>(null)
+	const layerListRef = useRef<HTMLUListElement>(null)
+	const prevTopsRef = useRef(new Map<string, number>())
+	const justDraggedRef = useRef(false)
+	const isDraggingRef = useRef(false)
+	const settleSnapRef = useRef<{ id: TLShapeId; offsetY: number } | null>(null)
 
 	const shapes = useValue('side panel shapes', () => [...editor.getCurrentPageShapesSorted()].reverse(), [editor])
 	const selectedIds = useValue('side panel selected', () => editor.getSelectedShapeIds(), [editor])
+	const readOnly = useValue('side panel read only', () => editor.getIsReadonly(), [editor])
 	const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds])
 
 	const allTags = useMemo(() => {
@@ -73,6 +85,216 @@ export function BoardSidePanel({
 		() => (activeFilter === 'all' ? shapes : shapes.filter((s) => s.type === activeFilter)),
 		[shapes, activeFilter],
 	)
+	const visibleLayers = useMemo(() => filteredLayers.slice(0, 300), [filteredLayers])
+	const orderSignature = useMemo(() => visibleLayers.map((s) => s.id).join(','), [visibleLayers])
+
+	// Smooth FLIP reorder animation when layers move via Front/Up/Down/Back, Undo, or drop settle.
+	useLayoutEffect(() => {
+		const list = layerListRef.current
+		if (tab !== 'layers' || !list || isDraggingRef.current) return
+		const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+		const items = Array.from(list.querySelectorAll<HTMLLIElement>(':scope > li[data-layer-id]'))
+		const nextTops = new Map<string, number>()
+		for (const el of items) {
+			const id = el.dataset.layerId
+			if (id) nextTops.set(id, el.getBoundingClientRect().top)
+		}
+
+		const settle = settleSnapRef.current
+		settleSnapRef.current = null
+		const prevTops = prevTopsRef.current
+		prevTopsRef.current = nextTops
+
+		if (reduced) return
+
+		if (settle) {
+			// After pointer drag release, siblings are already in place — only settle the dropped row cleanly.
+			const dropped = items.find((el) => el.dataset.layerId === settle.id)
+			if (dropped && Math.abs(settle.offsetY) > 0.5) {
+				dropped.style.transition = 'none'
+				dropped.style.transform = `translate3d(0, ${Math.round(settle.offsetY)}px, 0)`
+				void dropped.offsetHeight
+				dropped.style.transition = 'transform 160ms cubic-bezier(0.22, 1, 0.36, 1)'
+				dropped.style.transform = ''
+				const cleanup = () => {
+					dropped.style.transition = ''
+				}
+				dropped.addEventListener('transitionend', cleanup, { once: true })
+			}
+			return
+		}
+
+		if (prevTops.size === 0) return
+		const animated: HTMLLIElement[] = []
+		for (const el of items) {
+			const id = el.dataset.layerId
+			if (!id) continue
+			const oldTop = prevTops.get(id)
+			const newTop = nextTops.get(id)
+			if (oldTop === undefined || newTop === undefined) continue
+			const delta = oldTop - newTop
+			if (Math.abs(delta) > 0.5 && Math.abs(delta) < 600) {
+				el.style.transition = 'none'
+				el.style.transform = `translate3d(0, ${Math.round(delta)}px, 0)`
+				animated.push(el)
+			}
+		}
+		if (!animated.length) return
+		void list.offsetHeight
+		for (const el of animated) {
+			el.style.transition = 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1)'
+			el.style.transform = ''
+			el.addEventListener('transitionend', () => { el.style.transition = '' }, { once: true })
+		}
+	}, [tab, orderSignature])
+
+	useEffect(() => {
+		if (tab !== 'layers') prevTopsRef.current.clear()
+	}, [tab, activeFilter])
+
+	const reorderLayerToVisualIndex = (moved: TLShape, toIndex: number) => {
+		if (readOnly) return
+		const remaining = visibleLayers.filter((s) => s.id !== moved.id)
+		let aboveSameParent: TLShape | undefined
+		for (let i = Math.min(toIndex - 1, remaining.length - 1); i >= 0; i--) {
+			if (remaining[i].parentId === moved.parentId) {
+				aboveSameParent = remaining[i]
+				break
+			}
+		}
+		let belowSameParent: TLShape | undefined
+		for (let i = Math.max(0, toIndex); i < remaining.length; i++) {
+			if (remaining[i].parentId === moved.parentId) {
+				belowSameParent = remaining[i]
+				break
+			}
+		}
+		let nextIndex: IndexKey | null = null
+		try {
+			if (belowSameParent && aboveSameParent) {
+				// Visual list is front-to-back, so `below` has lower tldraw index than `above`.
+				nextIndex = getIndexBetween(belowSameParent.index, aboveSameParent.index)
+			} else if (aboveSameParent) {
+				nextIndex = getIndexBelow(aboveSameParent.index)
+			} else if (belowSameParent) {
+				nextIndex = getIndexAbove(belowSameParent.index)
+			}
+		} catch {
+			nextIndex = null
+		}
+		if (!nextIndex || nextIndex === moved.index) return
+		editor.markHistoryStoppingPoint('Reorder layer')
+		editor.updateShape({ id: moved.id, type: moved.type, index: nextIndex })
+	}
+
+	const startLayerDrag = (event: React.PointerEvent<HTMLLIElement>, shape: TLShape, fromIndex: number) => {
+		if (readOnly || event.button !== 0 || visibleLayers.length < 2) return
+		if ((event.target as Element).closest('.board-layer-lock')) return
+		const rowEl = event.currentTarget
+		const listEl = layerListRef.current
+		const scrollContainer = rowEl.closest('.board-side-body')
+		const rect = rowEl.getBoundingClientRect()
+		const nextSibling = rowEl.nextElementSibling as HTMLElement | null
+		const prevSibling = rowEl.previousElementSibling as HTMLElement | null
+		const rowStep = nextSibling
+			? Math.max(24, nextSibling.getBoundingClientRect().top - rect.top)
+			: prevSibling
+				? Math.max(24, rect.top - prevSibling.getBoundingClientRect().top)
+				: Math.max(28, rect.height + 3)
+
+		const startY = event.clientY
+		const startScrollTop = scrollContainer?.scrollTop ?? 0
+		let active = false
+		let currentTo = fromIndex
+		let currentDeltaY = 0
+		let autoScrollRaf = 0
+		let lastClientY = startY
+
+		const updateFromPointer = (clientY: number) => {
+			lastClientY = clientY
+			const scrollDelta = (scrollContainer?.scrollTop ?? 0) - startScrollTop
+			const rawDelta = clientY - startY + scrollDelta
+			if (!active && Math.abs(rawDelta) < 4) return
+			if (!active) {
+				active = true
+				isDraggingRef.current = true
+				justDraggedRef.current = true
+				document.body.style.userSelect = 'none'
+				if (listEl) listEl.classList.add('is-reordering')
+				setDragState({ id: shape.id, fromIndex, toIndex: currentTo, rowStep })
+			}
+			const minDelta = -fromIndex * rowStep
+			const maxDelta = (visibleLayers.length - 1 - fromIndex) * rowStep
+			currentDeltaY = Math.max(minDelta - 6, Math.min(maxDelta + 6, rawDelta))
+			// Move the dragged row directly on the DOM for 1:1 zero-jank tracking without React re-renders.
+			rowEl.style.transform = `translate3d(0, ${Math.round(currentDeltaY)}px, 0)`
+
+			// Hysteresis around slot midpoints prevents 1px pointer tremor from wiggling adjacent rows.
+			const floatIdx = fromIndex + currentDeltaY / rowStep
+			let nextTo = currentTo
+			while (nextTo < visibleLayers.length - 1 && floatIdx > nextTo + 0.58) nextTo++
+			while (nextTo > 0 && floatIdx < nextTo - 0.58) nextTo--
+			if (nextTo !== currentTo) {
+				currentTo = nextTo
+				setDragState({ id: shape.id, fromIndex, toIndex: currentTo, rowStep })
+			}
+		}
+
+		const tickAutoScroll = () => {
+			if (active && scrollContainer) {
+				const sRect = scrollContainer.getBoundingClientRect()
+				const edge = 36
+				let speed = 0
+				if (lastClientY < sRect.top + edge) speed = -Math.ceil(((sRect.top + edge - lastClientY) / edge) * 9)
+				else if (lastClientY > sRect.bottom - edge) speed = Math.ceil(((lastClientY - (sRect.bottom - edge)) / edge) * 9)
+				if (speed !== 0) {
+					const before = scrollContainer.scrollTop
+					scrollContainer.scrollTop += speed
+					if (scrollContainer.scrollTop !== before) updateFromPointer(lastClientY)
+				}
+			}
+			autoScrollRaf = requestAnimationFrame(tickAutoScroll)
+		}
+		autoScrollRaf = requestAnimationFrame(tickAutoScroll)
+
+		const onMove = (moveEvent: PointerEvent) => updateFromPointer(moveEvent.clientY)
+		const finish = (cancelled: boolean) => {
+			cancelAnimationFrame(autoScrollRaf)
+			window.removeEventListener('pointermove', onMove)
+			window.removeEventListener('pointerup', onUp)
+			window.removeEventListener('pointercancel', onCancel)
+			document.body.style.userSelect = ''
+			if (listEl) listEl.classList.remove('is-reordering')
+			if (active) {
+				isDraggingRef.current = false
+				const targetIdx = cancelled ? fromIndex : currentTo
+				const remainingOffset = currentDeltaY - (targetIdx - fromIndex) * rowStep
+				rowEl.style.transform = ''
+				if (!cancelled && targetIdx !== fromIndex) {
+					settleSnapRef.current = { id: shape.id, offsetY: remainingOffset }
+					setDragState(null)
+					reorderLayerToVisualIndex(shape, targetIdx)
+				} else {
+					// Dropped back in its original slot: smoothly snap the row home from remainingOffset.
+					setDragState(null)
+					if (Math.abs(remainingOffset) > 0.5) {
+						rowEl.style.transition = 'none'
+						rowEl.style.transform = `translate3d(0, ${Math.round(remainingOffset)}px, 0)`
+						void rowEl.offsetHeight
+						rowEl.style.transition = 'transform 160ms cubic-bezier(0.22, 1, 0.36, 1)'
+						rowEl.style.transform = ''
+						rowEl.addEventListener('transitionend', () => { rowEl.style.transition = '' }, { once: true })
+					}
+				}
+				window.setTimeout(() => { justDraggedRef.current = false }, 50)
+			}
+		}
+		const onUp = () => finish(false)
+		const onCancel = () => finish(true)
+		window.addEventListener('pointermove', onMove)
+		window.addEventListener('pointerup', onUp)
+		window.addEventListener('pointercancel', onCancel)
+	}
 
 	const searchResults = useMemo(
 		() => searchBoardShapes(editor, query, activeTag),
@@ -94,6 +316,7 @@ export function BoardSidePanel({
 		editor.select(id)
 		const bounds = editor.getShapePageBounds(id)
 		if (bounds) editor.zoomToBounds(bounds, { inset: 120, animation: { duration: 220 } })
+		editor.focus()
 	}
 
 	const toggleLock = (shape: TLShape) => {
@@ -165,34 +388,71 @@ export function BoardSidePanel({
 							</button>
 						))}
 					</div>
-					{selectedIds.length > 0 && (
+					{selectedIds.length > 0 && !readOnly && (
 						<div className="board-layer-order-bar">
-							<button type="button" onClick={() => editor.bringToFront(selectedIds)} title="Bring to front">
+							<button type="button" onClick={() => { editor.markHistoryStoppingPoint('Bring to front'); editor.bringToFront(selectedIds); editor.focus() }} title="Bring to front">
 								<ArrowUpToLine size={13} /> Front
 							</button>
-							<button type="button" onClick={() => editor.sendToBack(selectedIds)} title="Send to back">
+							<button type="button" onClick={() => { editor.markHistoryStoppingPoint('Bring forward'); editor.bringForward(selectedIds); editor.focus() }} title="Move up one layer">
+								<ArrowUp size={13} /> Up
+							</button>
+							<button type="button" onClick={() => { editor.markHistoryStoppingPoint('Send backward'); editor.sendBackward(selectedIds); editor.focus() }} title="Move down one layer">
+								<ArrowDown size={13} /> Down
+							</button>
+							<button type="button" onClick={() => { editor.markHistoryStoppingPoint('Send to back'); editor.sendToBack(selectedIds); editor.focus() }} title="Send to back">
 								<ArrowDownToLine size={13} /> Back
 							</button>
 						</div>
 					)}
-					<ul className="board-layer-list">
-						{filteredLayers.slice(0, 300).map((shape) => (
-							<li key={shape.id} className={selectedSet.has(shape.id) ? 'is-selected' : ''}>
-								<button type="button" className="board-layer-item" onClick={() => focusShape(shape.id)}>
-									<ShapeIcon type={shape.type} />
-									<span>{getShapeSearchLabel(editor, shape)}</span>
-								</button>
-								<button
-									type="button"
-									className={`board-layer-lock${shape.isLocked ? ' is-locked' : ''}`}
-									aria-label={shape.isLocked ? 'Unlock layer' : 'Lock layer'}
-									title={shape.isLocked ? 'Unlock' : 'Lock'}
-									onClick={() => toggleLock(shape)}
+					<ul ref={layerListRef} className="board-layer-list">
+						{visibleLayers.map((shape, index) => {
+							const isDragging = dragState?.id === shape.id
+							let dragStyle: React.CSSProperties | undefined
+							if (dragState && !isDragging) {
+								if (dragState.fromIndex < dragState.toIndex && index > dragState.fromIndex && index <= dragState.toIndex) {
+									dragStyle = { transform: `translate3d(0, ${-dragState.rowStep}px, 0)` }
+								} else if (dragState.fromIndex > dragState.toIndex && index >= dragState.toIndex && index < dragState.fromIndex) {
+									dragStyle = { transform: `translate3d(0, ${dragState.rowStep}px, 0)` }
+								} else {
+									dragStyle = { transform: 'translate3d(0, 0, 0)' }
+								}
+							}
+							return (
+								<li
+									key={shape.id}
+									data-layer-id={shape.id}
+									className={`${selectedSet.has(shape.id) ? 'is-selected' : ''} ${isDragging ? 'is-dragging' : ''}`}
+									style={dragStyle}
+									onPointerDown={(e) => startLayerDrag(e, shape, index)}
 								>
-									{shape.isLocked ? <Lock size={13} /> : <Unlock size={13} />}
-								</button>
-							</li>
-						))}
+									{!readOnly && visibleLayers.length > 1 && (
+										<span className="board-layer-grip" aria-hidden="true">
+											<GripVertical size={12} />
+										</span>
+									)}
+									<button
+										type="button"
+										className="board-layer-item"
+										onClick={() => {
+											if (justDraggedRef.current) return
+											focusShape(shape.id)
+										}}
+									>
+										<ShapeIcon type={shape.type} />
+										<span>{getShapeSearchLabel(editor, shape)}</span>
+									</button>
+									<button
+										type="button"
+										className={`board-layer-lock${shape.isLocked ? ' is-locked' : ''}`}
+										aria-label={shape.isLocked ? 'Unlock layer' : 'Lock layer'}
+										title={shape.isLocked ? 'Unlock' : 'Lock'}
+										onClick={() => toggleLock(shape)}
+									>
+										{shape.isLocked ? <Lock size={13} /> : <Unlock size={13} />}
+									</button>
+								</li>
+							)
+						})}
 						{filteredLayers.length === 0 && <li className="board-side-empty">No matching items on this page.</li>}
 					</ul>
 				</div>

@@ -71,6 +71,7 @@ export function getShapeKindName(shape: TLShape): string {
 
 export function getShapeSearchLabel(editor: Editor, shape: TLShape): string {
 	const meta = (shape.meta ?? {}) as Record<string, unknown>
+	if (typeof meta.boardName === 'string' && meta.boardName.trim()) return meta.boardName.trim()
 	if (isRealName(meta.boardFileName)) return meta.boardFileName
 	const props = shape.props as Record<string, unknown>
 	if (typeof props.title === 'string' && props.title) return props.title

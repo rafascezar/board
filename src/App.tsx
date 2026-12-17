@@ -10,13 +10,17 @@ import { BOARD_NAME } from './version'
 import { createBoardMeta, loadBoards, saveBoards, type BoardMeta } from './boards'
 import { BoardBackground } from './gpuImageLayer'
 import { boardGrid, CanvasMenu, getBoardBackground, getGridStyle, type BoardSettings } from './BoardCanvasGrid'
-import { BoardImageShapeUtil } from './BoardImageShape'
+import { BoardImageShapeUtil, BoardVideoShapeUtil } from './BoardImageShape'
 import { BoardFrameShapeUtil, registerFrameAutoGrow } from './BoardFrameShape'
 import { BoardContextMenu } from './BoardContextMenu'
 import { getGifController } from './gifDecoder'
 import { BoardLinkCardShapeUtil, parseLinkEmbed, fetchLinkMetadata } from './BoardLinkCardShape'
-import { BoardMediaOverlay, registerFocusViewHandler } from './BoardMediaOverlay'
+import { BoardMediaOverlay, registerFocusViewHandler, stepVideoShape } from './BoardMediaOverlay'
 import { BoardGutterSpacing } from './BoardGutterSpacing'
+import { BoardNameLabels } from './BoardNameOverlay'
+import { BoardVideoCropOverlay } from './BoardVideoCropOverlay'
+import { boardNamingAtom, getBoardNamingConfig, saveNamingDefaults, type NamingConfig } from './boardNaming'
+import { getBoardMediaLabels, mediaLabelsAtom, saveDefaultMediaLabels } from './boardMediaState'
 import { BoardPileBadges } from './boardPiles'
 import { BoardCanvasControls, BoardPages } from './BoardCanvasControls'
 import { BoardMinimap } from './BoardMinimap'
@@ -104,7 +108,7 @@ function clearViewParams() {
 const MAX_MEDIA_SIZE = 100 * 1024 * 1024
 const BOARD_ZOOM_STEPS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 4, 8]
 const BOARD_ZOOM_SPEED = 1.6
-const BOARD_SHAPE_UTILS = [BoardImageShapeUtil, BoardLinkCardShapeUtil, BoardFrameShapeUtil]
+const BOARD_SHAPE_UTILS = [BoardImageShapeUtil, BoardVideoShapeUtil, BoardLinkCardShapeUtil, BoardFrameShapeUtil]
 const BOARD_OPTIONS = { maxShapesPerPage: 50_000 }
 // Passed at mount (not only in onMount) so tldraw sizes its pattern tiles once for Board's zoom range.
 const BOARD_CAMERA_OPTIONS = { zoomSteps: BOARD_ZOOM_STEPS, zoomSpeed: BOARD_ZOOM_SPEED }
@@ -126,6 +130,8 @@ function BoardCanvasOverlays() {
 	return (
 		<>
 			<BoardMediaOverlay />
+			<BoardNameLabels />
+			<BoardVideoCropOverlay />
 			<BoardGutterSpacing />
 			<BoardPileBadges />
 		</>
@@ -528,6 +534,29 @@ function App() {
 	const gridStyle = getGridStyle(activeBoard?.settings)
 	const gridSize = activeBoard?.settings?.gridSize ?? 20
 	const gridSnap = activeBoard?.settings?.gridEnabled ?? false
+	const namingConfig = getBoardNamingConfig(activeBoard?.settings)
+	const mediaLabels = getBoardMediaLabels(activeBoard?.settings)
+	useEffect(() => {
+		boardNamingAtom.set(namingConfig)
+	}, [namingConfig.labels, namingConfig.separator, namingConfig.format, namingConfig.start])
+	useEffect(() => {
+		mediaLabelsAtom.set(mediaLabels)
+	}, [mediaLabels])
+	const updateMediaLabels = (next: boolean) => {
+		saveDefaultMediaLabels(next)
+		mediaLabelsAtom.set(next)
+		updateBoardSettings({ mediaLabels: next })
+	}
+	const updateNamingConfig = (patch: Partial<NamingConfig>) => {
+		const next: NamingConfig = { ...namingConfig, ...patch }
+		saveNamingDefaults(next)
+		updateBoardSettings({
+			nameLabels: next.labels,
+			nameSuffixSeparator: next.separator,
+			nameSuffixFormat: next.format,
+			nameSuffixStart: next.start,
+		})
+	}
 	useEffect(() => {
 		boardGrid.set({ style: gridStyle, size: gridSize })
 		if (!editor) return
@@ -611,13 +640,22 @@ function App() {
 		}
 		const onArrow = (event: KeyboardEvent) => {
 			if (!['ArrowLeft', 'ArrowRight'].includes(event.key) || event.altKey || event.shiftKey || event.ctrlKey || event.metaKey ||
-				editor.getEditingShapeId() || (event.target instanceof Element && event.target.closest('input,textarea,[contenteditable],[role="dialog"],[role="menu"]'))) return
+				(event.target instanceof Element && event.target.closest('input,textarea,[contenteditable],[role="dialog"],[role="menu"]'))) return
 			const shape = editor.getOnlySelectedShape()
-			const gif = shape && getGifController(shape.id)
-			if (!gif) return
-			event.preventDefault()
-			event.stopPropagation()
-			gif.step(event.key === 'ArrowLeft' ? -1 : 1)
+			const editingId = editor.getEditingShapeId()
+			if (!shape || (editingId && editingId !== shape.id)) return
+			const delta = event.key === 'ArrowLeft' ? -1 : 1
+			const gif = getGifController(shape.id)
+			if (gif) {
+				event.preventDefault()
+				event.stopPropagation()
+				gif.step(delta)
+				return
+			}
+			if (shape.type === 'video' && stepVideoShape(shape.id, delta)) {
+				event.preventDefault()
+				event.stopPropagation()
+			}
 		}
 		window.addEventListener('paste', onPaste, true)
 		window.addEventListener('keydown', onArrow, true)
@@ -992,6 +1030,10 @@ function App() {
 							onToggleMinimap={() => setShowMinimap((m) => !m)}
 							onOpenCloudImport={() => setShowCloudImport(true)}
 							onImportFolderFiles={(files, label) => void runFolderImport(files, label)}
+							namingConfig={namingConfig}
+							onNamingConfigChange={updateNamingConfig}
+							mediaLabels={mediaLabels}
+							onMediaLabelsChange={updateMediaLabels}
 						/>
 					)}
 					{editor && showMinimap && <BoardMinimap editor={editor} onClose={() => setShowMinimap(false)} />}
