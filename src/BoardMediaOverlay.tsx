@@ -661,8 +661,15 @@ function VideoControl({
 	return (
 		<div className={`board-video-overlay ${barVisible ? 'is-bar-visible' : ''}`} style={overlayStyle(bounds)}>
 			{showMediaLabels && <span className="board-video-badge">Video</span>}
-			{composing && (drawing || strokes.length > 0) && <BoardReviewDrawing strokes={strokes}
-				onDraw={drawing && strokes.length < 50 ? stroke => setStrokes(current => [...current, stroke]) : undefined} />}
+			{composing && (drawing || strokes.length > 0) && (
+				<BoardReviewDrawing
+					strokes={strokes}
+					showToolbar={drawing}
+					onDraw={drawing && strokes.length < 50 ? stroke => setStrokes(current => [...current, stroke]) : undefined}
+					onErase={drawing ? idx => setStrokes(current => current.filter((_, i) => i !== idx)) : undefined}
+					onUndo={drawing ? () => setStrokes(current => current.slice(0, -1)) : undefined}
+				/>
+			)}
 			{noteHere?.strokes?.length ? <BoardReviewDrawing strokes={noteHere.strokes} /> : null}
 			{composing && (
 				<form className="board-video-note is-composing" onPointerDown={e => e.stopPropagation()}

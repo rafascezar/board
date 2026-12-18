@@ -119,7 +119,8 @@ button.x4m-wt i { display: block; width: 16px; border-radius: 9px; background: v
 	.x4m-topts { bottom: calc(122px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 740px) {
-	.x4m-topts { height: auto; max-width: calc(100vw - 24px); flex-wrap: wrap; justify-content: center; }
+	.x4m-topts { height: auto; max-width: calc(100vw - 24px); flex-wrap: wrap; justify-content: center; gap: 6px; padding: 8px 10px; }
+	.x4m-topts .x4m-vsep { display: none; }
 	.x4m-topts .x4m-lbl { display: none; }
 }
 

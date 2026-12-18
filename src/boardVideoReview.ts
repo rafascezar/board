@@ -6,7 +6,38 @@ import type { Editor, TLShape, TLShapeId, TLVideoShape } from 'tldraw'
  * Review data lives in the video's `meta.boardReview`, so it travels with backups, sync and
  * copy/paste, and every change is one undo step.
  */
-export type ReviewStroke = { x: number; y: number }[]
+export type ReviewStrokePoint = { x: number; y: number; p?: number }
+export type ReviewSnappedShape =
+	| { kind: 'line'; x1: number; y1: number; x2: number; y2: number }
+	| { kind: 'arrow'; x1: number; y1: number; x2: number; y2: number }
+	| { kind: 'ellipse'; cx: number; cy: number; rx: number; ry: number }
+	| { kind: 'rect'; x: number; y: number; w: number; h: number }
+export type RichReviewStroke = {
+	tool: 'draw' | 'highlight' | 'arrow'
+	color: string
+	weight: 's' | 'm' | 'l'
+	points: ReviewStrokePoint[]
+	shape?: ReviewSnappedShape
+}
+/** Legacy strokes are plain point arrays; modern Pro Pen strokes carry tool, color, weight, and optional snapped geometry. */
+export type ReviewStroke = ReviewStrokePoint[] | RichReviewStroke
+
+export function normalizeReviewStroke(stroke: ReviewStroke): RichReviewStroke | null {
+	if (Array.isArray(stroke)) {
+		if (!stroke.length) return null
+		return { tool: 'draw', color: '#e5484d', weight: 'm', points: stroke }
+	}
+	if (stroke && typeof stroke === 'object' && Array.isArray(stroke.points)) {
+		return {
+			tool: stroke.tool === 'highlight' || stroke.tool === 'arrow' ? stroke.tool : 'draw',
+			color: typeof stroke.color === 'string' && stroke.color ? stroke.color : '#e5484d',
+			weight: stroke.weight === 's' || stroke.weight === 'l' ? stroke.weight : 'm',
+			points: stroke.points,
+			shape: stroke.shape,
+		}
+	}
+	return null
+}
 /** A note sits on one frame (`t`), or spans a range when it was written inside the In / Out range (`out`). */
 export type ReviewNote = { id: string; t: number; out?: number; text: string; done?: boolean; strokes?: ReviewStroke[] }
 export type VideoReview = { in: number | null; out: number | null; notes: ReviewNote[] }

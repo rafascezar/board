@@ -6,6 +6,7 @@ const PATHS = {
 	pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
 	marker: '<path d="m15 5 4 4"/><path d="M13.5 6.5 6 14l-1 5 5-1 7.5-7.5"/><path d="M4 21h7"/>',
 	highlighter: '<path d="m9 11-5 5v3h3l5-5"/><path d="m14 4 6 6-6 6-6-6z"/><path d="M14 21h7"/>',
+	arrow: '<path d="M5 19 19 5"/><path d="M10 5h9v9"/>',
 	eraser: '<path d="m7 21-4.3-4.3a1 1 0 0 1 0-1.4l9.6-9.6a1 1 0 0 1 1.4 0l5.6 5.6a1 1 0 0 1 0 1.4L13 21"/><path d="M22 21H7M5 11l9 9"/>',
 	line: '<path d="M5 19 19 5"/>',
 	elbow: '<path d="M4 5h7v14h7"/><path d="m15 16 3 3-3 3"/>',

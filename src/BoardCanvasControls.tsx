@@ -709,8 +709,7 @@ export function BoardCanvasControls({
 	const input = useRef<HTMLInputElement>(null)
 	const folderInput = useRef<HTMLInputElement>(null)
 	const activeTool = useValue('active Board tool', () => editor.getCurrentToolId(), [editor])
-	const [drawingTool, setDrawingTool] = useState<'draw' | 'marker'>('draw')
-	const activeDockTool = activeTool === 'draw' ? drawingTool : activeTool
+	const activeDockTool = activeTool === 'highlight' || activeTool === 'eraser' ? 'draw' : activeTool
 	const readOnly = useValue('Board read only', () => editor.getIsReadonly(), [editor])
 	const hasSelection = useValue('Board has selection', () => editor.getSelectedShapeIds().length > 0, [editor])
 	const emptyPage = useValue('Empty canvas', () => editor.getCurrentPageShapeIds().size === 0, [editor])
@@ -735,11 +734,14 @@ export function BoardCanvasControls({
 	onMediaLabelsChangeRef.current = onMediaLabelsChange
 	const selectTool = (id: string) => {
 		setLasso(false)
-		if (id === 'draw' || id === 'marker') setDrawingTool(id)
-		if (id === 'draw' || id === 'marker' || id === 'highlight') {
-			editor.setStyleForNextShapes(DefaultSizeStyle, id === 'draw' ? 's' : id === 'marker' ? 'l' : 'xl')
+		if (id === 'highlight') {
+			const cur = editor.getStyleForNextShape(DefaultSizeStyle)
+			if (cur === 's') editor.setStyleForNextShapes(DefaultSizeStyle, 'l')
+		} else if (id === 'draw') {
+			const cur = editor.getStyleForNextShape(DefaultSizeStyle)
+			if (cur === 'xl') editor.setStyleForNextShapes(DefaultSizeStyle, 'm')
 		}
-		editor.setCurrentTool(id === 'marker' ? 'draw' : id)
+		editor.setCurrentTool(id)
 		editor.focus()
 	}
 	const showToast = (message: string | null, ms = 1300) => {
@@ -983,8 +985,8 @@ export function BoardCanvasControls({
 			</div>
 		</section>}
 		{lasso && <BoardLasso editor={editor} onClose={() => setLasso(false)} />}
-		{!lasso && ['draw', 'highlight', 'eraser'].includes(activeTool) &&
-			<BoardDrawOptions editor={editor} activeTool={activeDockTool} onSelectTool={selectTool} />}
+		{!lasso && !readOnly && (activeTool === 'draw' || activeTool === 'highlight' || activeTool === 'arrow' || activeTool === 'eraser') &&
+			<BoardDrawOptions editor={editor} activeTool={activeTool} onSelectTool={selectTool} />}
 		<div className="board-tool-rail" role="toolbar" aria-label="Tools">
 			{dockTools.map(({ id, label, shortcut, icon: Icon, group }, i) => <Fragment key={id}>
 				{i > 0 && dockTools[i - 1].group !== group && <span className="board-tool-divider" aria-hidden="true" />}

@@ -559,3 +559,29 @@
 	.x4r-cull-body, .x4r-compare-body { top: 112px; }
 }
 .x4r-note-body { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+
+/* Unified Pro Pen floating bar inside Video Review & inline video notes */
+.board-review-drawing.is-eraser { cursor: cell; }
+.x4r-player .x4r-pen-bar {
+	top: 14px;
+	bottom: auto;
+	z-index: 8;
+	background: rgb(22 22 25 / 92%);
+	color: #f4f4f5;
+	box-shadow: 0 8px 28px rgb(0 0 0 / 45%), inset 0 0 0 1px rgb(255 255 255 / 12%);
+	--x4-surface: #1b1b1e;
+	--x4-ink: #f4f4f5;
+	--x4-ink-2: rgb(244 244 245 / 78%);
+	--x4-ink-3: rgb(244 244 245 / 54%);
+	--x4-ink-4: rgb(244 244 245 / 32%);
+	--x4-fill: rgb(255 255 255 / 10%);
+	--x4-fill-2: rgb(255 255 255 / 16%);
+	--x4-line-2: rgb(255 255 255 / 14%);
+}
+.x4r-player .x4r-pen-bar button.x4m-dot {
+	box-shadow: inset 0 0 0 1px rgb(255 255 255 / 22%);
+}
+.board-video-overlay .x4r-pen-bar {
+	bottom: calc(100% + 10px);
+	z-index: 20;
+}

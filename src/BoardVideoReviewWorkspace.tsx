@@ -380,7 +380,15 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 						onError={() => setStatus('This video could not be loaded.')}
 						onEnded={() => { if (loop && (review.in !== null || review.out !== null)) { seek(review.in ?? 0); void video.current?.play().catch(() => {}) } }} />
 						: <span className="x4r-media-status" role="status">{unavailable ? 'Original video unavailable' : 'Loading video…'}</span>}
-					{(drawing || strokes.length > 0) && <BoardReviewDrawing strokes={strokes} onDraw={drawing ? stroke => setStrokes(values => values.length < 50 ? [...values, stroke] : values) : undefined} />}
+					{(drawing || strokes.length > 0) && (
+						<BoardReviewDrawing
+							strokes={strokes}
+							showToolbar={drawing}
+							onDraw={drawing ? stroke => setStrokes(values => values.length < 50 ? [...values, stroke] : values) : undefined}
+							onErase={drawing ? idx => setStrokes(values => values.filter((_, i) => i !== idx)) : undefined}
+							onUndo={drawing ? () => setStrokes(values => values.slice(0, -1)) : undefined}
+						/>
+					)}
 					{currentNote?.strokes?.length ? <BoardReviewDrawing strokes={currentNote.strokes} /> : null}
 					{drawing ? <span className="x4r-drawing"><ReviewIcon name="pen" size={13} />Drawing · note {drawingNumber}</span>
 						: currentNote?.strokes?.length ? <span className="x4r-drawing"><ReviewIcon name="pen" size={13} />Note {noteNumber(currentNote)} drawing</span> : null}
