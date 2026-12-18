@@ -36,10 +36,14 @@ function straightenStroke(editor: Editor, shape: TLDrawShape | TLHighlightShape)
 		deviation = Math.max(deviation, Math.abs((b.x - a.x) * (a.y - p.y) - (a.x - p.x) * (b.y - a.y)) / length)
 	}
 	if (deviation > Math.max(4, length * 0.045)) return
-	editor.updateShape({
-		id: shape.id, type: shape.type,
-		props: { segments: [{ type: 'straight', path: b64Vecs.encodePoints([a, b], segment.dim), dim: segment.dim }], isClosed: false },
-	} as never)
+	const segments: TLDrawShape['props']['segments'] = [
+		{ type: 'straight', path: b64Vecs.encodePoints([a, b], segment.dim), dim: segment.dim },
+	]
+	if (shape.type === 'highlight') {
+		editor.updateShape<TLHighlightShape>({ id: shape.id, type: shape.type, props: { segments } })
+	} else {
+		editor.updateShape<TLDrawShape>({ id: shape.id, type: shape.type, props: { segments, isClosed: false } })
+	}
 }
 
 export function BoardDrawOptions({ editor, activeTool, onSelectTool }: {

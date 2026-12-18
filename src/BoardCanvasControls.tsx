@@ -511,13 +511,36 @@ function SelectionBar({
 		editor.focus()
 	}
 	return <div ref={bar} className="board-selection-controls" role="group" aria-label="Selection actions" data-visible="false">
-		<span>{summary}</span>
-		<StyleMenu editor={editor} />
-		{arrow && !readOnly && <div className="board-arrow-routes" role="group" aria-label="Arrow route">
-			{([['Straight', 'arc', 0, Minus], ['Elbow', 'elbow', 0, CornerUpRight], ['Curve', 'arc', arrow.props.bend || 40, Spline]] as const)
-				.map(([label, kind, bend, Icon]) => <button key={label} type="button" aria-label={`${label} arrow`} title={label}
-					aria-pressed={arrow.props.kind === kind && (kind === 'elbow' || arrow.props.bend === bend)}
-					onClick={() => run(`${label} arrow`, () => editor.updateShape({ id: arrow.id, type: 'arrow', props: { kind, bend } }))}><Icon size={15} /></button>)}
+		<span>{arrow ? 'Arrow' : summary}</span>
+		{(!arrow || readOnly) && <StyleMenu editor={editor} />}
+		{arrow && !readOnly && <div className="board-arrow-routes" role="group" aria-label="Arrow controls">
+			<div className="x4-seg" role="group" aria-label="Arrow route">
+				{([['Straight', 'arc', 0, Minus], ['Elbow', 'elbow', 0, CornerUpRight], ['Curve', 'arc', arrow.props.bend || 40, Spline]] as const)
+					.map(([label, kind, bend, Icon]) => <button key={label} type="button" aria-label={`${label} arrow`} title={label}
+						aria-pressed={arrow.props.kind === kind && (kind === 'elbow' || arrow.props.bend === bend)}
+						onClick={() => run(`${label} arrow`, () => editor.updateShape({ id: arrow.id, type: 'arrow', props: { kind, bend } }))}><Icon size={15} /></button>)}
+			</div>
+			<span className="x4m-vsep" aria-hidden="true" />
+			{(['arrowheadStart', 'arrowheadEnd'] as const).map((prop, index) => {
+				const on = arrow.props[prop] !== 'none'
+				const label = index ? 'End arrowhead' : 'Start arrowhead'
+				return <button key={prop} type="button" aria-label={label} title={label} aria-pressed={on}
+					onClick={() => run(label, () => editor.updateShape({ id: arrow.id, type: 'arrow', props: { [prop]: on ? 'none' : 'arrow' } }))}>
+					{on ? <ArrowRight size={16} style={{ transform: index ? undefined : 'rotate(180deg)' }} /> : <Minus size={16} />}
+				</button>
+			})}
+			<button type="button" aria-label="Dashed line" title="Dashed line" aria-pressed={arrow.props.dash === 'dashed'}
+				onClick={() => run('Arrow dash', () => editor.updateShape({ id: arrow.id, type: 'arrow', props: { dash: arrow.props.dash === 'dashed' ? 'solid' : 'dashed' } }))}>
+				<Minus size={17} strokeDasharray="3 3" />
+			</button>
+			<span className="x4m-vsep" aria-hidden="true" />
+			{(['s','m'] as const).map((size, i) => <button key={size} type="button" className="x4-arrow-weight"
+				title={i ? 'Medium stroke' : 'Thin stroke'} aria-label={i ? 'Medium stroke' : 'Thin stroke'} aria-pressed={arrow.props.size === size}
+				onClick={() => run('Arrow weight', () => editor.updateShape({ id: arrow.id, type: 'arrow', props: { size } }))}>
+				<i style={{ height: i ? 4 : 2 }} />
+			</button>)}
+			<StyleMenu editor={editor} compact />
+			<span className="x4m-vsep" aria-hidden="true" />
 			<button type="button" aria-label="Edit arrow label" title="Edit arrow label" onClick={() => { editor.setEditingShape(arrow.id); editor.focus() }}><Type size={15} /></button>
 		</div>}
 		{selectedImages.length > 0 && selectedImages.length === reviewItems.length && <BoardImageTools editor={editor} images={selectedImages} />}

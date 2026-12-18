@@ -113,7 +113,7 @@ function Row<T extends string | number>({ title, options, current, onPick, class
 	</div>
 }
 
-export function StyleMenu({ editor }: { editor: Editor }) {
+export function StyleMenu({ editor, compact = false }: { editor: Editor; compact?: boolean }) {
 	const state = useValue('Board style state', () => {
 		const frames = selectedFrames(editor)
 		const frameColors = new Set(frames.map(frame => frame.props.color))
@@ -172,7 +172,9 @@ export function StyleMenu({ editor }: { editor: Editor }) {
 	const colorOptions = [...PALETTE, ...(state.color && state.color !== 'mixed' && !PALETTE.includes(state.color as never) ? [state.color] : [])]
 
 	return <Dropdown.Root modal={false}>
-		<Dropdown.Trigger className="board-arrange" aria-label="Style">Style <ChevronDown size={14} /></Dropdown.Trigger>
+		<Dropdown.Trigger className={compact ? undefined : 'board-arrange'} aria-label="Style" title={compact ? 'Arrow colour and style' : undefined}>
+			{compact && state.color ? <span className="x4-arrow-color" style={{ background: swatches[state.color] }} /> : <>Style <ChevronDown size={14} /></>}
+		</Dropdown.Trigger>
 		<Dropdown.Portal>
 			<Dropdown.Content className="board-control-menu board-style-menu" align="center" sideOffset={10} collisionPadding={10}
 				onCloseAutoFocus={event => { event.preventDefault(); editor.focus() }}>

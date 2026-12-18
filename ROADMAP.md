@@ -569,7 +569,7 @@ The desktop review above establishes coverage, not exact parity. Keep each pass 
 1. [x] Compare shared desktop typography, spacing, icon sizes and component dimensions at 1512 × 982. See measured scope below.
 2. [x] Exercise hover, active, disabled and keyboard focus states, including shortcuts and dismissal.
 3. [ ] Compare every panel and dialog in dark mode, including nested menus and error states.
-4. [ ] Verify drawing, arrows, frames and advanced media interactions with generated fixtures.
+4. [x] Verify drawing, arrows, frames and advanced media interactions with generated fixtures.
 5. [ ] Check responsive layouts, physical phones and packaged native desktop windows.
 
 **Pass 1 · Shared desktop controls.** Chrome with generated media, 1512 × 982. The Boards heading (40 px, weight 500) and Layers panel (340 × 902) matched. Corrected and remeasured dock glyphs (18 px), header and Layers action glyphs (17 px), page trigger (13 px, weight 500), Pages menu (260 px wide), Arrange (272 × 468 with 34 × 30 alignment buttons), Tidy (340 × 415 with 14 px heading), and video transport (1080 × 40 with 16 px to Notes). Production build passed. Measurements cover these shared controls, not every icon path, content variation or state.
@@ -577,3 +577,16 @@ The desktop review above establishes coverage, not exact parity. Keep each pass 
 **Pass 2 · Desktop interaction states.** Tested in isolated Chrome at 1512 × 982 with generated images. Verified Pen hover, press and selection, disabled Undo/Redo and distribution controls, keyboard switching of canvas mode, Layers action navigation and lock/unlock, canvas Tab rename, and Escape focus return from Arrange, Compare and Cull. In Tidy, Enter activates the focused layout, Tab wraps both ways and Escape closes the nested sort menu before the panel. Production build passed. This covers the tested desktop paths.
 
 **Pass 3 · Dark desktop audit.** Compared Canvas settings with the Explo_04 dark reference at 1512 × 982 in isolated Chrome. The live panel now matches its 320 × 449 px size and (1178, 62) position. Verified dots, lines, no pattern and switching back to light. Inspected Layers, Search, History, minimap, Style, Arrange, Tidy and its sort menu, Pages and its submenu, Rename, Delete confirmation (cancelled), Add links, backup, import progress and local Miro validation. Corrected duplicate prompt headings and separated destructive text from solid warning colors. Production build passed. Connected-service failures and native licensing dialogs remain unverified, so full dialog coverage is still open.
+
+### Outstanding verification after the desktop dark-mode pass
+
+- [ ] Pass 3: connected-service failures, including authentication, unavailable services and retry messages, plus native license prompts and errors. Local Miro validation alone does not cover these.
+- [ ] Pass 5: responsive panels and touch on a physical phone, licensed packaged Windows startup and Mac runtime checks.
+- [ ] Integration: connected imports, cross-device sync and long-video export. No production publication is implied by development branch verification.
+
+**Pass 4 · Desktop canvas and media.** Tested isolated Chrome at 1512 × 982 with generated PNG and WebM fixtures. Production build passed.
+
+- Fixed a crash when straightening highlighter strokes. Verified pen, highlighter, eraser, undo, marker and reload.
+- Exposed arrow endpoints, dash, weights and colour on the selection bar. Checked straight, elbow and curved routing, dark selected-state contrast, endpoint toggles, styling and label persistence.
+- Framed three images, named the frame, enabled auto grid, fit to contents, removed the frame while retaining all images and restored it with undo.
+- Checked Cull picks, ratings and grid, four image comparison modes, swapping and advancing a round. Checked two-take wipe and offset, video notes, resolve/reopen and saving a drawing. Exported and decoded a two-frame 400 × 260 GIF. This short test does not cover long exports.
