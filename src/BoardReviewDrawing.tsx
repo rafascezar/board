@@ -1,15 +1,17 @@
-// Unified Pro Pen canvas for Video Review (both Review Workspace and inline on-canvas notes).
-// Shares the exact same 4 tools (Pen, Highlighter, Arrow, Eraser), 7 colors, 3 weights,
-// smooth curved ink, Hold-to-Snap (line / circle / box), and per-stroke Undo as the Board canvas.
+// Unified Miro-inspired Pro Pen canvas for Video Review (both Review Workspace and inline on-canvas notes).
+// Shares the exact same 3 tools (Pen, Highlighter, Eraser), 3 customizable preset spots,
+// thickness slider + color picker, live SVG tool cursor, smooth curved ink, Hold-to-Snap, and Undo.
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { BoardPenBar } from './BoardDrawOptions'
 import {
-	PEN_WEIGHTS,
 	buildPenCursorCss,
-	normalizeHex,
+	clampThickness,
+	loadPenPresetStore,
 	recognizeSnappedShape,
+	savePenPresetStore,
+	type PenPreset,
+	type PenPresetStore,
 	type PenToolId,
-	type PenWeightId,
 } from './boardPen'
 import {
 	normalizeReviewStroke,
@@ -21,32 +23,9 @@ import {
 
 export const REVIEW_PEN = '#e5484d'
 
-const REVIEW_PEN_PREFS_KEY = 'board.review-pen.v1'
-
-function loadReviewPenPrefs(): { colorHex: string; weight: PenWeightId } {
-	try {
-		const raw = localStorage.getItem(REVIEW_PEN_PREFS_KEY)
-		if (raw) {
-			const parsed = JSON.parse(raw) as { colorHex?: string; weight?: PenWeightId }
-			const valid = parsed.colorHex ? normalizeHex(parsed.colorHex) : null
-			return {
-				colorHex: valid ?? REVIEW_PEN,
-				weight: parsed.weight === 's' || parsed.weight === 'l' ? parsed.weight : 'm',
-			}
-		}
-	} catch { /* Ignore storage errors. */ }
-	return { colorHex: REVIEW_PEN, weight: 'm' }
-}
-
-function saveReviewPenPrefs(colorHex: string, weight: PenWeightId) {
-	try {
-		localStorage.setItem(REVIEW_PEN_PREFS_KEY, JSON.stringify({ colorHex, weight }))
-	} catch { /* Ignore storage errors. */ }
-}
-
 function strokeWidthPx(stroke: RichReviewStroke, scale: number): number {
-	const spec = PEN_WEIGHTS.find((w) => w.id === stroke.weight) ?? PEN_WEIGHTS[1]
-	const base = stroke.tool === 'highlight' ? spec.highlightReviewPx : spec.reviewPx
+	const t = stroke.thickness ?? (stroke.weight === 's' ? 3 : stroke.weight === 'l' ? 9 : 6)
+	const base = stroke.tool === 'highlight' ? t * 2.4 : Math.max(1.5, t * 0.85)
 	return base * scale
 }
 
@@ -77,7 +56,6 @@ function drawSmoothFreehand(ctx: CanvasRenderingContext2D, points: ReviewStrokeP
 		ctx.stroke()
 		return
 	}
-	// Quadratic Bezier midpoint smoothing removes polygonal mouse jitter while staying faithful to the stroke.
 	for (let i = 1; i < valid.length - 1; i++) {
 		const cur = valid[i]
 		const next = valid[i + 1]
@@ -196,13 +174,18 @@ export function BoardReviewDrawing({
 }) {
 	const canvas = useRef<HTMLCanvasElement>(null)
 	const [tool, setTool] = useState<PenToolId>('draw')
-	const [colorHex, setColorHex] = useState<string>(() => loadReviewPenPrefs().colorHex)
-	const [weight, setWeight] = useState<PenWeightId>(() => loadReviewPenPrefs().weight)
+	const [penStore, setPenStore] = useState<PenPresetStore>(() => loadPenPresetStore('review', 'draw'))
+	const [highlightStore, setHighlightStore] = useState<PenPresetStore>(() => loadPenPresetStore('review', 'highlight'))
+
+	const isHighlight = tool === 'highlight'
+	const currentStore = isHighlight ? highlightStore : penStore
+	const activePreset = currentStore.presets[currentStore.active] ?? currentStore.presets[0]
+
 	const active = useRef<{
 		id: number
-		tool: 'draw' | 'highlight' | 'arrow'
+		tool: 'draw' | 'highlight'
 		color: string
-		weight: PenWeightId
+		thickness: number
 		points: ReviewStrokePoint[]
 		shape?: ReviewSnappedShape
 		holdTimer: number | null
@@ -213,14 +196,32 @@ export function BoardReviewDrawing({
 	const strokesRef = useRef(strokes)
 	strokesRef.current = strokes
 
-	const selectColorHex = (next: string) => {
-		const clean = normalizeHex(next) ?? REVIEW_PEN
-		setColorHex(clean)
-		saveReviewPenPrefs(clean, weight)
+	const updateStore = (updater: (prev: PenPresetStore) => PenPresetStore) => {
+		if (isHighlight) {
+			setHighlightStore((prev) => {
+				const next = updater(prev)
+				savePenPresetStore('review', 'highlight', next)
+				return next
+			})
+		} else {
+			setPenStore((prev) => {
+				const next = updater(prev)
+				savePenPresetStore('review', 'draw', next)
+				return next
+			})
+		}
 	}
-	const selectWeight = (next: PenWeightId) => {
-		setWeight(next)
-		saveReviewPenPrefs(colorHex, next)
+
+	const selectPreset = (index: number) => updateStore((prev) => ({ ...prev, active: index }))
+	const updatePreset = (index: number, patch: Partial<PenPreset>) => {
+		updateStore((prev) => {
+			const presets = [...prev.presets] as [PenPreset, PenPreset, PenPreset]
+			presets[index] = {
+				color: patch.color ?? presets[index].color,
+				thickness: patch.thickness !== undefined ? clampThickness(patch.thickness) : presets[index].thickness,
+			}
+			return { ...prev, presets }
+		})
 	}
 
 	const render = () => {
@@ -245,7 +246,8 @@ export function BoardReviewDrawing({
 				{
 					tool: active.current.tool,
 					color: active.current.color,
-					weight: active.current.weight,
+					weight: 'm',
+					thickness: active.current.thickness,
 					points: active.current.points,
 					shape: active.current.shape,
 				},
@@ -265,7 +267,7 @@ export function BoardReviewDrawing({
 		return () => observer.disconnect()
 	}, [strokes])
 
-	// Keyboard shortcuts while actively drawing in Review mode: Ctrl+Z undo, [ / ] weight.
+	// Keyboard shortcuts while actively drawing in Review mode: Ctrl+Z undo, [ / ] thickness.
 	useEffect(() => {
 		if (!onDraw) return
 		const onKey = (event: KeyboardEvent) => {
@@ -278,19 +280,16 @@ export function BoardReviewDrawing({
 				onUndo()
 				return
 			}
-			if (!mod && !event.altKey && (event.key === '[' || event.key === ']')) {
-				const idx = PEN_WEIGHTS.findIndex((w) => w.id === weight)
-				const nextIdx = Math.max(0, Math.min(PEN_WEIGHTS.length - 1, idx + (event.key === ']' ? 1 : -1)))
-				if (nextIdx !== idx) {
-					event.preventDefault()
-					event.stopPropagation()
-					selectWeight(PEN_WEIGHTS[nextIdx].id)
-				}
+			if (!mod && !event.altKey && (event.key === '[' || event.key === ']') && tool !== 'eraser') {
+				event.preventDefault()
+				event.stopPropagation()
+				const delta = event.key === ']' ? 1 : -1
+				updatePreset(currentStore.active, { thickness: clampThickness(activePreset.thickness + delta) })
 			}
 		}
 		window.addEventListener('keydown', onKey, true)
 		return () => window.removeEventListener('keydown', onKey, true)
-	}, [onDraw, onUndo, weight, colorHex])
+	}, [onDraw, onUndo, tool, currentStore.active, activePreset.thickness, isHighlight])
 
 	const clearHoldTimer = () => {
 		if (active.current?.holdTimer !== null && active.current?.holdTimer !== undefined) {
@@ -311,7 +310,7 @@ export function BoardReviewDrawing({
 	const tryHoldSnap = () => {
 		const cur = active.current
 		const el = canvas.current
-		if (!cur || !el || cur.tool === 'arrow' || cur.points.length < 4) return
+		if (!cur || !el || cur.points.length < 4) return
 		const rect = el.getBoundingClientRect()
 		const pxPts = cur.points.map((p) => ({ x: p.x * rect.width, y: p.y * rect.height }))
 		const snapped = recognizeSnappedShape(pxPts)
@@ -360,7 +359,7 @@ export function BoardReviewDrawing({
 	}
 
 	const interactive = Boolean(onDraw)
-	const liveCursor = interactive ? buildPenCursorCss(tool, colorHex) : undefined
+	const liveCursor = interactive ? buildPenCursorCss(tool, activePreset.color) : undefined
 
 	return (
 		<>
@@ -384,10 +383,9 @@ export function BoardReviewDrawing({
 					active.current = {
 						id: event.pointerId,
 						tool,
-						color: colorHex,
-						weight,
+						color: activePreset.color,
+						thickness: activePreset.thickness,
 						points: [pt],
-						shape: tool === 'arrow' ? { kind: 'arrow', x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y } : undefined,
 						holdTimer: null,
 						lastX: event.clientX,
 						lastY: event.clientY,
@@ -404,13 +402,6 @@ export function BoardReviewDrawing({
 					if (!cur || cur.id !== event.pointerId) return
 					event.stopPropagation()
 					const pt = point(event)
-					if (cur.tool === 'arrow') {
-						const start = cur.points[0]
-						cur.points = [start, pt]
-						cur.shape = { kind: 'arrow', x1: start.x, y1: start.y, x2: pt.x, y2: pt.y }
-						render()
-						return
-					}
 					if (event.shiftKey) {
 						clearHoldTimer()
 						const start = cur.points[0]
@@ -441,7 +432,8 @@ export function BoardReviewDrawing({
 					const finished: RichReviewStroke = {
 						tool: cur.tool,
 						color: cur.color,
-						weight: cur.weight,
+						weight: cur.thickness <= 4 ? 's' : cur.thickness >= 9 ? 'l' : 'm',
+						thickness: cur.thickness,
 						points: cur.points,
 						...(cur.shape ? { shape: cur.shape } : {}),
 					}
@@ -461,11 +453,10 @@ export function BoardReviewDrawing({
 					className="x4r-pen-bar"
 					popoverPlacement="below"
 					activeTool={tool}
-					colorHex={colorHex}
-					weight={weight}
+					presetStore={currentStore}
 					onSelectTool={setTool}
-					onSelectColorHex={selectColorHex}
-					onSelectWeight={selectWeight}
+					onSelectPreset={selectPreset}
+					onUpdatePreset={updatePreset}
 					onUndo={onUndo}
 					canUndo={strokes.length > 0}
 				/>

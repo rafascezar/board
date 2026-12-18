@@ -1,77 +1,118 @@
-// Unified Pro Pen constants, curated palettes, HSB/Hex helpers, live SVG tool cursors,
-// and Hold-to-Snap geometry recognizer. Shared across Canvas, Images, and Video Review.
+// Unified Miro-inspired Pro Pen constants, 3-preset storage, HSB/Hex helpers,
+// live SVG tool cursors, and Hold-to-Snap geometry recognizer.
+// Shared across Canvas, Images, and Video Review.
 
-export type PenToolId = 'draw' | 'highlight' | 'arrow' | 'eraser'
-export type PenWeightId = 's' | 'm' | 'l'
+export type PenToolId = 'draw' | 'highlight' | 'eraser'
 
-export const PEN_TOOLS: ReadonlyArray<{ id: PenToolId; label: string; icon: 'pen' | 'highlighter' | 'arrow' | 'eraser'; shortcut?: string }> = [
+export const PEN_TOOLS: ReadonlyArray<{ id: PenToolId; label: string; icon: 'pen' | 'highlighter' | 'eraser'; shortcut?: string }> = [
 	{ id: 'draw', label: 'Pen', icon: 'pen', shortcut: 'D' },
 	{ id: 'highlight', label: 'Highlighter', icon: 'highlighter' },
-	{ id: 'arrow', label: 'Arrow', icon: 'arrow', shortcut: 'A' },
 	{ id: 'eraser', label: 'Eraser', icon: 'eraser' },
 ]
 
-export type PenSwatch = {
-	id: string
-	label: string
-	hex: string
-	tldrawColor?: 'black' | 'white' | 'red' | 'orange' | 'yellow' | 'green' | 'blue' | 'violet'
+export type PenPreset = {
+	color: string
+	thickness: number // 1..16
 }
 
-export type PenPaletteId = 'studio' | 'pastel' | 'neon'
-
-export const PEN_PALETTES: ReadonlyArray<{ id: PenPaletteId; name: string; swatches: readonly PenSwatch[] }> = [
-	{
-		id: 'studio',
-		name: 'Studio',
-		swatches: [
-			{ id: 'black', label: 'Ink', hex: '#111111', tldrawColor: 'black' },
-			{ id: 'red', label: 'Red', hex: '#e5484d', tldrawColor: 'red' },
-			{ id: 'orange', label: 'Orange', hex: '#f76b15', tldrawColor: 'orange' },
-			{ id: 'yellow', label: 'Yellow', hex: '#ffc53d', tldrawColor: 'yellow' },
-			{ id: 'green', label: 'Green', hex: '#30a46c', tldrawColor: 'green' },
-			{ id: 'blue', label: 'Blue', hex: '#3b82f6', tldrawColor: 'blue' },
-			{ id: 'violet', label: 'Violet', hex: '#8e4ec6', tldrawColor: 'violet' },
-			{ id: 'white', label: 'White', hex: '#ffffff', tldrawColor: 'white' },
-		],
-	},
-	{
-		id: 'pastel',
-		name: 'Pastel',
-		swatches: [
-			{ id: 'charcoal', label: 'Charcoal', hex: '#334155' },
-			{ id: 'rose', label: 'Rose', hex: '#fb7185' },
-			{ id: 'peach', label: 'Peach', hex: '#fdba74' },
-			{ id: 'butter', label: 'Butter', hex: '#fde047' },
-			{ id: 'mint', label: 'Mint', hex: '#6ee7b7' },
-			{ id: 'sky', label: 'Sky', hex: '#7dd3fc' },
-			{ id: 'lavender', label: 'Lavender', hex: '#c4b5fd' },
-			{ id: 'cream', label: 'Cream', hex: '#fef9c3' },
-		],
-	},
-	{
-		id: 'neon',
-		name: 'Review Neon',
-		swatches: [
-			{ id: 'white-n', label: 'White', hex: '#ffffff', tldrawColor: 'white' },
-			{ id: 'signal', label: 'Signal Red', hex: '#ff3b5c' },
-			{ id: 'tangerine', label: 'Tangerine', hex: '#ff7a00' },
-			{ id: 'cyber', label: 'Cyber Yellow', hex: '#ffe600' },
-			{ id: 'acid', label: 'Acid Green', hex: '#00e676' },
-			{ id: 'cyan', label: 'Electric Cyan', hex: '#00d4ff' },
-			{ id: 'magenta', label: 'Magenta', hex: '#ff2e93' },
-			{ id: 'black-n', label: 'Black', hex: '#111111', tldrawColor: 'black' },
-		],
-	},
+export const DEFAULT_PEN_PRESETS: [PenPreset, PenPreset, PenPreset] = [
+	{ color: '#111111', thickness: 2 },
+	{ color: '#e5484d', thickness: 6 },
+	{ color: '#30a46c', thickness: 10 },
 ]
 
-export const PEN_COLOURS = PEN_PALETTES[0].swatches
-
-export const PEN_WEIGHTS: ReadonlyArray<{ id: PenWeightId; label: string; strokePx: number; canvasSize: 's' | 'm' | 'l'; highlightSize: 'm' | 'l' | 'xl'; reviewPx: number; highlightReviewPx: number }> = [
-	{ id: 's', label: 'Thin', strokePx: 1.6, canvasSize: 's', highlightSize: 'm', reviewPx: 2.5, highlightReviewPx: 14 },
-	{ id: 'm', label: 'Medium', strokePx: 2.9, canvasSize: 'm', highlightSize: 'l', reviewPx: 4.5, highlightReviewPx: 22 },
-	{ id: 'l', label: 'Thick', strokePx: 4.6, canvasSize: 'l', highlightSize: 'xl', reviewPx: 7.5, highlightReviewPx: 32 },
+export const DEFAULT_HIGHLIGHT_PRESETS: [PenPreset, PenPreset, PenPreset] = [
+	{ color: '#ffc53d', thickness: 6 },
+	{ color: '#30a46c', thickness: 10 },
+	{ color: '#e5484d', thickness: 14 },
 ]
+
+/** Miro-inspired 5-column curated color grid (20 studio & review colors). */
+export const PEN_DEFAULT_COLORS: ReadonlyArray<{ hex: string; label: string }> = [
+	{ hex: '#fef08a', label: 'Butter' },
+	{ hex: '#ffc53d', label: 'Yellow' },
+	{ hex: '#b47d1e', label: 'Ochre' },
+	{ hex: '#ffffff', label: 'White' },
+	{ hex: '#f3d5b5', label: 'Sand' },
+
+	{ hex: '#f78c40', label: 'Orange' },
+	{ hex: '#9a4d12', label: 'Amber' },
+	{ hex: '#e5e5e5', label: 'Silver' },
+	{ hex: '#f6b8b8', label: 'Blush' },
+	{ hex: '#e5484d', label: 'Red' },
+
+	{ hex: '#b91c1c', label: 'Crimson' },
+	{ hex: '#a3a3a3', label: 'Grey' },
+	{ hex: '#a7f3d0', label: 'Mint' },
+	{ hex: '#30a46c', label: 'Green' },
+	{ hex: '#166534', label: 'Forest' },
+
+	{ hex: '#525252', label: 'Graphite' },
+	{ hex: '#bfdbfe', label: 'Sky' },
+	{ hex: '#3b82f6', label: 'Blue' },
+	{ hex: '#8e4ec6', label: 'Violet' },
+	{ hex: '#111111', label: 'Ink' },
+]
+
+const PRESETS_KEY_PREFIX = 'board.pen.presets.v2'
+
+export type PenPresetStore = {
+	active: number
+	presets: [PenPreset, PenPreset, PenPreset]
+}
+
+export function loadPenPresetStore(scope: 'canvas' | 'review', tool: 'draw' | 'highlight'): PenPresetStore {
+	const defaults = tool === 'highlight' ? DEFAULT_HIGHLIGHT_PRESETS : DEFAULT_PEN_PRESETS
+	const defaultActive = scope === 'review' && tool === 'draw' ? 1 : 0
+	try {
+		const raw = localStorage.getItem(`${PRESETS_KEY_PREFIX}.${scope}.${tool}`)
+		if (raw) {
+			const parsed = JSON.parse(raw) as Partial<PenPresetStore>
+			if (Array.isArray(parsed.presets) && parsed.presets.length === 3) {
+				const presets = parsed.presets.map((p, idx) => ({
+					color: normalizeHex(p?.color ?? '') ?? defaults[idx].color,
+					thickness: clampThickness(typeof p?.thickness === 'number' ? p.thickness : defaults[idx].thickness),
+				})) as [PenPreset, PenPreset, PenPreset]
+				const active = typeof parsed.active === 'number' && parsed.active >= 0 && parsed.active <= 2 ? Math.floor(parsed.active) : defaultActive
+				return { active, presets }
+			}
+		}
+	} catch { /* ignore */ }
+	return {
+		active: defaultActive,
+		presets: [{ ...defaults[0] }, { ...defaults[1] }, { ...defaults[2] }],
+	}
+}
+
+export function savePenPresetStore(scope: 'canvas' | 'review', tool: 'draw' | 'highlight', store: PenPresetStore) {
+	try {
+		localStorage.setItem(`${PRESETS_KEY_PREFIX}.${scope}.${tool}`, JSON.stringify(store))
+	} catch { /* ignore */ }
+}
+
+export function clampThickness(v: number): number {
+	if (!Number.isFinite(v)) return 6
+	return Math.max(1, Math.min(16, Math.round(v)))
+}
+
+export function thicknessToTldrawSize(thickness: number, isHighlight: boolean): 's' | 'm' | 'l' | 'xl' {
+	const t = clampThickness(thickness)
+	if (isHighlight) {
+		if (t <= 5) return 'm'
+		if (t <= 10) return 'l'
+		return 'xl'
+	}
+	if (t <= 3) return 's'
+	if (t <= 7) return 'm'
+	if (t <= 12) return 'l'
+	return 'xl'
+}
+
+export function thicknessToDotPx(thickness: number): number {
+	const t = clampThickness(thickness)
+	// Smoothly scales from 4px (thickness 1) to 18px (thickness 16) inside the 32px circular preset spot.
+	return Math.round(4 + ((t - 1) / 15) * 14)
+}
 
 export function normalizeHex(input: string): string | null {
 	const raw = input.trim().replace(/^#/, '')
@@ -84,14 +125,12 @@ export function normalizeHex(input: string): string | null {
 	return null
 }
 
-export function colourHexFromId(idOrHex: string): string {
-	const direct = normalizeHex(idOrHex)
-	if (direct) return direct
-	for (const pal of PEN_PALETTES) {
-		const hit = pal.swatches.find((s) => s.id === idOrHex)
-		if (hit) return hit.hex
-	}
-	return '#e5484d'
+export function isLightHex(hex: string): boolean {
+	const clean = normalizeHex(hex) ?? '#111111'
+	const r = parseInt(clean.slice(1, 3), 16)
+	const g = parseInt(clean.slice(3, 5), 16)
+	const b = parseInt(clean.slice(5, 7), 16)
+	return (r * 299 + g * 587 + b * 114) / 1000 > 186
 }
 
 export function hexToHsv(hex: string): { h: number; s: number; v: number } {
@@ -132,21 +171,22 @@ export function hsvToHex(h: number, s: number, v: number): string {
 }
 
 /**
- * Generates a crisp zero-latency OS/GPU SVG cursor showing the active tool icon + ink color dot
- * right at the pointer tip, readable over both light and dark media.
+ * Generates a crisp zero-latency OS/GPU SVG cursor matching our exact Miro-style Pen,
+ * Highlighter, and Eraser icons, with a live-tinted ink dot right at the nib tip.
  */
 export function buildPenCursorCss(tool: PenToolId, hex: string): string {
 	const color = normalizeHex(hex) ?? '#111111'
 	let svg = ''
-	let hotX = 3
-	let hotY = 25
+	let hotX = 4
+	let hotY = 23
 
 	if (tool === 'draw') {
-		hotX = 3
-		hotY = 25
+		hotX = 4
+		hotY = 23
 		svg = `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28">` +
-			`<path d="M18.5 4.2a2.4 2.4 0 0 1 3.4 3.4L9.2 20.3l-5.2 1.4 1.4-5.2z" fill="#ffffff" stroke="#111111" stroke-width="1.8" stroke-linejoin="round"/>` +
-			`<circle cx="3.5" cy="24.5" r="3" fill="${color}" stroke="#ffffff" stroke-width="1.2"/>` +
+			`<path d="M17.5 4.5 11.2 10.8c-1.2 1.2-2.2 3.1-3.1 5.6-.3.9-.5 1.6-.8 2.5.9-.2 1.6-.4 2.5-.8 2.5-.9 4.4-1.9 5.6-3.1l6.3-6.3" fill="#ffffff" stroke="#111111" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>` +
+			`<path d="M10 14.3 13.7 18" stroke="#111111" stroke-width="1.7" stroke-linecap="round"/>` +
+			`<circle cx="4.5" cy="22.8" r="3" fill="${color}" stroke="#ffffff" stroke-width="1.3"/>` +
 			`</svg>`
 	} else if (tool === 'highlight') {
 		hotX = 4
@@ -155,16 +195,6 @@ export function buildPenCursorCss(tool: PenToolId, hex: string): string {
 			`<path d="M15.5 4.5 23 12 12.5 22.5 5 15z" fill="#ffffff" stroke="#111111" stroke-width="1.8" stroke-linejoin="round"/>` +
 			`<path d="M5 15 12.5 22.5 8 24.5 3.5 20z" fill="${color}" stroke="#111111" stroke-width="1.4" stroke-linejoin="round"/>` +
 			`</svg>`
-	} else if (tool === 'arrow') {
-		hotX = 4
-		hotY = 4
-		svg = `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28">` +
-			`<path d="M4 1v6M1 4h6" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round"/>` +
-			`<path d="M4 1v6M1 4h6" stroke="#111111" stroke-width="1.5" stroke-linecap="round"/>` +
-			`<g transform="translate(8,8)">` +
-			`<path d="M2 14 14 2M7 2h7v7" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>` +
-			`<path d="M2 14 14 2M7 2h7v7" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>` +
-			`</g></svg>`
 	} else {
 		hotX = 6
 		hotY = 22
@@ -212,7 +242,6 @@ export function recognizeSnappedShape(points: readonly Point2D[]): SnappedShape 
 	const minDim = Math.min(w, h)
 	if (maxDim < 20 || pathLen < 20) return null
 
-	// 1. Straight line check
 	const chord = Math.hypot(last.x - first.x, last.y - first.y)
 	if (chord >= 20 && pathLen / chord < 1.14) {
 		let maxDev = 0
@@ -225,7 +254,6 @@ export function recognizeSnappedShape(points: readonly Point2D[]): SnappedShape 
 		}
 	}
 
-	// Closed shape checks require start/end to be reasonably close and non-degenerate bounds.
 	const closeDist = Math.hypot(last.x - first.x, last.y - first.y)
 	if (minDim < 18 || closeDist > Math.max(28, maxDim * 0.36)) return null
 
@@ -234,7 +262,6 @@ export function recognizeSnappedShape(points: readonly Point2D[]): SnappedShape 
 	const rx = w / 2
 	const ry = h / 2
 
-	// 2. Circle / Ellipse score: RMS of normalized radial distance from unit ellipse
 	let ellipseErrSq = 0
 	for (const p of points) {
 		const nx = (p.x - cx) / Math.max(rx, 1)
@@ -244,7 +271,6 @@ export function recognizeSnappedShape(points: readonly Point2D[]): SnappedShape 
 	}
 	const ellipseRms = Math.sqrt(ellipseErrSq / points.length)
 
-	// 3. Rectangle score: average distance of points to the nearest bounding-box edge + all 4 edges covered
 	let rectErrSum = 0
 	let hitLeft = 0
 	let hitRight = 0

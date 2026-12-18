@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useEditor, useValue, type Editor, type TLImageShape, type TLShapeId, type TLVideoShape } from 'tldraw'
-import { Camera, Check, ChevronLeft, ChevronRight, Maximize2, MessageSquarePlus, Pause, Pencil, Play, Repeat, Trash2, Undo2, Volume2, VolumeX, X } from 'lucide-react'
+import { Camera, Check, ChevronLeft, ChevronRight, Maximize2, MessageSquarePlus, Pause, Play, Repeat, Trash2, Undo2, Volume2, VolumeX, X } from 'lucide-react'
 import { BoardReviewDrawing } from './BoardReviewDrawing'
+import { MakeIcon } from './boardMakeIcons'
 import { useFilmstrip } from './BoardVideoReviewWorkspace'
 import { isAnimatedImage } from './BoardImageShape'
 import { getGifController, subscribeGifRegistry } from './gifDecoder'
@@ -678,7 +679,7 @@ function VideoControl({
 					<input autoFocus value={draft} placeholder="Note on this frame…" aria-label="Note on this frame"
 						onChange={e => setDraft(e.target.value)}
 						onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape') { setComposing(false); editor.focus() } }} />
-					<button type="button" aria-label="Draw on this frame" aria-pressed={drawing} onClick={() => setDrawing(current => !current)}><Pencil size={13} /></button>
+					<button type="button" aria-label="Draw on this frame" aria-pressed={drawing} onClick={() => setDrawing(current => !current)}><MakeIcon name="pen" size={14} /></button>
 					{strokes.length > 0 && <button type="button" aria-label="Undo last stroke" onClick={() => setStrokes(current => current.slice(0, -1))}><Undo2 size={13} /></button>}
 					<button type="submit" disabled={!draft.trim() && !strokes.length} aria-label="Save note" title="Save note (Enter)"><Check size={13} /></button>
 				</form>

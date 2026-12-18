@@ -3,7 +3,7 @@
 import type { CSSProperties } from 'react'
 
 const PATHS = {
-	pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+	pen: '<path d="M14.5 4.5 8.5 10.5c-1.1 1.1-2 2.9-2.8 5.2-.3.9-.5 1.5-.7 2.3.8-.2 1.4-.4 2.3-.7 2.3-.8 4.1-1.7 5.2-2.8l6-6"/><path d="M7.5 13.5 10.5 16.5"/>',
 	marker: '<path d="m15 5 4 4"/><path d="M13.5 6.5 6 14l-1 5 5-1 7.5-7.5"/><path d="M4 21h7"/>',
 	highlighter: '<path d="m9 11-5 5v3h3l5-5"/><path d="m14 4 6 6-6 6-6-6z"/><path d="M14 21h7"/>',
 	arrow: '<path d="M5 19 19 5"/><path d="M10 5h9v9"/>',

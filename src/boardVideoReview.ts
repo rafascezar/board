@@ -16,22 +16,24 @@ export type RichReviewStroke = {
 	tool: 'draw' | 'highlight' | 'arrow'
 	color: string
 	weight: 's' | 'm' | 'l'
+	thickness?: number
 	points: ReviewStrokePoint[]
 	shape?: ReviewSnappedShape
 }
-/** Legacy strokes are plain point arrays; modern Pro Pen strokes carry tool, color, weight, and optional snapped geometry. */
+/** Legacy strokes are plain point arrays; modern Pro Pen strokes carry tool, color, thickness/weight, and optional snapped geometry. */
 export type ReviewStroke = ReviewStrokePoint[] | RichReviewStroke
 
 export function normalizeReviewStroke(stroke: ReviewStroke): RichReviewStroke | null {
 	if (Array.isArray(stroke)) {
 		if (!stroke.length) return null
-		return { tool: 'draw', color: '#e5484d', weight: 'm', points: stroke }
+		return { tool: 'draw', color: '#e5484d', weight: 'm', thickness: 5, points: stroke }
 	}
 	if (stroke && typeof stroke === 'object' && Array.isArray(stroke.points)) {
 		return {
 			tool: stroke.tool === 'highlight' || stroke.tool === 'arrow' ? stroke.tool : 'draw',
 			color: typeof stroke.color === 'string' && stroke.color ? stroke.color : '#e5484d',
 			weight: stroke.weight === 's' || stroke.weight === 'l' ? stroke.weight : 'm',
+			thickness: typeof stroke.thickness === 'number' && Number.isFinite(stroke.thickness) ? stroke.thickness : undefined,
 			points: stroke.points,
 			shape: stroke.shape,
 		}

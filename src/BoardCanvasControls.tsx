@@ -985,13 +985,16 @@ export function BoardCanvasControls({
 			</div>
 		</section>}
 		{lasso && <BoardLasso editor={editor} onClose={() => setLasso(false)} />}
-		{!lasso && !readOnly && (activeTool === 'draw' || activeTool === 'highlight' || activeTool === 'arrow' || activeTool === 'eraser') &&
+		{!lasso && !readOnly && (activeTool === 'draw' || activeTool === 'highlight' || activeTool === 'eraser') &&
 			<BoardDrawOptions editor={editor} activeTool={activeTool} onSelectTool={selectTool} />}
 		<div className="board-tool-rail" role="toolbar" aria-label="Tools">
 			{dockTools.map(({ id, label, shortcut, icon: Icon, group }, i) => <Fragment key={id}>
 				{i > 0 && dockTools[i - 1].group !== group && <span className="board-tool-divider" aria-hidden="true" />}
 				<button type="button" className="board-tool" data-tool={id} data-tip={shortcut ? `${label} · ${shortcut}` : label} aria-label={label} aria-pressed={activeDockTool === id} title={shortcut ? `${label} (${shortcut})` : label} onClick={() => selectTool(id)}>
-					<Icon size={17} strokeWidth={1.7} />{id === 'draw' && <i className="board-pen-dot" aria-hidden="true" />}<span>{label}</span><kbd>{shortcut}</kbd>
+					{id === 'draw'
+						? <MakeIcon name={activeTool === 'highlight' ? 'highlighter' : activeTool === 'eraser' ? 'eraser' : 'pen'} size={18} />
+						: <Icon size={17} strokeWidth={1.7} />}
+					{id === 'draw' && <i className="board-pen-dot" aria-hidden="true" />}<span>{label}</span>
 				</button>
 				{id === 'frame' && <button type="button" className="board-tool" aria-label="Lasso selection" title="Lasso selection"
 					data-tip="Lasso selection" aria-pressed={lasso} onClick={() => { editor.setCurrentTool('select'); setLasso(value => !value) }}>

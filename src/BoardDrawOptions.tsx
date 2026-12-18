@@ -1,14 +1,11 @@
-// Unified Pro Pen bar (BoardPenBar) + Live Tool Icon Cursor + Custom Hex Ink +
-// Live Hold-to-Snap + Auto-Attach over images.
+// Unified Miro-inspired Pro Pen bar (BoardPenBar) + 3 Preset Spots + Thickness/Color Popover +
+// Live Tool Icon Cursor + Custom Hex Ink + Live Hold-to-Snap + Auto-Attach over images.
 // Shared across the Board canvas, Image markups, and Video Review mode.
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
-	DefaultColorStyle,
 	DefaultSizeStyle,
 	b64Vecs,
-	useValue,
 	type Editor,
-	type TLArrowShape,
 	type TLDrawShape,
 	type TLHighlightShape,
 	type TLImageShape,
@@ -17,98 +14,54 @@ import {
 	type VecModel,
 } from 'tldraw'
 import { Undo2 } from 'lucide-react'
-import { PenColorWheelButton, PenPaletteButton } from './BoardColorPicker'
+import { PenPresetPopover } from './BoardColorPicker'
 import { MakeIcon } from './boardMakeIcons'
 import {
-	PEN_PALETTES,
 	PEN_TOOLS,
-	PEN_WEIGHTS,
 	buildPenCursorCss,
-	colourHexFromId,
-	normalizeHex,
+	clampThickness,
+	isLightHex,
+	loadPenPresetStore,
 	recognizeSnappedShape,
 	sampleEllipsePoints,
-	type PenPaletteId,
+	savePenPresetStore,
+	thicknessToDotPx,
+	thicknessToTldrawSize,
+	type PenPreset,
+	type PenPresetStore,
 	type PenToolId,
-	type PenWeightId,
 } from './boardPen'
 
 export type DrawingToolId = PenToolId
 
-const PALETTE_KEY = 'board.pen.palette.v1'
-const CUSTOM_HEX_KEY = 'board.pen.canvas-hex.v1'
-
-function loadPaletteId(): PenPaletteId {
-	try {
-		const raw = localStorage.getItem(PALETTE_KEY)
-		if (raw === 'pastel' || raw === 'neon' || raw === 'studio') return raw
-	} catch { /* ignore */ }
-	return 'studio'
-}
-
-function savePaletteId(id: PenPaletteId) {
-	try { localStorage.setItem(PALETTE_KEY, id) } catch { /* ignore */ }
-}
-
-function loadSavedHex(fallback: string): string {
-	try {
-		const raw = localStorage.getItem(CUSTOM_HEX_KEY)
-		const valid = raw ? normalizeHex(raw) : null
-		if (valid) return valid
-	} catch { /* ignore */ }
-	return fallback
-}
-
-function saveSavedHex(hex: string) {
-	try { localStorage.setItem(CUSTOM_HEX_KEY, hex) } catch { /* ignore */ }
-}
-
-function WavyWeightIcon({ strokePx }: { strokePx: number }) {
-	return (
-		<svg width="20" height="16" viewBox="0 0 20 16" fill="none" aria-hidden="true">
-			<path
-				d="M2.5 11.2C4.6 4.2 7.2 4.2 9.8 8.2C12.4 12.2 15.2 12 17.5 5"
-				stroke="currentColor"
-				strokeWidth={strokePx}
-				strokeLinecap="round"
-			/>
-		</svg>
-	)
-}
-
-/** Shared 4-tool floating pen capsule used identically on the Canvas and inside Video Review. */
+/** Shared 3-tool + 3-preset Miro-inspired floating pen capsule used on Canvas and inside Video Review. */
 export function BoardPenBar({
 	activeTool,
-	colorHex,
-	weight,
+	presetStore,
 	onSelectTool,
-	onSelectColorHex,
-	onSelectWeight,
+	onSelectPreset,
+	onUpdatePreset,
 	onUndo,
 	canUndo = false,
 	popoverPlacement = 'above',
 	className = '',
 }: {
 	activeTool: PenToolId
-	colorHex: string
-	weight: PenWeightId
+	presetStore: PenPresetStore
 	onSelectTool: (id: PenToolId) => void
-	onSelectColorHex: (hex: string, tldrawColor?: string) => void
-	onSelectWeight: (id: PenWeightId) => void
+	onSelectPreset: (index: number) => void
+	onUpdatePreset: (index: number, patch: Partial<PenPreset>) => void
 	onUndo?: () => void
 	canUndo?: boolean
 	popoverPlacement?: 'above' | 'below'
 	className?: string
 }) {
-	const [paletteId, setPaletteId] = useState<PenPaletteId>(loadPaletteId)
-	const palette = PEN_PALETTES.find((p) => p.id === paletteId) ?? PEN_PALETTES[0]
-	const normalizedActive = normalizeHex(colorHex) ?? '#111111'
-	const matchesSwatch = palette.swatches.some((s) => s.hex.toLowerCase() === normalizedActive)
+	const [openIndex, setOpenIndex] = useState<number | null>(null)
 
-	const changePalette = (id: PenPaletteId) => {
-		setPaletteId(id)
-		savePaletteId(id)
-	}
+	// Close preset popover if switching to Eraser
+	useEffect(() => {
+		if (activeTool === 'eraser') setOpenIndex(null)
+	}, [activeTool])
 
 	return (
 		<div
@@ -125,58 +78,60 @@ export function BoardPenBar({
 					title={shortcut ? `${label} (${shortcut})` : label}
 					aria-label={`${label} tool`}
 					aria-pressed={activeTool === id}
-					onClick={() => onSelectTool(id)}
+					onClick={() => {
+						setOpenIndex(null)
+						onSelectTool(id)
+					}}
 				>
-					<MakeIcon name={icon} size={17} />
+					<MakeIcon name={icon} size={18} />
 				</button>
 			))}
 			{activeTool !== 'eraser' && (
 				<>
 					<span className="x4m-vsep" aria-hidden="true" />
-					<div className="x4m-weights" role="group" aria-label="Stroke weight">
-						{PEN_WEIGHTS.map(({ id, label, strokePx }) => (
-							<button
-								key={id}
-								type="button"
-								className="x4m-wt"
-								aria-label={`${label} stroke`}
-								title={`${label} ([ / ])`}
-								aria-pressed={weight === id}
-								onClick={() => onSelectWeight(id)}
-							>
-								<WavyWeightIcon strokePx={strokePx} />
-							</button>
-						))}
-					</div>
-					<span className="x4m-vsep" aria-hidden="true" />
-					<div className="x4m-colours" role="group" aria-label="Stroke colour">
-						{palette.swatches.map(({ id, label, hex, tldrawColor }) => {
-							const active = hex.toLowerCase() === normalizedActive
-							const ring = hex.toLowerCase() === '#ffffff' ? 'var(--x4-ink)' : hex
+					<div className="x4m-presets" role="group" aria-label="Pen presets">
+						{presetStore.presets.map((preset, idx) => {
+							const active = presetStore.active === idx
+							const dotPx = thicknessToDotPx(preset.thickness)
+							const light = isLightHex(preset.color)
 							return (
-								<button
-									key={id}
-									type="button"
-									className="x4m-dot"
-									aria-label={`Stroke colour: ${label.toLowerCase()}`}
-									title={label}
-									aria-pressed={active}
-									style={{ background: hex, '--ring-color': ring } as CSSProperties}
-									onClick={() => onSelectColorHex(hex, tldrawColor)}
-								/>
+								<div key={idx} className="x4m-pop-anchor">
+									<button
+										type="button"
+										className={`x4m-preset-spot ${active ? 'is-active' : ''}`}
+										aria-label={`Preset ${idx + 1} (${preset.thickness}px)`}
+										aria-pressed={active}
+										aria-expanded={openIndex === idx}
+										title={active ? `Thickness ${preset.thickness} · Click to customize` : `Preset ${idx + 1} (Thickness ${preset.thickness})`}
+										onClick={() => {
+											if (active) {
+												setOpenIndex((cur) => (cur === idx ? null : idx))
+											} else {
+												onSelectPreset(idx)
+												setOpenIndex(null)
+											}
+										}}
+									>
+										<i
+											className={light ? 'is-light' : ''}
+											style={{
+												width: dotPx,
+												height: dotPx,
+												backgroundColor: preset.color,
+											}}
+										/>
+									</button>
+									{openIndex === idx && (
+										<PenPresetPopover
+											preset={preset}
+											placement={popoverPlacement}
+											onChange={(patch) => onUpdatePreset(idx, patch)}
+											onClose={() => setOpenIndex(null)}
+										/>
+									)}
+								</div>
 							)
 						})}
-						<PenColorWheelButton
-							hex={normalizedActive}
-							isCustomActive={!matchesSwatch}
-							placement={popoverPlacement}
-							onChangeHex={(hex) => onSelectColorHex(hex)}
-						/>
-						<PenPaletteButton
-							paletteId={paletteId}
-							placement={popoverPlacement}
-							onSelectPalette={changePalette}
-						/>
 					</div>
 				</>
 			)}
@@ -245,7 +200,7 @@ function snapCanvasStroke(editor: Editor, shape: TLDrawShape | TLHighlightShape)
 }
 
 /** Finds the topmost unlocked image directly underneath a completed stroke and attaches the stroke to it. */
-function autoAttachStrokeToImage(editor: Editor, stroke: TLDrawShape | TLHighlightShape | TLArrowShape) {
+function autoAttachStrokeToImage(editor: Editor, stroke: TLDrawShape | TLHighlightShape) {
 	if (editor.getIsReadonly()) return
 	const live = editor.getShape(stroke.id)
 	if (!live) return
@@ -297,7 +252,7 @@ function autoAttachStrokeToImage(editor: Editor, stroke: TLDrawShape | TLHighlig
 		editor.groupShapes([targetImage.id, live.id])
 	}
 
-	if (['draw', 'highlight', 'arrow'].includes(keepTool)) {
+	if (keepTool === 'draw' || keepTool === 'highlight') {
 		editor.selectNone()
 		if (editor.getCurrentToolId() !== keepTool) editor.setCurrentTool(keepTool)
 	}
@@ -312,27 +267,32 @@ export function BoardDrawOptions({
 	activeTool: PenToolId
 	onSelectTool: (id: PenToolId) => void
 }) {
-	const rawSize = useValue('drawing size', () => editor.getStyleForNextShape(DefaultSizeStyle), [editor])
-	const rawColour = useValue('drawing colour', () => editor.getStyleForNextShape(DefaultColorStyle), [editor])
-	const [activeHex, setActiveHex] = useState<string>(() => loadSavedHex(colourHexFromId(rawColour)))
-	const activeHexRef = useRef(activeHex)
-	activeHexRef.current = activeHex
+	const [penStore, setPenStore] = useState<PenPresetStore>(() => loadPenPresetStore('canvas', 'draw'))
+	const [highlightStore, setHighlightStore] = useState<PenPresetStore>(() => loadPenPresetStore('canvas', 'highlight'))
 
-	const weight: PenWeightId = activeTool === 'highlight'
-		? (rawSize === 'm' ? 's' : rawSize === 'xl' ? 'l' : 'm')
-		: (rawSize === 's' ? 's' : rawSize === 'l' || rawSize === 'xl' ? 'l' : 'm')
+	const isHighlight = activeTool === 'highlight'
+	const currentStore = isHighlight ? highlightStore : penStore
+	const activePreset = currentStore.presets[currentStore.active] ?? currentStore.presets[0]
+	const activePresetRef = useRef(activePreset)
+	activePresetRef.current = activePreset
+
+	// Sync tldraw's DefaultSizeStyle whenever active tool or preset thickness changes.
+	useEffect(() => {
+		if (activeTool === 'eraser') return
+		editor.setStyleForNextShapes(DefaultSizeStyle, thicknessToTldrawSize(activePreset.thickness, isHighlight))
+	}, [editor, activeTool, activePreset.thickness, isHighlight])
 
 	// Apply live tool-icon + ink-color cursor directly onto the canvas container while drawing.
 	useEffect(() => {
 		const container = editor.getContainer()
-		const cursorCss = buildPenCursorCss(activeTool, activeHex)
+		const cursorCss = buildPenCursorCss(activeTool, activePreset.color)
 		container.style.setProperty('--board-pen-cursor', cursorCss)
 		container.dataset.penCursor = activeTool
 		return () => {
 			delete container.dataset.penCursor
 			container.style.removeProperty('--board-pen-cursor')
 		}
-	}, [editor, activeTool, activeHex])
+	}, [editor, activeTool, activePreset.color])
 
 	// Hold-to-Snap (live morph while holding) + Custom Hex ink tagging + Image Auto-Attach.
 	const holdRef = useRef<{ down: boolean; snapped: boolean; x: number; y: number; timer: number | null; shapeId: TLShapeId | null }>({
@@ -343,7 +303,6 @@ export function BoardDrawOptions({
 		timer: null,
 		shapeId: null,
 	})
-	const pendingArrowRef = useRef<TLShapeId | null>(null)
 
 	useEffect(() => {
 		const clearTimer = () => {
@@ -387,14 +346,6 @@ export function BoardDrawOptions({
 		const onUp = () => {
 			holdRef.current.down = false
 			clearTimer()
-			const arrowId = pendingArrowRef.current
-			if (arrowId) {
-				pendingArrowRef.current = null
-				queueMicrotask(() => {
-					const arrow = editor.getShape(arrowId)
-					if (arrow && arrow.type === 'arrow') autoAttachStrokeToImage(editor, arrow)
-				})
-			}
 		}
 
 		window.addEventListener('pointerdown', onDown, true)
@@ -403,18 +354,14 @@ export function BoardDrawOptions({
 		window.addEventListener('pointercancel', onUp, true)
 
 		const offCreate = editor.sideEffects.registerAfterCreateHandler('shape', (shape) => {
-			if (shape.type === 'draw' || shape.type === 'highlight' || shape.type === 'arrow') {
-				if (shape.type === 'draw' || shape.type === 'highlight') {
-					holdRef.current.shapeId = shape.id
-				} else if (holdRef.current.down) {
-					pendingArrowRef.current = shape.id
-				}
-				const hex = activeHexRef.current
+			if (shape.type === 'draw' || shape.type === 'highlight') {
+				holdRef.current.shapeId = shape.id
+				const hex = activePresetRef.current.color
 				const existing = (shape.meta as { boardColor?: string } | undefined)?.boardColor
 				if (hex && existing !== hex) {
 					queueMicrotask(() => {
 						const live = editor.getShape(shape.id)
-						if (live && (live.type === 'draw' || live.type === 'highlight' || live.type === 'arrow')) {
+						if (live && (live.type === 'draw' || live.type === 'highlight')) {
 							editor.run(() => {
 								editor.updateShape({ id: live.id, type: live.type, meta: { ...(live.meta ?? {}), boardColor: hex } })
 							}, { history: 'ignore' })
@@ -452,7 +399,39 @@ export function BoardDrawOptions({
 		}
 	}, [editor])
 
-	// [ and ] keyboard shortcuts step stroke weight down/up cleanly while drawing.
+	const updateStore = (updater: (prev: PenPresetStore) => PenPresetStore) => {
+		if (isHighlight) {
+			setHighlightStore((prev) => {
+				const next = updater(prev)
+				savePenPresetStore('canvas', 'highlight', next)
+				return next
+			})
+		} else {
+			setPenStore((prev) => {
+				const next = updater(prev)
+				savePenPresetStore('canvas', 'draw', next)
+				return next
+			})
+		}
+	}
+
+	const selectPreset = (index: number) => {
+		updateStore((prev) => ({ ...prev, active: index }))
+		editor.focus()
+	}
+
+	const updatePreset = (index: number, patch: Partial<PenPreset>) => {
+		updateStore((prev) => {
+			const presets = [...prev.presets] as [PenPreset, PenPreset, PenPreset]
+			presets[index] = {
+				color: patch.color ?? presets[index].color,
+				thickness: patch.thickness !== undefined ? clampThickness(patch.thickness) : presets[index].thickness,
+			}
+			return { ...prev, presets }
+		})
+	}
+
+	// [ and ] keyboard shortcuts step active preset thickness down/up cleanly while drawing.
 	useEffect(() => {
 		if (activeTool === 'eraser') return
 		const onKey = (event: KeyboardEvent) => {
@@ -460,42 +439,22 @@ export function BoardDrawOptions({
 			if (event.key !== '[' && event.key !== ']') return
 			const target = event.target as HTMLElement | null
 			if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
-			const idx = PEN_WEIGHTS.findIndex((w) => w.id === weight)
-			const nextIdx = Math.max(0, Math.min(PEN_WEIGHTS.length - 1, idx + (event.key === ']' ? 1 : -1)))
-			if (nextIdx === idx) return
 			event.preventDefault()
 			event.stopPropagation()
-			const nextW = PEN_WEIGHTS[nextIdx]
-			editor.setStyleForNextShapes(DefaultSizeStyle, activeTool === 'highlight' ? nextW.highlightSize : nextW.canvasSize)
+			const delta = event.key === ']' ? 1 : -1
+			updatePreset(currentStore.active, { thickness: clampThickness(activePresetRef.current.thickness + delta) })
 		}
 		window.addEventListener('keydown', onKey, true)
 		return () => window.removeEventListener('keydown', onKey, true)
-	}, [editor, activeTool, weight])
-
-	const selectWeight = (id: PenWeightId) => {
-		const spec = PEN_WEIGHTS.find((w) => w.id === id) ?? PEN_WEIGHTS[1]
-		editor.setStyleForNextShapes(DefaultSizeStyle, activeTool === 'highlight' ? spec.highlightSize : spec.canvasSize)
-		editor.focus()
-	}
-
-	const selectColorHex = (hex: string, tldrawColor?: string) => {
-		const clean = normalizeHex(hex) ?? '#111111'
-		setActiveHex(clean)
-		saveSavedHex(clean)
-		if (tldrawColor) {
-			editor.setStyleForNextShapes(DefaultColorStyle, tldrawColor as never)
-		}
-		editor.focus()
-	}
+	}, [activeTool, currentStore.active, isHighlight])
 
 	return (
 		<BoardPenBar
 			activeTool={activeTool}
-			colorHex={activeHex}
-			weight={weight}
+			presetStore={currentStore}
 			onSelectTool={onSelectTool}
-			onSelectColorHex={selectColorHex}
-			onSelectWeight={selectWeight}
+			onSelectPreset={selectPreset}
+			onUpdatePreset={updatePreset}
 		/>
 	)
 }

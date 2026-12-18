@@ -1,52 +1,55 @@
-// Figma-style HSB Color Wheel + Hex + Eyedropper + Curated Palette switcher for BoardPenBar.
+// Miro-inspired Thickness + Default Colors + Custom Color Wheel/Eyedropper popover
+// anchored directly to the active Pen / Highlighter preset spot.
 import { useEffect, useRef, useState } from 'react'
-import { Check, Palette, Pipette } from 'lucide-react'
+import { Check, Pipette, Plus } from 'lucide-react'
 import {
-	PEN_PALETTES,
+	PEN_DEFAULT_COLORS,
+	clampThickness,
 	hexToHsv,
 	hsvToHex,
+	isLightHex,
 	normalizeHex,
-	type PenPaletteId,
+	type PenPreset,
 } from './boardPen'
 
-const RECENT_COLORS_KEY = 'board.pen.recent-colors.v1'
+const CUSTOM_COLORS_KEY = 'board.pen.recent-colors.v1'
 
-function loadRecentColors(): string[] {
+function loadCustomColors(): string[] {
 	try {
-		const raw = localStorage.getItem(RECENT_COLORS_KEY)
+		const raw = localStorage.getItem(CUSTOM_COLORS_KEY)
 		if (!raw) return []
 		const parsed = JSON.parse(raw)
 		if (Array.isArray(parsed)) {
-			return parsed.filter((c): c is string => typeof c === 'string' && Boolean(normalizeHex(c))).slice(0, 6)
+			return parsed.filter((c): c is string => typeof c === 'string' && Boolean(normalizeHex(c))).slice(0, 10)
 		}
 	} catch { /* ignore */ }
 	return []
 }
 
-function saveRecentColor(hex: string): string[] {
+function saveCustomColor(hex: string): string[] {
 	const clean = normalizeHex(hex)
-	if (!clean) return loadRecentColors()
-	const next = [clean, ...loadRecentColors().filter((c) => c !== clean)].slice(0, 6)
-	try { localStorage.setItem(RECENT_COLORS_KEY, JSON.stringify(next)) } catch { /* ignore */ }
+	if (!clean) return loadCustomColors()
+	const next = [clean, ...loadCustomColors().filter((c) => c !== clean)].slice(0, 10)
+	try { localStorage.setItem(CUSTOM_COLORS_KEY, JSON.stringify(next)) } catch { /* ignore */ }
 	return next
 }
 
-export function PenColorWheelButton({
-	hex,
-	isCustomActive,
-	onChangeHex,
+export function PenPresetPopover({
+	preset,
+	onChange,
+	onClose,
 	placement = 'above',
 }: {
-	hex: string
-	isCustomActive: boolean
-	onChangeHex: (hex: string) => void
+	preset: PenPreset
+	onChange: (patch: Partial<PenPreset>) => void
+	onClose: () => void
 	placement?: 'above' | 'below'
 }) {
-	const [open, setOpen] = useState(false)
-	const [hsv, setHsv] = useState(() => hexToHsv(hex))
-	const [hexInput, setHexInput] = useState(hex.toUpperCase())
-	const [recent, setRecent] = useState<string[]>(loadRecentColors)
-	const wrapRef = useRef<HTMLDivElement>(null)
+	const [showCustomPicker, setShowCustomPicker] = useState(false)
+	const [hsv, setHsv] = useState(() => hexToHsv(preset.color))
+	const [hexInput, setHexInput] = useState(preset.color.toUpperCase())
+	const [customColors, setCustomColors] = useState<string[]>(loadCustomColors)
+	const popRef = useRef<HTMLDivElement>(null)
 	const svRef = useRef<HTMLDivElement>(null)
 	const hueRef = useRef<HTMLDivElement>(null)
 	const eyeDropper = typeof window !== 'undefined'
@@ -54,19 +57,22 @@ export function PenColorWheelButton({
 		: undefined
 
 	useEffect(() => {
-		setHsv(hexToHsv(hex))
-		setHexInput(hex.toUpperCase())
-	}, [hex])
+		setHsv(hexToHsv(preset.color))
+		setHexInput(preset.color.toUpperCase())
+	}, [preset.color])
 
 	useEffect(() => {
-		if (!open) return
 		const onDown = (event: PointerEvent) => {
-			if (wrapRef.current && !wrapRef.current.contains(event.target as Node)) setOpen(false)
+			const target = event.target as HTMLElement | null
+			if (!target) return
+			if (popRef.current?.contains(target)) return
+			if (target.closest('.x4m-preset-spot')) return
+			onClose()
 		}
 		const onKey = (event: KeyboardEvent) => {
 			if (event.key === 'Escape') {
 				event.stopPropagation()
-				setOpen(false)
+				onClose()
 			}
 		}
 		window.addEventListener('pointerdown', onDown, true)
@@ -75,14 +81,14 @@ export function PenColorWheelButton({
 			window.removeEventListener('pointerdown', onDown, true)
 			window.removeEventListener('keydown', onKey, true)
 		}
-	}, [open])
+	}, [onClose])
 
 	const applyHsv = (nextH: number, nextS: number, nextV: number, persist = false) => {
 		setHsv({ h: nextH, s: nextS, v: nextV })
 		const nextHex = hsvToHex(nextH, nextS, nextV)
 		setHexInput(nextHex.toUpperCase())
-		onChangeHex(nextHex)
-		if (persist) setRecent(saveRecentColor(nextHex))
+		onChange({ color: nextHex })
+		if (persist) setCustomColors(saveCustomColor(nextHex))
 	}
 
 	const startSvDrag = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -128,173 +134,148 @@ export function PenColorWheelButton({
 		window.addEventListener('pointerup', onUp)
 	}
 
+	const activeHex = normalizeHex(preset.color) ?? '#111111'
 	const pureHueHex = hsvToHex(hsv.h, 1, 1)
 
 	return (
-		<div ref={wrapRef} className="x4m-pop-anchor">
-			<button
-				type="button"
-				className={`x4m-dot x4m-wheel ${isCustomActive ? 'is-custom-on' : ''}`}
-				aria-label="Custom colour picker"
-				aria-expanded={open}
-				title="Custom colour"
-				style={isCustomActive ? ({ '--ring-color': hex } as React.CSSProperties) : undefined}
-				onClick={() => setOpen((v) => !v)}
-			/>
-			{open && (
-				<div className={`x4m-color-pop is-${placement}`} role="dialog" aria-label="Custom colour picker" onPointerDown={(e) => e.stopPropagation()}>
-					<div
-						ref={svRef}
-						className="x4m-sv-pad"
-						style={{ backgroundColor: pureHueHex }}
-						onPointerDown={startSvDrag}
-					>
-						<i
-							className="x4m-sv-knob"
-							style={{
-								left: `${hsv.s * 100}%`,
-								top: `${(1 - hsv.v) * 100}%`,
-								backgroundColor: hex,
-							}}
-						/>
-					</div>
-					<div ref={hueRef} className="x4m-hue-bar" onPointerDown={startHueDrag}>
-						<i className="x4m-hue-knob" style={{ left: `${(hsv.h / 360) * 100}%`, backgroundColor: pureHueHex }} />
-					</div>
-					<div className="x4m-hex-row">
-						<span className="x4m-hex-preview" style={{ backgroundColor: hex }} />
-						<input
-							type="text"
-							value={hexInput}
-							aria-label="Hex colour"
-							spellCheck={false}
-							maxLength={7}
-							onChange={(e) => {
-								const raw = e.target.value
-								setHexInput(raw)
-								const valid = normalizeHex(raw)
-								if (valid) {
-									setHsv(hexToHsv(valid))
-									onChangeHex(valid)
-									setRecent(saveRecentColor(valid))
-								}
-							}}
-						/>
-						{eyeDropper && (
+		<div
+			ref={popRef}
+			className={`x4m-preset-pop is-${placement}`}
+			role="dialog"
+			aria-label="Pen thickness and colour"
+			onPointerDown={(e) => e.stopPropagation()}
+		>
+			<div className="x4m-preset-sec">
+				<div className="x4m-preset-head">
+					<span>Thickness</span>
+					<strong className="x4m-thickness-val">{preset.thickness}</strong>
+				</div>
+				<input
+					type="range"
+					className="x4m-thickness-slider"
+					aria-label="Stroke thickness"
+					min={1}
+					max={16}
+					step={1}
+					value={preset.thickness}
+					onChange={(e) => onChange({ thickness: clampThickness(e.target.valueAsNumber) })}
+				/>
+			</div>
+
+			<div className="x4m-preset-sec">
+				<div className="x4m-preset-head">
+					<span>Default colors</span>
+				</div>
+				<div className="x4m-swatch-grid" role="group" aria-label="Default colours">
+					{PEN_DEFAULT_COLORS.map(({ hex, label }) => {
+						const selected = hex.toLowerCase() === activeHex
+						const light = isLightHex(hex)
+						return (
 							<button
+								key={hex}
 								type="button"
-								className="x4m-ib is-sm"
-								aria-label="Pick colour from screen"
-								title="Eyedropper"
-								onClick={() => {
-									void new eyeDropper().open().then(({ sRGBHex }) => {
-										const valid = normalizeHex(sRGBHex)
-										if (valid) {
-											setHsv(hexToHsv(valid))
-											setHexInput(valid.toUpperCase())
-											onChangeHex(valid)
-											setRecent(saveRecentColor(valid))
-										}
-									}, () => {})
-								}}
+								className={`x4m-swatch ${selected ? 'is-selected' : ''} ${light ? 'is-light' : ''}`}
+								aria-label={`Colour: ${label}`}
+								aria-pressed={selected}
+								title={label}
+								style={{ backgroundColor: hex }}
+								onClick={() => onChange({ color: hex })}
 							>
-								<Pipette size={14} />
+								{selected && <Check size={14} strokeWidth={2.4} />}
 							</button>
-						)}
-					</div>
-					{recent.length > 0 && (
-						<div className="x4m-recent-row" role="group" aria-label="Recent custom colours">
-							{recent.map((c) => (
+						)
+					})}
+				</div>
+			</div>
+
+			<div className="x4m-preset-sec">
+				<div className="x4m-preset-head">
+					<span>Custom colors</span>
+					<button
+						type="button"
+						className={`x4m-custom-toggle ${showCustomPicker ? 'is-on' : ''}`}
+						aria-label="Pick custom colour"
+						aria-expanded={showCustomPicker}
+						onClick={() => setShowCustomPicker((v) => !v)}
+					>
+						<Plus size={12} /> Pick
+					</button>
+				</div>
+
+				{customColors.length > 0 && (
+					<div className="x4m-custom-row" role="group" aria-label="Saved custom colours">
+						{customColors.map((c) => {
+							const selected = c.toLowerCase() === activeHex
+							const light = isLightHex(c)
+							return (
 								<button
 									key={c}
 									type="button"
-									className="x4m-recent-dot"
-									aria-label={`Recent colour ${c}`}
+									className={`x4m-swatch is-sm ${selected ? 'is-selected' : ''} ${light ? 'is-light' : ''}`}
+									aria-label={`Custom colour ${c}`}
 									title={c.toUpperCase()}
 									style={{ backgroundColor: c }}
-									onClick={() => {
-										setHsv(hexToHsv(c))
-										setHexInput(c.toUpperCase())
-										onChangeHex(c)
-									}}
-								/>
-							))}
+									onClick={() => onChange({ color: c })}
+								>
+									{selected && <Check size={12} strokeWidth={2.4} />}
+								</button>
+							)
+						})}
+					</div>
+				)}
+
+				{showCustomPicker && (
+					<div className="x4m-custom-picker">
+						<div ref={svRef} className="x4m-sv-pad" style={{ backgroundColor: pureHueHex }} onPointerDown={startSvDrag}>
+							<i className="x4m-sv-knob" style={{ left: `${hsv.s * 100}%`, top: `${(1 - hsv.v) * 100}%`, backgroundColor: activeHex }} />
 						</div>
-					)}
-				</div>
-			)}
-		</div>
-	)
-}
-
-export function PenPaletteButton({
-	paletteId,
-	onSelectPalette,
-	placement = 'above',
-}: {
-	paletteId: PenPaletteId
-	onSelectPalette: (id: PenPaletteId) => void
-	placement?: 'above' | 'below'
-}) {
-	const [open, setOpen] = useState(false)
-	const wrapRef = useRef<HTMLDivElement>(null)
-
-	useEffect(() => {
-		if (!open) return
-		const onDown = (event: PointerEvent) => {
-			if (wrapRef.current && !wrapRef.current.contains(event.target as Node)) setOpen(false)
-		}
-		const onKey = (event: KeyboardEvent) => {
-			if (event.key === 'Escape') {
-				event.stopPropagation()
-				setOpen(false)
-			}
-		}
-		window.addEventListener('pointerdown', onDown, true)
-		window.addEventListener('keydown', onKey, true)
-		return () => {
-			window.removeEventListener('pointerdown', onDown, true)
-			window.removeEventListener('keydown', onKey, true)
-		}
-	}, [open])
-
-	return (
-		<div ref={wrapRef} className="x4m-pop-anchor">
-			<button
-				type="button"
-				className={`x4m-ib x4m-palette-btn ${open ? 'is-on' : ''}`}
-				aria-label="Colour palettes"
-				aria-expanded={open}
-				title="Colour palettes"
-				onClick={() => setOpen((v) => !v)}
-			>
-				<Palette size={16} />
-			</button>
-			{open && (
-				<div className={`x4m-palette-pop is-${placement}`} role="menu" aria-label="Colour palettes" onPointerDown={(e) => e.stopPropagation()}>
-					{PEN_PALETTES.map((pal) => (
-						<button
-							key={pal.id}
-							type="button"
-							role="menuitemradio"
-							aria-checked={paletteId === pal.id}
-							className="x4m-palette-row"
-							onClick={() => {
-								onSelectPalette(pal.id)
-								setOpen(false)
-							}}
-						>
-							<span className="x4m-palette-name">{pal.name}</span>
-							<span className="x4m-palette-dots">
-								{pal.swatches.slice(0, 6).map((sw) => (
-									<i key={sw.id} style={{ backgroundColor: sw.hex }} />
-								))}
-							</span>
-							{paletteId === pal.id && <Check size={13} className="x4m-palette-check" />}
-						</button>
-					))}
-				</div>
-			)}
+						<div ref={hueRef} className="x4m-hue-bar" onPointerDown={startHueDrag}>
+							<i className="x4m-hue-knob" style={{ left: `${(hsv.h / 360) * 100}%`, backgroundColor: pureHueHex }} />
+						</div>
+						<div className="x4m-hex-row">
+							<span className="x4m-hex-preview" style={{ backgroundColor: activeHex }} />
+							<input
+								type="text"
+								value={hexInput}
+								aria-label="Hex colour"
+								spellCheck={false}
+								maxLength={7}
+								onChange={(e) => {
+									const raw = e.target.value
+									setHexInput(raw)
+									const valid = normalizeHex(raw)
+									if (valid) {
+										setHsv(hexToHsv(valid))
+										onChange({ color: valid })
+										setCustomColors(saveCustomColor(valid))
+									}
+								}}
+							/>
+							{eyeDropper && (
+								<button
+									type="button"
+									className="x4m-ib is-sm"
+									aria-label="Pick colour from screen"
+									title="Eyedropper"
+									onClick={() => {
+										void new eyeDropper().open().then(({ sRGBHex }) => {
+											const valid = normalizeHex(sRGBHex)
+											if (valid) {
+												setHsv(hexToHsv(valid))
+												setHexInput(valid.toUpperCase())
+												onChange({ color: valid })
+												setCustomColors(saveCustomColor(valid))
+											}
+										}, () => {})
+									}}
+								>
+									<Pipette size={14} />
+								</button>
+							)}
+						</div>
+					</div>
+				)}
+			</div>
 		</div>
 	)
 }
