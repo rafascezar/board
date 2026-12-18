@@ -5,6 +5,7 @@ export interface ParsedTldrawLicenseInfo {
 	isDomainValid: boolean
 	isExpired: boolean
 	issue: string | null
+	shortIssue: string | null
 }
 
 const FLAG_EVALUATION = 1 << 4
@@ -71,6 +72,7 @@ export function inspectTldrawLicense(licenseKey: string): ParsedTldrawLicenseInf
 				isDomainValid: false,
 				isExpired: false,
 				issue: 'The saved tldraw license key format is invalid.',
+				shortIssue: 'Invalid tldraw license key',
 			}
 		}
 
@@ -100,11 +102,15 @@ export function inspectTldrawLicense(licenseKey: string): ParsedTldrawLicenseInf
 		}
 
 		let issue: string | null = null
+		let shortIssue: string | null = null
 		if (!dev && !isDomainValid) {
 			const hostSummary = hosts.length ? hosts.join(', ') : 'no domains'
 			issue = `Your tldraw license covers ${hostSummary}, not ${currentHost}. Update your key to include ${currentHost} so the canvas and uploads stay active.`
+			shortIssue = `tldraw license doesn’t cover ${currentHost}`
 		} else if (!dev && isExpired && validExpiry) {
-			issue = `Your tldraw ${isEvaluation ? 'evaluation ' : ''}license expired on ${validExpiry.toISOString().slice(0, 10)}. Paste an updated key to keep editing and uploading.`
+			const dateStr = validExpiry.toISOString().slice(0, 10)
+			issue = `Your tldraw ${isEvaluation ? 'evaluation ' : ''}license expired on ${dateStr}. Paste an updated key to keep editing and uploading.`
+			shortIssue = `tldraw license expired (${dateStr})`
 		}
 
 		return {
@@ -114,6 +120,7 @@ export function inspectTldrawLicense(licenseKey: string): ParsedTldrawLicenseInf
 			isDomainValid,
 			isExpired,
 			issue,
+			shortIssue,
 		}
 	} catch {
 		return {
@@ -123,6 +130,7 @@ export function inspectTldrawLicense(licenseKey: string): ParsedTldrawLicenseInf
 			isDomainValid: false,
 			isExpired: false,
 			issue: 'Could not read the saved tldraw license key. Paste a fresh key to continue.',
+			shortIssue: 'Invalid tldraw license key',
 		}
 	}
 }

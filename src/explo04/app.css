@@ -421,6 +421,73 @@ html.is-dark-board .x4-seg > .is-on { background: var(--x4-surface-3); }
 .x4-cloud-row-copy { flex: 1; min-width: 0; display: grid; }
 .x4-cloud-row-copy > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .x4-cloud-row-copy > small { color: var(--x4-ink-3); font-size: 11px; }
+
+/* Inline 40px header warning capsule (matches top bar pill baseline) */
+.board-view .board-header-notice {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	height: var(--ds-pill-h);
+	min-width: 0;
+	max-width: min(520px, 100%);
+	margin-right: auto;
+	padding: 0 4px 0 12px;
+	border: 1px solid rgb(161 98 7 / 24%);
+	border-radius: var(--ds-radius-pill);
+	background: #fefce8;
+	box-shadow: var(--ds-shadow-glass);
+	color: #713f12;
+	font-size: 12.5px;
+	line-height: 1;
+	pointer-events: auto;
+}
+.board-view .board-header-notice-dot {
+	flex: none;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: #ca8a04;
+}
+.board-view .board-header-notice > span {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.board-view .board-header-notice > button {
+	flex: none;
+	height: var(--ds-btn-h);
+	padding: 0 12px;
+	border: 1px solid rgb(161 98 7 / 18%);
+	border-radius: var(--ds-radius-pill);
+	background: #ffffff;
+	color: #713f12;
+	font: inherit;
+	font-size: 12px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: background 140ms ease, border-color 140ms ease;
+}
+.board-view .board-header-notice > button:hover {
+	background: #fef9c3;
+	border-color: rgb(161 98 7 / 32%);
+}
+html.is-dark-board .board-view .board-header-notice {
+	border-color: rgb(250 204 21 / 22%);
+	background: #27200e;
+	color: #fde68a;
+}
+html.is-dark-board .board-view .board-header-notice-dot {
+	background: #facc15;
+}
+html.is-dark-board .board-view .board-header-notice > button {
+	border-color: rgb(250 204 21 / 22%);
+	background: #3a2f14;
+	color: #fef3c7;
+}
+html.is-dark-board .board-view .board-header-notice > button:hover {
+	background: #4b3c18;
+}
 .x4-toasts { position: fixed; z-index: 3000; left: 50%; transform: translateX(-50%); bottom: 92px; display: grid; justify-items: center; gap: 8px; pointer-events: none; width: min(540px, 94vw); }
 .x4-toast { pointer-events: auto; max-width: 100%; box-sizing: border-box; padding: 8px 14px; min-height: 44px; background: var(--x4-ink); color: var(--x4-on-ink); font-size: 13px; border-radius: 22px; box-shadow: var(--x4-pop); }
 .x4-toast.is-light { color: var(--x4-ink); background: var(--x4-surface); }

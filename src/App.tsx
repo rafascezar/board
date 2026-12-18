@@ -498,11 +498,19 @@ function App() {
 	const syncProblem = cloudStatus && cloudStatus !== 'Synced' && cloudStatus !== 'Changes pending'
 	const licenseIssue = licenseCheck?.issue
 		?? (tldrawGated ? `tldraw disabled the canvas on ${window.location.hostname} because the license key was rejected or expired.` : null)
+	const licenseShortIssue = licenseCheck?.shortIssue
+		?? (tldrawGated ? `tldraw license rejected on ${window.location.hostname}` : null)
+	const openLicenseEditor = () => { setLicenseDraft(''); setLicenseError(''); setEditingLicense(true) }
 	const licenseNotice = licenseIssue && <div className="board-sync-notice" role="alert">
 		<span>{licenseIssue}</span>
-		<button className="x4-btn is-xs" type="button" onClick={() => { setLicenseDraft(''); setLicenseError(''); setEditingLicense(true) }}>
+		<button className="x4-btn is-xs" type="button" onClick={openLicenseEditor}>
 			Update license
 		</button>
+	</div>
+	const licenseHeaderPill = licenseIssue && <div className="board-header-notice" role="alert" title={licenseIssue}>
+		<i className="board-header-notice-dot" aria-hidden="true" />
+		<span>{licenseShortIssue ?? licenseIssue}</span>
+		<button type="button" onClick={openLicenseEditor}>Update license</button>
 	</div>
 	const syncNotice = syncProblem && <div className="board-sync-notice" role="status">
 		<span>{cloudStatus}</span>
@@ -1211,6 +1219,7 @@ function App() {
 					</div>
 					{editor && <BoardPages editor={editor} />}
 				</div>
+				{licenseHeaderPill}
 				<div className="board-header-actions">
 						<Button className="whiteboard-sync" variant="ghost" size="sm" type="button" onClick={() => setShowCloud(true)} aria-label="Cloud sync" title={cloudLabel} data-synced={cloudLabel === 'Synced'}>
 						{cloudLabel === 'Synced' ? <Check size={15} /> : <Cloud size={15} />}<span>{cloudLabel}</span>
@@ -1244,7 +1253,6 @@ function App() {
 						if (fileDragDepth.current === 0) setIsFileOverCanvas(false)
 					}}>
 					{isFileOverCanvas && <div className="board-drop-cue" role="status">Drop files on the canvas</div>}
-					{licenseNotice}
 					{syncNotice}
 					{folderProgress && (
 						<div className="board-folder-progress" role="status" aria-live="polite">
