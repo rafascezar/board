@@ -1794,10 +1794,36 @@ html.is-dark-board .board-grid-pattern.is-lines { stroke: rgb(255 255 255 / 5%);
 	pointer-events: auto;
 	box-shadow: 0 8px 24px rgb(0 0 0 / 24%);
 }
-.board-video-note[data-done='true'] .board-video-note-text {
-	color: rgb(255 255 255 / 50%);
-	text-decoration: line-through;
+.board-video-marks {
+	top: 38px;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 2px;
+	max-height: min(40%, 240px);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	font-family: var(--ds-font);
 }
+.board-video-mark {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	border-radius: 8px;
+}
+.board-video-mark[aria-current=true] { background: rgb(255 255 255 / 17%); }
+.board-video-note .board-video-jump {
+	display: flex;
+	flex: 1;
+	min-width: 0;
+	width: auto;
+	height: 28px;
+	gap: 6px;
+	padding-left: 3px;
+	font: inherit;
+	color: inherit;
+}
+.board-video-jump .board-video-note-tc { margin-left: auto; }
+.board-video-mark[data-done=true] .board-video-note-text { opacity: .65; text-decoration: line-through; }
 .board-video-note-n {
 	flex-shrink: 0;
 	display: grid;

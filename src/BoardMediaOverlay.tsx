@@ -635,8 +635,14 @@ function VideoControl({
 
 	const pct = (t: number) => `${duration > 0 ? Math.min(100, Math.max(0, (t / duration) * 100)) : 0}%`
 	const frameTolerance = Math.max(1 / fpsRef.current, 0.05)
-	const noteHere = !playing && !composing ? review.notes.find(n => Math.abs(n.t - currentTime) <= frameTolerance) : undefined
-	const noteNumber = (id: string) => review.notes.findIndex(n => n.id === id) + 1
+	const [chosenMark, setChosenMark] = useState<string>()
+	const nearby = !playing && !composing ? review.notes.filter(n => Math.abs(n.t - currentTime) <= frameTolerance) : []
+	const noteHere = nearby.find(n => n.id === chosenMark) ?? nearby[0]
+	const jumpToMark = (note: typeof review.notes[number]) => {
+		setChosenMark(note.id)
+		seekTo(note.t)
+	}
+	const selected = useValue('video selected', () => editor.getOnlySelectedShapeId() === shape.id, [editor, shape.id])
 	const saveDraft = () => {
 		addNote(editor, shape, noteTimeRef.current, draft, strokes)
 		setComposing(false)
@@ -664,13 +670,22 @@ function VideoControl({
 					<button type="submit" disabled={!draft.trim() && !strokes.length} aria-label="Save note" title="Save note (Enter)"><Check size={13} /></button>
 				</form>
 			)}
-			{noteHere && (
-				<div className="board-video-note" data-done={noteHere.done ? 'true' : undefined} onPointerDown={e => e.stopPropagation()}>
-					<span className="board-video-note-n">{noteNumber(noteHere.id)}</span>
-					<span className="board-video-note-text">{noteHere.text || 'Drawing'}</span>
-					<button type="button" aria-label={noteHere.done ? 'Reopen note' : 'Resolve note'} title={noteHere.done ? 'Reopen' : 'Resolve'}
-						onClick={() => toggleNoteDone(editor, shape, noteHere.id)}><Check size={12} /></button>
-					<button type="button" aria-label="Delete note" title="Delete note" onClick={() => deleteNote(editor, shape, noteHere.id)}><Trash2 size={12} /></button>
+			{!playing && !composing && review.notes.length > 0 && (selected || reviewing || noteHere) && (
+				<div className="board-video-note board-video-marks" role="list" aria-label="Video marks"
+					onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()} onWheel={e => e.stopPropagation()}>
+					{review.notes.map((note, index) => (selected || reviewing || noteHere?.id === note.id) && (
+						<div key={note.id} className="board-video-mark" role="listitem" aria-current={noteHere?.id === note.id}
+							data-done={note.done || undefined}>
+							<button type="button" className="board-video-jump" onClick={() => jumpToMark(note)} title={note.text || 'Drawing'}>
+								<span className="board-video-note-n">{index + 1}</span>
+								<span className="board-video-note-text">{note.text || 'Drawing'}</span>
+								<span className="board-video-note-tc">{formatTimecode(note.t, fpsRef.current)}</span>
+							</button>
+							<button type="button" aria-label={note.done ? 'Reopen note' : 'Resolve note'} title={note.done ? 'Reopen' : 'Resolve'}
+								onClick={() => toggleNoteDone(editor, shape, note.id)}><Check size={12} /></button>
+							<button type="button" aria-label="Delete note" title="Delete note" onClick={() => deleteNote(editor, shape, note.id)}><Trash2 size={12} /></button>
+						</div>
+					))}
 				</div>
 			)}
 			{!playing && (
@@ -775,7 +790,7 @@ function VideoControl({
 						{duration > 0 && review.notes.map((note, i) => (
 							<button key={note.id} type="button" className="board-media-marker" data-done={note.done ? 'true' : undefined}
 							style={{ left: pct(note.t) }} aria-label={`Note ${i + 1}: ${note.text || 'Drawing'}`} title={`${i + 1} · ${note.text || 'Drawing'}`}
-								onClick={(e) => { e.currentTarget.blur(); seekTo(note.t) }} />
+								onClick={(e) => { e.currentTarget.blur(); jumpToMark(note) }} />
 						))}
 					</div>
 					<span className="board-media-time is-video" title={`Frame ${Math.round(currentTime * fpsRef.current) + 1} · ${fpsRef.current} fps · ${formatPreciseTime(currentTime)}`}>

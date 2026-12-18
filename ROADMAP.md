@@ -541,3 +541,8 @@ Rechecked the annotated Arrange reference against Live App Review. The developme
 
 - At `0b315e3`, the Windows Tauri WebView2 running the development frontend showed the paused scrub thumbnail and timecode on a generated MP4. In Video Review, the marked In/Out range downloaded to disk and decoded as a seven-frame, 320 × 180 GIF. Fit Board could place the scrub track behind the bottom tool dock. At 100% zoom the track was accessible.
 - The packaged Windows binary launched. The tldraw license requirement blanked the canvas in the isolated profile, so the review workflow was verified with the development frontend in the native shell. The Windows installers and Intel Mac DMG built successfully in Actions run `50207901206`. Mac runtime testing and a licensed Windows packaged workflow check remain open.
+
+### Explo_04 · Clickable video marks and desktop design sweep
+
+- Selected paused videos list marks by time. Verified jumping between distinct times and duplicate timestamps, resolving, reopening and deleting in Edge with generated video. Production app build passed.
+- Checked typography and horizontal overflow across 25 reference screens and 12 live routes at 1512 × 982. Edge reported DM Sans glyphs on Boards, Layers and dark History. Empty test boards limited comparisons of media-dependent states. Native and phone layouts were not retested.
