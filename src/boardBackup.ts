@@ -44,6 +44,40 @@ function readLocalMedia(db: IDBDatabase, id: string): Promise<Blob | undefined> 
 	})
 }
 
+export async function listLocalMediaIds(persistenceKey: string): Promise<Set<string>> {
+	let db: IDBDatabase
+	try {
+		db = await openBoardDatabase(persistenceKey)
+	} catch {
+		return new Set()
+	}
+	try {
+		return await new Promise<Set<string>>((resolve, reject) => {
+			const request = db.transaction('assets').objectStore('assets').getAllKeys()
+			request.onsuccess = () => resolve(new Set((request.result as unknown[]).map(String)))
+			request.onerror = () => reject(request.error)
+		})
+	} finally {
+		db.close()
+	}
+}
+
+export async function writeLocalMediaFiles(persistenceKey: string, files: Map<string, File>): Promise<void> {
+	if (files.size === 0) return
+	const db = await openBoardDatabase(persistenceKey, true)
+	try {
+		await new Promise<void>((resolve, reject) => {
+			const tx = db.transaction('assets', 'readwrite')
+			tx.oncomplete = () => resolve()
+			tx.onabort = () => reject(tx.error ?? new Error('Saving synced media failed.'))
+			const store = tx.objectStore('assets')
+			for (const [id, file] of files) store.put(file, id)
+		})
+	} finally {
+		db.close()
+	}
+}
+
 function readStoredDocument(db: IDBDatabase): Promise<TLStoreSnapshot> {
 	return new Promise((resolve, reject) => {
 		const tx = db.transaction(['records', 'schema'])

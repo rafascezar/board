@@ -1,5 +1,5 @@
 import type { Editor } from 'tldraw'
-import { collectBoardBackup, restoreBoardParts, type BackupManifest } from './boardBackup'
+import { collectBoardBackup, listLocalMediaIds, restoreBoardParts, writeLocalMediaFiles, type BackupManifest } from './boardBackup'
 import type { BoardMeta } from './boards'
 
 export const DEFAULT_CLOUD_ENDPOINT = 'https://board.orafacezar.workers.dev'
@@ -547,4 +547,65 @@ export async function pullCloudBoard(
 
 	const local = await restoreBoardParts(manifest, async (_entry, index) => blobs[index])
 	return { ...local, cloudDirty: null, cloud: { id: remote.id, rev } }
+}
+
+/**
+ * Fetches a newer cloud revision for a board already on this device,
+ * downloading ONLY media blobs that are not yet cached in the board's IndexedDB.
+ */
+export async function pullCloudBoardDelta(
+	remote: CloudBoard,
+	board: BoardMeta,
+	onMediaProgress?: (completed: number, total: number) => void,
+): Promise<{ rev: string; manifest: BackupManifest }> {
+	const response = await requireSuccess(await cloudFetch(boardPath(remote.id)))
+	const rev = response.headers.get('Board-Revision')
+		|| response.headers.get('ETag')?.replace(/^(?:W\/)?"/, '').replace(/"$/, '')
+	const { manifest, hashes } = await response.json() as { manifest?: BackupManifest; hashes?: string[] }
+	if (!rev || !manifest || !Array.isArray(hashes) || hashes.length !== manifest.media?.length
+		|| !hashes.every((hash) => typeof hash === 'string' && validHash.test(hash))) {
+		throw new Error('This cloud board has incomplete media information.')
+	}
+
+	const existing = await listLocalMediaIds(board.persistenceKey)
+	const missingIndexes: number[] = []
+	for (let i = 0; i < manifest.media.length; i += 1) {
+		if (!existing.has(manifest.media[i].id)) missingIndexes.push(i)
+	}
+
+	if (missingIndexes.length > 0) {
+		const downloaded = new Map<string, File>()
+		let completed = 0
+		let next = 0
+		let failure: unknown
+		onMediaProgress?.(0, missingIndexes.length)
+
+		const worker = async () => {
+			while (next < missingIndexes.length && !failure) {
+				const idx = missingIndexes[next++]
+				try {
+					const entry = manifest.media[idx]
+					const file = await requireSuccess(await cloudFetch(mediaPath(hashes[idx])))
+					const media = await file.blob()
+					if (media.size !== entry.size || await contentHash(media) !== hashes[idx]) {
+						throw new Error('Cloud media could not be verified.')
+					}
+					const assetRecord = manifest.document.store[entry.id as keyof typeof manifest.document.store] as
+						| { props?: { name?: string } }
+						| undefined
+					const fileName = assetRecord?.props?.name || entry.id
+					downloaded.set(entry.id, new File([media], fileName, { type: entry.type }))
+					onMediaProgress?.(++completed, missingIndexes.length)
+				} catch (error) {
+					failure = error ?? new Error('Cloud media download failed.')
+				}
+			}
+		}
+
+		await Promise.all(Array.from({ length: Math.min(6, missingIndexes.length) }, worker))
+		if (failure) throw failure
+		await writeLocalMediaFiles(board.persistenceKey, downloaded)
+	}
+
+	return { rev, manifest }
 }

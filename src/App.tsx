@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import * as Dropdown from '@radix-ui/react-dropdown-menu'
 import { boardThemes, boardOverlays } from './BoardGuides'
 import './boardGroups'
-import { createShapeId, getUserPreferences, Tldraw, useTldrawCurrentUser, type Editor, type TLAssetId, type TLComponents, type TLShapeId, type TLUserPreferences } from 'tldraw'
+import { createShapeId, createTLStore, getUserPreferences, loadSnapshot, Tldraw, useTldrawCurrentUser, type Editor, type TLAssetId, type TLComponents, type TLRecord, type TLShapeId, type TLUserPreferences } from 'tldraw'
 import { importMiroItems, type MiroImportProgress, type MiroItem } from './miroImport'
 import { collectBoardBackup, exportBoardBackup, restoreBoardBackup, restoreBoardParts } from './boardBackup'
 import { BoardHomeScreen, BoardLogo, InlineName, saveItemCount, useBoardPresence, useMinuteClock } from './BoardHome'
@@ -14,6 +14,7 @@ import {
 	listCloudBoards,
 	loadDeviceToken,
 	pullCloudBoard,
+	pullCloudBoardDelta,
 	pushCloudBoard,
 	saveCloudLicense,
 	type CloudBoard,
@@ -365,6 +366,69 @@ function App() {
 					failures.push(board.name + ': ' + (error instanceof Error ? error.message : 'Sync failed.'))
 				}
 			}
+			// Pull newer cloud revisions directly into the currently open board (without moving camera or re-downloading existing media).
+			const openId = localStorage.getItem(ACTIVE_BOARD_STORAGE_KEY)
+			const mountedEditor = editorRef.current
+			if (openId && mountedEditor) {
+				const openBoardMeta = loadBoards().find((item) => item.id === openId)
+				const remoteMatch = openBoardMeta
+					? remote.find((item) => item.id === (openBoardMeta.cloud?.id ?? openBoardMeta.cloudId ?? openBoardMeta.id))
+					: undefined
+				if (
+					openBoardMeta
+					&& remoteMatch
+					&& remoteMatch.rev !== openBoardMeta.cloud?.rev
+					&& openBoardMeta.cloudDirty === null
+					&& !openBoardMeta.cloudConflict
+				) {
+					try {
+						setCloudProgress(`Updating ${openBoardMeta.name}…`)
+						const delta = await pullCloudBoardDelta(remoteMatch, openBoardMeta, (completed, total) => {
+							setCloudProgress(`Updating ${openBoardMeta.name} · Media ${completed}/${total}…`)
+						})
+						const freshMeta = loadBoards().find((item) => item.id === openId)
+						if (freshMeta && freshMeta.cloudDirty === null && !freshMeta.cloudConflict && editorRef.current === mountedEditor) {
+							const tempStore = createTLStore({ shapeUtils: BOARD_SHAPE_UTILS })
+							loadSnapshot(tempStore, delta.manifest.document)
+							const nextRecords = tempStore.allRecords().filter((record) =>
+								mountedEditor.store.schema.types[record.typeName]?.scope === 'document',
+							)
+							const nextById = new Map(nextRecords.map((record) => [record.id, record]))
+							const currentDocRecords = mountedEditor.store.allRecords().filter((record) =>
+								mountedEditor.store.schema.types[record.typeName]?.scope === 'document',
+							)
+							const toRemove = currentDocRecords
+								.filter((record) => !nextById.has(record.id))
+								.map((record) => record.id)
+							const toPut: TLRecord[] = []
+							for (const nextRecord of nextRecords) {
+								const existing = mountedEditor.store.get(nextRecord.id)
+								if (!existing || JSON.stringify(existing) !== JSON.stringify(nextRecord)) {
+									toPut.push(nextRecord)
+								}
+							}
+							if (toPut.length > 0 || toRemove.length > 0) {
+								mountedEditor.store.mergeRemoteChanges(() => {
+									if (toPut.length > 0) mountedEditor.store.put(toPut)
+									if (toRemove.length > 0) mountedEditor.store.remove(toRemove)
+								})
+							}
+							commitBoards(loadBoards().map((item) => item.id === openId ? {
+								...item,
+								name: delta.manifest.name,
+								settings: delta.manifest.settings,
+								updatedAt: new Date().toISOString(),
+								cloud: { id: remoteMatch.id, rev: delta.rev },
+								cloudConflict: false,
+								cloudDirty: null,
+							} : item))
+						}
+					} catch (error) {
+						failures.push(openBoardMeta.name + ': ' + (error instanceof Error ? error.message : 'Update failed.'))
+					}
+				}
+			}
+
 			setCloudBoards(remote)
 			setCloudStatus(failures[0] ?? (loadBoards().some((item) => item.cloudConflict || !!item.cloudDirty) ? 'Changes pending' : 'Synced'))
 		})
@@ -384,7 +448,7 @@ function App() {
 		refresh()
 		window.addEventListener('focus', refresh)
 		window.addEventListener('online', refresh)
-		const poll = setInterval(() => { if (!document.hidden) refresh() }, 30_000)
+		const poll = setInterval(() => { if (!document.hidden) refresh() }, 6_000)
 		return () => {
 			window.removeEventListener('focus', refresh)
 			window.removeEventListener('online', refresh)
