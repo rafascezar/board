@@ -75,7 +75,9 @@ const colourCache = new Map<string, Promise<Rgb[] | null>>()
 function imagePalette(editor: Editor, shape: TLShape): Promise<Rgb[] | null> {
 	const assetId = (shape.props as { assetId?: TLAssetId | null }).assetId
 	if (shape.type !== 'image' || !assetId) return Promise.resolve(null)
-	let pending = colourCache.get(assetId)
+	const hydratedAt = (editor.getAsset(assetId)?.meta as { boardHydratedAt?: number } | undefined)?.boardHydratedAt ?? 0
+	const cacheKey = `${assetId}:${hydratedAt}`
+	let pending = colourCache.get(cacheKey)
 	if (!pending) {
 		pending = (async () => {
 			const w = (shape.props as { w?: number }).w || 400
@@ -101,8 +103,10 @@ function imagePalette(editor: Editor, shape: TLShape): Promise<Rgb[] | null> {
 			}
 			return [...buckets.values()].sort((a, b) => b.n - a.n).slice(0, 3)
 				.map(({ n, r, g, b }) => [Math.round(r / n), Math.round(g / n), Math.round(b / n)] as Rgb)
-		})().catch(() => null)
-		colourCache.set(assetId, pending)
+		})()
+			.then((res) => { if (!res) colourCache.delete(cacheKey); return res })
+			.catch(() => { colourCache.delete(cacheKey); return null })
+		colourCache.set(cacheKey, pending)
 	}
 	return pending
 }
@@ -171,14 +175,16 @@ export function SelectionKindChips({ editor }: { editor: Editor }) {
 	return <div className="o4-selfilter" role="group" aria-label="Selection by kind">
 		{kinds.map(([kind, n]) => {
 			const Icon = KIND_ICON[kind]
-			return <button key={kind} type="button" className="o4-chip" title={`Keep only ${KIND_LABEL[kind].toLowerCase()}`}
-				onClick={() => { editor.setSelectedShapes(editor.getSelectedShapes().filter(shape => getSelectKind(shape) === kind).map(shape => shape.id)); editor.focus() }}>
-				<Icon size={13} />{n}
-				<span className="o4-chip-x" role="button" aria-label={`Remove ${KIND_LABEL[kind].toLowerCase()} from selection`}
-					onClick={event => { event.stopPropagation(); editor.setSelectedShapes(editor.getSelectedShapes().filter(shape => getSelectKind(shape) !== kind).map(shape => shape.id)); editor.focus() }}>
+			return <span key={kind} className="o4-chip">
+				<button type="button" className="o4-chip-keep" title={`Keep only ${KIND_LABEL[kind].toLowerCase()}`}
+					onClick={() => { editor.setSelectedShapes(editor.getSelectedShapes().filter(shape => getSelectKind(shape) === kind).map(shape => shape.id)); editor.focus() }}>
+					<Icon size={13} />{n}
+				</button>
+				<button type="button" className="o4-chip-x" aria-label={`Remove ${KIND_LABEL[kind].toLowerCase()} from selection`}
+					onClick={() => { editor.setSelectedShapes(editor.getSelectedShapes().filter(shape => getSelectKind(shape) !== kind).map(shape => shape.id)); editor.focus() }}>
 					<X size={11} />
-				</span>
-			</button>
+				</button>
+			</span>
 		})}
 	</div>
 }

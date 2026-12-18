@@ -49,31 +49,40 @@ function centerOf(editor: Editor, shape: TLShape) {
 	return { x: shape.x + cx * cos - cy * sin, y: shape.y + cx * sin + cy * cos }
 }
 
-export function pileGroup(editor: Editor, groupId: TLShapeId, { mark = true } = {}) {
-	const group = editor.getShape<TLGroupShape>(groupId)
-	if (!group || group.type !== 'group' || getPile(group) || editor.getIsReadonly()) return
-	const children = editor.getSortedChildIdsForParent(groupId).map(id => editor.getShape(id)!).filter(Boolean)
-	if (children.length < 2 || children.some(child => editor.isShapeOrAncestorLocked(child))) return
+export type PileOptions = {
+	mark?: boolean
+	animate?: boolean
+	offset?: number
+	order?: TLShapeId[]
+}
 
-	const bounds = editor.getShapeGeometry(group).bounds
-	const pileCenter = { x: bounds.midX, y: bounds.midY }
-	const spread: Record<string, Spot> = {}
-	for (const child of children) spread[child.id] = { x: child.x, y: child.y, rotation: child.rotation, index: child.index }
-
-	// Largest at the bottom so smaller items stay visible; reuse the children's existing layer
-	// keys (ascending) so the pile keeps its place among other shapes.
+/** Computes pile target positions/rotations/indices for a set of shapes around `pileCenter` in parent space. */
+export function computePilePartials(
+	editor: Editor,
+	children: TLShape[],
+	pileCenter: { x: number; y: number },
+	options: { offset?: number; order?: TLShapeId[] } = {},
+) {
 	const indices = children.map(child => child.index)
-	const ordered = children
-		.map(child => ({ child, area: editor.getShapeGeometry(child).bounds.w * editor.getShapeGeometry(child).bounds.h }))
-		.sort((a, b) => b.area - a.area)
-	const smallest = Math.min(...ordered.map(({ child }) => {
+	const rank = options.order ? new Map(options.order.map((id, i) => [id, i])) : null
+	const ordered = rank
+		// In Sort order, put the first-ranked item on top of the pile (highest index).
+		? [...children].sort((a, b) => (rank.get(b.id) ?? Infinity) - (rank.get(a.id) ?? Infinity))
+		: [...children]
+			.map(child => ({ child, area: editor.getShapeGeometry(child).bounds.w * editor.getShapeGeometry(child).bounds.h }))
+			.sort((a, b) => b.area - a.area)
+			.map(({ child }) => child)
+
+	const smallest = Math.min(...ordered.map((child) => {
 		const b = editor.getShapeGeometry(child).bounds
 		return Math.min(b.w, b.h)
 	}))
-	const spreadOffset = Math.min(24, smallest * 0.08)
+	const spreadOffset = typeof options.offset === 'number'
+		? Math.max(0, Math.min(200, options.offset))
+		: Math.min(24, smallest * 0.08)
 
 	let topCenter = pileCenter
-	const partials: TLShapePartial[] = ordered.map(({ child }, k) => {
+	const partials: TLShapePartial[] = ordered.map((child, k) => {
 		const top = k === ordered.length - 1
 		const [a, b, c] = jitter(child.id)
 		const rotation = (a - 0.5) * 2 * (top ? TOP_TILT : MAX_TILT)
@@ -84,11 +93,28 @@ export function pileGroup(editor: Editor, groupId: TLShapeId, { mark = true } = 
 		if (top) topCenter = center
 		return { id: child.id, type: child.type, ...placeCenter(editor, child, center, rotation), rotation, index: indices[k] } as TLShapePartial
 	})
-	const topId = ordered[ordered.length - 1].child.id
+	const topId = ordered[ordered.length - 1].id
+	return { partials, topId, topCenter }
+}
+
+export function pileGroup(editor: Editor, groupId: TLShapeId, options: PileOptions = {}) {
+	const { mark = true, animate = true, offset, order } = options
+	const group = editor.getShape<TLGroupShape>(groupId)
+	if (!group || group.type !== 'group' || getPile(group) || editor.getIsReadonly()) return
+	const children = editor.getSortedChildIdsForParent(groupId).map(id => editor.getShape(id)!).filter(Boolean)
+	if (children.length < 2 || children.some(child => editor.isShapeOrAncestorLocked(child))) return
+
+	const bounds = editor.getShapeGeometry(group).bounds
+	const pileCenter = { x: bounds.midX, y: bounds.midY }
+	const spread: Record<string, Spot> = {}
+	for (const child of children) spread[child.id] = { x: child.x, y: child.y, rotation: child.rotation, index: child.index }
+
+	const { partials, topId, topCenter } = computePilePartials(editor, children, pileCenter, { offset, order })
 
 	if (mark) editor.markHistoryStoppingPoint('Pile')
 	editor.updateShape<TLGroupShape>({ id: groupId, type: 'group', meta: { ...group.meta, boardPile: { spread, topId, topCenter } } })
-	editor.animateShapes(partials, { animation: ANIMATION })
+	if (animate) editor.animateShapes(partials, { animation: ANIMATION })
+	else editor.updateShapes(partials)
 }
 
 export function spreadGroup(editor: Editor, groupId: TLShapeId) {
@@ -114,15 +140,16 @@ export function spreadGroup(editor: Editor, groupId: TLShapeId) {
 }
 
 /** Pile the selection: a lone group piles in place; several items are grouped first. */
-export function pileSelection(editor: Editor) {
+export function pileSelection(editor: Editor, options: PileOptions = {}) {
+	const { mark = true, animate = true, offset, order } = options
 	const only = editor.getOnlySelectedShape()
-	if (only?.type === 'group') return pileGroup(editor, only.id)
+	if (only?.type === 'group') return pileGroup(editor, only.id, { mark, animate, offset, order })
 	const ids = editor.getSelectedShapeIds()
 	if (ids.length < 2 || editor.getIsReadonly()) return
-	editor.markHistoryStoppingPoint('Group and pile')
+	if (mark) editor.markHistoryStoppingPoint('Group and pile')
 	editor.groupShapes(ids)
 	const group = editor.getOnlySelectedShape()
-	if (group?.type === 'group') pileGroup(editor, group.id, { mark: false })
+	if (group?.type === 'group') pileGroup(editor, group.id, { mark: false, animate, offset, order })
 }
 
 /**

@@ -156,6 +156,24 @@ export function matchSelectionSize(editor: Editor, mode: MatchSizeMode, targets 
 		} else {
 			nextW = targetW
 			nextH = targetH
+			// Preserve aspect ratio via center crop on images/videos instead of stretching/distorting pixels.
+			if (shape.type === 'image' || shape.type === 'video') {
+				const asset = props.assetId ? editor.getAsset(props.assetId as TLAssetId) : undefined
+				const origW = asset && (asset.type === 'image' || asset.type === 'video') && asset.props.w > 0 ? asset.props.w : props.w
+				const origH = asset && (asset.type === 'image' || asset.type === 'video') && asset.props.h > 0 ? asset.props.h : props.h
+				const origAspect = origW / Math.max(origH, 1)
+				const targetAspect = targetW / Math.max(targetH, 1)
+				if (shape.type === 'image') {
+					const existingCircle = Boolean((shape as TLImageShape).props.crop?.isCircle)
+					const crop = computeCenterRatioCrop(origAspect, targetAspect, existingCircle)
+					updates.push({ id: shape.id, type: 'image', props: { w: nextW, h: nextH, crop } })
+				} else {
+					const existingCircle = Boolean(getVideoCrop(shape as TLVideoShape)?.isCircle)
+					const crop = computeCenterRatioCrop(origAspect, targetAspect, existingCircle)
+					updates.push({ id: shape.id, type: 'video', props: { w: nextW, h: nextH }, meta: { ...(shape.meta ?? {}), boardCrop: crop } })
+				}
+				continue
+			}
 		}
 		updates.push({ id: shape.id, type: shape.type, props: { w: nextW, h: nextH } })
 	}
@@ -299,13 +317,13 @@ async function computeShapeHue(editor: Editor, shape: TLShape): Promise<number> 
 		const url = await editor.resolveAssetUrl(shape.props.assetId, { screenScale: 0.1 })
 		if (!url) return 999
 		const blob = await (await fetch(url)).blob()
-		const bmp = await createImageBitmap(blob, { resizeWidth: 16, resizeHeight: 16 })
+		const bmp = await createImageBitmap(blob)
 		const canvas = document.createElement('canvas')
 		canvas.width = 16
 		canvas.height = 16
 		const ctx = canvas.getContext('2d')
 		if (!ctx) { bmp.close(); return 999 }
-		ctx.drawImage(bmp, 0, 0)
+		ctx.drawImage(bmp, 0, 0, 16, 16)
 		bmp.close()
 		const data = ctx.getImageData(0, 0, 16, 16).data
 		let r = 0, g = 0, b = 0, n = 0
@@ -349,9 +367,11 @@ export async function getSortedShapeIds(editor: Editor, mode: SortMode, shapes: 
 }
 
 async function sortShapes(editor: Editor, mode: SortMode, shapes: TLShape[]) {
+	const measured = shapes
+		.map((shape) => ({ shape, bounds: editor.getShapePageBounds(shape) }))
+		.filter((entry): entry is { shape: TLShape; bounds: NonNullable<typeof entry.bounds> } => Boolean(entry.bounds))
 	const items = await Promise.all(
-		shapes.map(async (shape) => {
-			const bounds = editor.getShapePageBounds(shape)!
+		measured.map(async ({ shape, bounds }) => {
 			const meta = (shape.meta ?? {}) as Record<string, unknown>
 			const hue = mode === 'color' ? await computeShapeHue(editor, shape) : 0
 			return {

@@ -64,8 +64,11 @@ button.x4m-btn:enabled:hover { background: var(--x4-surface-2); }
 button.x4m-btn.is-primary { background: var(--x4-ink); color: var(--x4-on-ink); box-shadow: none; }
 button.x4m-btn.is-primary:enabled:hover { background: color-mix(in srgb, var(--x4-ink) 86%, var(--x4-surface)); }
 button.x4m-btn:disabled { opacity: .45; cursor: default; }
-button.x4m-btn.is-primary kbd { background: rgb(255 255 255 / 14%); color: inherit; opacity: .75; }
-html.is-dark-board button.x4m-btn.is-primary kbd { background: rgb(0 0 0 / 10%); }
+button.x4m-btn.is-primary kbd {
+	display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 5px;
+	background: rgb(255 255 255 / 16%); color: inherit; font: 400 10.5px/1 var(--x4-mono); opacity: .82;
+}
+html.is-dark-board button.x4m-btn.is-primary kbd { background: rgb(0 0 0 / 12%); }
 .x4m-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--x4-line); }
 .x4m-row:last-child, .x4m-row.is-last { border-bottom: 0; }
 .x4m-row > label, .x4m-row > .x4m-row-label { color: var(--x4-ink-3); font-size: 12.5px; font-weight: 450; white-space: nowrap; }
@@ -121,7 +124,19 @@ button.x4m-wt i { display: block; width: 16px; border-radius: 9px; background: v
 }
 
 /* Arrangement and the live Tidy preview */
-.x4m-tidy { top: 76px; right: 20px; width: min(340px, calc(100vw - 32px)); max-height: calc(100dvh - 100px); overflow: auto; box-sizing: border-box; }
+.x4m-tidy { position: fixed; top: 76px; right: 20px; width: min(340px, calc(100vw - 32px)); max-height: calc(100dvh - 100px); overflow: auto; box-sizing: border-box; }
+body:has(.o4-panel) .x4m-tidy { right: 368px; }
+@media (max-width: 740px) {
+	body:has(.o4-panel) .x4m-tidy,
+	.x4m-tidy {
+		top: auto;
+		left: 12px;
+		right: 12px;
+		bottom: calc(68px + env(safe-area-inset-bottom));
+		width: auto;
+		max-height: min(62dvh, calc(100dvh - 140px));
+	}
+}
 .x4m-tidy h4 { font-size: 14px; letter-spacing: -.01em; }
 .x4m-tidy h4 span, .x4m-msec { font-size: 12px; font-weight: 450; color: var(--x4-ink-3); }
 .x4m-tidy-ghosts { position: fixed; inset: 0; pointer-events: none; z-index: 300; }

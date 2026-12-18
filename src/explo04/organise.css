@@ -509,10 +509,11 @@ html.is-dark-board,
 
 /* ---------- Selecting (sb-select): per-kind chips and Select similar menu ---------- */
 .o4-selfilter { display: flex; align-items: center; gap: 6px; }
-.o4-selfilter .o4-chip { height: 26px; padding: 0 9px; border: 0; cursor: pointer; font-family: var(--ds-font); }
+.o4-selfilter .o4-chip { height: 26px; padding: 0 5px 0 9px; gap: 4px; border: 0; font-family: var(--ds-font); }
 .o4-selfilter .o4-chip:hover { background: var(--o4-fill); color: var(--o4-ink); }
+.o4-selfilter .o4-chip-keep { display: inline-flex; align-items: center; gap: 5px; height: 100%; min-width: 0; min-height: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .o4-selfilter .o4-chip svg { width: 13px; height: 13px; }
-.o4-selfilter .o4-chip-x { display: grid; place-items: center; width: 14px; height: 14px; margin-right: -3px; border-radius: 999px; color: var(--o4-ink-3); }
+.o4-selfilter .o4-chip-x { display: grid; place-items: center; width: 16px; height: 16px; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--o4-ink-3); cursor: pointer; }
 .o4-selfilter .o4-chip-x:hover { background: var(--o4-fill-2); color: var(--o4-ink); }
 .o4-similar-menu { min-width: 268px; }
 .o4-similar-menu .o4-r { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; padding-left: 12px; color: var(--o4-ink-3); font-size: 12px; }

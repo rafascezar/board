@@ -1132,6 +1132,7 @@
 	background: transparent;
 	pointer-events: auto;
 	touch-action: none;
+	touch-action: none;
 }
 .board-gutter-handle.is-horizontal {
 	width: 20px;
@@ -1193,6 +1194,7 @@
 	place-items: center;
 	padding: 0;
 	border: 0;
+	touch-action: none;
 	border-radius: 50%;
 	background: transparent;
 	pointer-events: auto;

@@ -78,19 +78,32 @@ function typeTag(editor: Editor, shape: TLShape): string {
 const thumbCache = new Map<string, Promise<string | null>>()
 function useThumbUrl(editor: Editor, shape: TLShape | undefined) {
 	const assetId = shape?.type === 'image' ? (shape.props as { assetId?: TLAssetId | null }).assetId ?? null : null
+	const hydratedAt = useValue('layer thumb hydrated', () => {
+		const asset = assetId ? editor.getAsset(assetId) : undefined
+		return (asset?.meta as { boardHydratedAt?: number } | undefined)?.boardHydratedAt ?? 0
+	}, [editor, assetId])
 	const width = shape ? (shape.props as { w?: number }).w || 400 : 400
 	const [url, setUrl] = useState<string | null>(null)
 	useEffect(() => {
 		if (!assetId) { setUrl(null); return }
 		let live = true
-		let pending = thumbCache.get(assetId)
+		const cacheKey = `${assetId}:${hydratedAt}`
+		let pending = thumbCache.get(cacheKey)
 		if (!pending) {
-			pending = editor.resolveAssetUrl(assetId, { screenScale: Math.min(1, 96 / width), dpr: 1 }).catch(() => null)
-			thumbCache.set(assetId, pending)
+			pending = editor.resolveAssetUrl(assetId, { screenScale: Math.min(1, 96 / width), dpr: 1 })
+				.then((resolved) => {
+					if (!resolved) thumbCache.delete(cacheKey)
+					return resolved
+				})
+				.catch(() => {
+					thumbCache.delete(cacheKey)
+					return null
+				})
+			thumbCache.set(cacheKey, pending)
 		}
 		void pending.then((value) => { if (live) setUrl(value) })
 		return () => { live = false }
-	}, [editor, assetId, width])
+	}, [editor, assetId, width, hydratedAt])
 	return url
 }
 

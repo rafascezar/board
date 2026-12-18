@@ -39,9 +39,9 @@ export function layoutFrameGrid(editor: Editor, frame: TLFrameShape, grid: Frame
 	const items = editor.getSortedChildIdsForParent(frame.id).flatMap(id => {
 		const shape = editor.getShape(id)
 		const bounds = editor.getShapePageBounds(id)
-		return shape && bounds ? [{ shape, bounds }] : []
+		return shape && bounds && !editor.isShapeOrAncestorLocked(shape) ? [{ shape, bounds }] : []
 	})
-	if (!items.length || items.some(({ shape }) => editor.isShapeOrAncestorLocked(shape))) return []
+	if (!items.length) return []
 	const columns = Math.min(grid.columns || Math.ceil(Math.sqrt(items.length)), items.length)
 	const padding = Math.max(12, grid.gap)
 	const width = Math.max(...items.map(({ bounds }) => bounds.w))

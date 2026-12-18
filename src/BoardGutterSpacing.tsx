@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { useEditor, useValue, type Box, type Editor, type TLShape } from 'tldraw'
+import { useEditor, useValue, type Box, type Editor, type TLFrameShape, type TLShape } from 'tldraw'
 import { boardCameraAnimatingAtom } from './boardCamera'
+import { getFrameGrid } from './BoardFrameShape'
 import { getArrangeShapes } from './boardPowerTools'
 
 type Axis = 'horizontal' | 'vertical'
@@ -651,6 +652,14 @@ function applyGutterSpacing(editor: Editor, session: DragSession, nextGap: numbe
 		}
 	}
 	if (updates.length) editor.updateShapes(updates as never)
+	// Keep an Auto-Grid frame's stored gap in sync with manual gutter drags so adding an item later doesn't snap back.
+	const only = editor.getOnlySelectedShape()
+	if (only && editor.isShapeOfType<TLFrameShape>(only, 'frame')) {
+		const fg = getFrameGrid(only)
+		if (fg && fg.gap !== nextGap && nextGap <= 500) {
+			editor.updateShape<TLFrameShape>({ id: only.id, type: 'frame', meta: { ...only.meta, boardFrameGrid: { ...fg, gap: nextGap } } })
+		}
+	}
 }
 
 type ReorderSession = {
@@ -711,6 +720,7 @@ export function BoardGutterSpacing() {
 		'board gutter layouts',
 		() => {
 			if (editor.getIsReadonly() || !editor.isIn('select.idle') || editor.getEditingShapeId()) return null
+			if (typeof document !== 'undefined' && document.querySelector('.x4m-tidy')) return null
 			// A lone selected group or frame shows handles between its contents.
 			const selected = getArrangeShapes(editor).filter((s) => !editor.isShapeOrAncestorLocked(s))
 			if (selected.length < 2) return null

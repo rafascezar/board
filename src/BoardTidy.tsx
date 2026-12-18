@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import * as Dropdown from '@radix-ui/react-dropdown-menu'
 import { useValue, type Editor, type TLShape, type TLShapeId } from 'tldraw'
 import { getArrangeShapes, getSortedShapeIds, type SortMode } from './boardPowerTools'
-import { pileSelection } from './boardPiles'
+import { computePilePartials, pileSelection } from './boardPiles'
 import { MakeIcon } from './boardMakeIcons'
 
 export type TidyLayout = 'grid' | 'rows' | 'masonry' | 'stack'
@@ -84,8 +84,9 @@ export function getTidyPlan(editor: Editor, settings: GridSettings, targets: TLS
 		rows.forEach((row, rowIndex) => {
 			const natural = row.reduce((sum, index) => sum + sizes[index].w, 0)
 			const full = rowIndex < rows.length - 1 || natural + (row.length - 1) * gap > rowWidth * 0.75
-			const scale = fit === 'fill' && full && row.every(index => items[index].scalable)
-				? (rowWidth - (row.length - 1) * gap) / natural : 1
+			const available = rowWidth - (row.length - 1) * gap
+			const canFill = fit === 'fill' && full && natural > 0 && available > row.length * 24 && row.every(index => items[index].scalable)
+			const scale = canFill ? available / natural : 1
 			let x = left
 			let height = 0
 			for (const index of row) {
@@ -131,14 +132,25 @@ export function getTidyPlan(editor: Editor, settings: GridSettings, targets: TLS
 }
 
 export function tidyGrid(editor: Editor, settings: GridSettings, targets: TLShape[] = getArrangeShapes(editor)) {
-	if (settings.layout === 'stack') {
-		if (getArrangeShapes(editor).length > 1) pileSelection(editor)
-		return
+	const unlocked = targets.filter(shape => !editor.isShapeOrAncestorLocked(shape))
+	if (unlocked.length < 2 || editor.getIsReadonly()) return
+	const runWithOrder = (order?: TLShapeId[]) => {
+		if (settings.layout === 'stack') {
+			const only = editor.getOnlySelectedShape()
+			if (only?.type !== 'group') editor.select(...unlocked.map(shape => shape.id))
+			pileSelection(editor, { offset: settings.gap, order })
+			return
+		}
+		const plan = getTidyPlan(editor, settings, unlocked, order)
+		if (!plan.length) return
+		editor.markHistoryStoppingPoint('Tidy selection')
+		editor.updateShapes(plan.map(item => item.update) as never)
 	}
-	const plan = getTidyPlan(editor, settings, targets)
-	if (!plan.length) return
-	editor.markHistoryStoppingPoint('Tidy selection')
-	editor.updateShapes(plan.map(item => item.update) as never)
+	if (settings.sort && settings.sort !== 'position') {
+		void getSortedShapeIds(editor, settings.sort, unlocked).then(runWithOrder)
+	} else {
+		runWithOrder()
+	}
 }
 
 const LAYOUTS: Array<[TidyLayout, string, ReactNode]> = [
@@ -150,15 +162,33 @@ const LAYOUTS: Array<[TidyLayout, string, ReactNode]> = [
 const SIZES: Array<[TidyFit, string]> = [['original', 'Keep'], ['width', 'Match'], ['fill', 'Fill rows']]
 const SORTS: Array<[TidySort, string]> = [['position', 'Position'], ['color', 'Colour'], ['name', 'Name'], ['area', 'Size'], ['aspect', 'Aspect ratio'], ['date', 'Import date']]
 
-function Stepper({ label, value, min, max, step = 1, placeholder, onChange }: {
-	label: string; value: number; min: number; max: number; step?: number; placeholder?: string; onChange: (value: number) => void
+function Stepper({ label, value, min, max, step = 1, placeholder, autoValue, onChange }: {
+	label: string; value: number; min: number; max: number; step?: number; placeholder?: string; autoValue?: number; onChange: (value: number) => void
 }) {
 	const clamp = (next: number) => Math.max(min, Math.min(max, Math.round(next)))
+	const dec = () => {
+		if (placeholder && value === 0 && autoValue !== undefined) {
+			onChange(clamp(Math.max(1, autoValue - step)))
+		} else {
+			onChange(clamp(value - step))
+		}
+	}
+	const inc = () => {
+		if (placeholder && value === 0 && autoValue !== undefined) {
+			onChange(clamp(autoValue + step))
+		} else {
+			onChange(clamp(value + step))
+		}
+	}
 	return <div className="x4m-stepper">
-		<button type="button" aria-label={`Fewer ${label.toLowerCase()}`} disabled={value <= min} onClick={() => onChange(clamp(value - step))}><MakeIcon name="minus" size={13} /></button>
+		<button type="button" aria-label={`Fewer ${label.toLowerCase()}`} disabled={value <= min && !(placeholder && value === 0 && autoValue !== undefined && autoValue > 1)} onClick={dec}><MakeIcon name="minus" size={13} /></button>
 		<input aria-label={label} type="number" inputMode="numeric" min={min} max={max} placeholder={placeholder}
-			value={placeholder && value === 0 ? '' : value} onChange={event => onChange(clamp(event.target.valueAsNumber || 0))} />
-		<button type="button" aria-label={`More ${label.toLowerCase()}`} disabled={value >= max} onClick={() => onChange(clamp((value || (placeholder ? min : 0)) + step))}><MakeIcon name="plus" size={13} /></button>
+			value={placeholder && value === 0 ? '' : value} onChange={event => {
+				const raw = event.target.value.trim()
+				if (!raw && placeholder) { onChange(0); return }
+				onChange(clamp(event.target.valueAsNumber || 0))
+			}} />
+		<button type="button" aria-label={`More ${label.toLowerCase()}`} disabled={value >= max || (Boolean(placeholder) && value === 0 && autoValue !== undefined && autoValue >= max)} onClick={inc}><MakeIcon name="plus" size={13} /></button>
 	</div>
 }
 
@@ -188,17 +218,30 @@ export function BoardTidyPanel({ editor, grid, onClose, onApply }: {
 		return () => { alive = false }
 	}, [editor, draft.sort])
 
-	// Preview: revert the last preview, then lay the items out for real.
+	// Preview: revert the last preview cleanly, then lay the items out synchronously.
+	// Pile previews move/rotate/order shapes in place without calling groupShapes or animateShapes,
+	// so Cancel / switching layouts never leaves orphaned shapes or stray async animations.
 	useLayoutEffect(() => {
 		if (mark.current) editor.bailToMark(mark.current)
 		mark.current = editor.markHistoryStoppingPoint('Tidy selection')
 		const live = targets.current.flatMap(shape => editor.getShape(shape.id) ?? [])
 		if (draft.layout === 'stack') {
-			editor.select(...live.map(shape => shape.id))
-			pileSelection(editor)
+			const boundsList = live.map(shape => editor.getShapePageBounds(shape)).filter(Boolean)
+			if (boundsList.length >= 2) {
+				const minX = Math.min(...boundsList.map(b => b!.minX))
+				const minY = Math.min(...boundsList.map(b => b!.minY))
+				const maxX = Math.max(...boundsList.map(b => b!.maxX))
+				const maxY = Math.max(...boundsList.map(b => b!.maxY))
+				const pageCenter = { x: (minX + maxX) / 2, y: (minY + maxY) / 2 }
+				const parent = editor.getShape(live[0].parentId)
+				const centerInParent = parent ? editor.getPointInShapeSpace(parent, pageCenter) : pageCenter
+				const { partials } = computePilePartials(editor, live, centerInParent, { offset: draft.gap, order })
+				editor.updateShapes(partials)
+			}
+			editor.setSelectedShapes(selection.current.filter(id => editor.getShape(id)))
 		} else {
 			editor.updateShapes(getTidyPlan(editor, draft, live, order).map(item => item.update) as never)
-			editor.setSelectedShapes(selection.current)
+			editor.setSelectedShapes(selection.current.filter(id => editor.getShape(id)))
 		}
 	}, [editor, draft, order])
 
@@ -245,7 +288,23 @@ export function BoardTidyPanel({ editor, grid, onClose, onApply }: {
 		})}</div>
 		<form ref={panel} className="x4m-panel x4m-tidy" role="dialog" aria-label={`Tidy ${count} items`}
 			onPointerDown={event => event.stopPropagation()}
-			onSubmit={event => { event.preventDefault(); applied.current = true; onApply(draft) }}>
+			onSubmit={event => {
+				event.preventDefault()
+				applied.current = true
+				if (draft.layout === 'stack') {
+					// Revert the in-place preview and commit a real Pile group in one clean undo step.
+					if (mark.current) {
+						editor.bailToMark(mark.current)
+						mark.current = null
+					}
+					const live = targets.current.flatMap(shape => editor.getShape(shape.id) ?? [])
+					const only = selection.current.length === 1 ? editor.getShape(selection.current[0]) : undefined
+					if (only?.type === 'group') editor.select(only.id)
+					else editor.select(...live.map(shape => shape.id))
+					pileSelection(editor, { animate: false, offset: draft.gap, order })
+				}
+				onApply(draft)
+			}}>
 			<h4>Tidy {count} items <span><kbd>Y</kbd> applies last settings</span></h4>
 			<div className="x4m-lays" role="group" aria-label="Layout">
 				{LAYOUTS.map(([layout, label, icon]) => <button key={layout} type="button" aria-pressed={(draft.layout ?? 'grid') === layout}
@@ -253,7 +312,7 @@ export function BoardTidyPanel({ editor, grid, onClose, onApply }: {
 			</div>
 			{draft.layout !== 'stack' && <>
 				<div className="x4m-row"><label>{draft.layout === 'rows' ? 'Per row' : 'Columns'}</label>
-					<Stepper label="Columns" value={draft.columns} min={draft.columns ? 1 : 0} max={Math.max(1, count)} placeholder="Auto" onChange={columns => set({ columns })} /></div>
+					<Stepper label="Columns" value={draft.columns} min={0} max={Math.max(1, count)} placeholder="Auto" autoValue={Math.ceil(Math.sqrt(Math.max(1, count)))} onChange={columns => set({ columns })} /></div>
 			</>}
 			<div className="x4m-row"><label>{draft.layout === 'stack' ? 'Offset' : 'Gap'}</label>
 				<Stepper label="Gap" value={draft.gap} min={0} max={10000} step={8} onChange={gap => set({ gap })} /></div>

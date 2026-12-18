@@ -47,7 +47,10 @@ function shapesInPolygon(editor: Editor, polygon: Point[]): TLShapeId[] {
 
 function combine(editor: Editor, ids: TLShapeId[], mode: LassoMode) {
 	const current = editor.getSelectedShapeIds()
-	if (mode === 'add') return [...new Set([...current, ...ids])]
+	if (mode === 'add') {
+		const all = new Set([...current, ...ids])
+		return [...all].filter(id => !editor.getShapeAncestors(id).some(ancestor => all.has(ancestor.id)))
+	}
 	if (mode === 'remove') {
 		const drop = new Set(ids)
 		return current.filter(id => !drop.has(id))
