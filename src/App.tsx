@@ -9,17 +9,22 @@ import { BoardHomeScreen, BoardLogo, InlineName, saveItemCount, useBoardPresence
 import {
 	CloudAuthError,
 	CloudRevisionConflict,
+	fetchCloudMediaOriginal,
 	getCloudLicense,
 	isRemoteTokenClient,
 	listCloudBoards,
+	listCloudBoardsWithTrash,
 	loadDeviceToken,
 	pullCloudBoard,
 	pullCloudBoardDelta,
 	pushCloudBoard,
 	saveCloudLicense,
+	trashCloudBoard,
 	type CloudBoard,
 } from './workspaceSync'
 import { CloudAuthDialog } from './CloudAuthDialog'
+import { connectLiveBoardSync, type LiveSyncStatus } from './liveBoardSync'
+import { getPendingLazyAssetIds, hydrateLazyAssetBatch } from './lazyMedia'
 import { inspectTldrawLicense } from './tldrawLicenseCheck'
 import { BOARD_NAME } from './version'
 import { boardStorageKey, createBoardMeta, loadBoards, saveBoards, type BoardMeta } from './boards'
@@ -201,6 +206,8 @@ function App() {
 	const [cloudStatus, setCloudStatus] = useState('')
 	const [cloudBusy, setCloudBusy] = useState(false)
 	const [cloudProgress, setCloudProgress] = useState('')
+	const [liveStatus, setLiveStatus] = useState<LiveSyncStatus>('disconnected')
+	const [pendingOfflineCount, setPendingOfflineCount] = useState(0)
 	const cloudBusyRef = useRef(false)
 	const syncWorkspaceRef = useRef<() => Promise<void>>(async () => {})
 	const syncTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -331,11 +338,32 @@ function App() {
 		if (!cloudReady) return
 		await runCloud(async () => {
 			let remote = [...cloudBoards]
+			let trashedIds: string[] = []
 			const failures: string[] = []
 			try {
-				remote = await listCloudBoards()
+				const listing = await listCloudBoardsWithTrash()
+				remote = listing.boards
+				trashedIds = listing.trashedIds
 			} catch (error) {
 				failures.push(error instanceof Error ? error.message : 'Could not list Cloud boards.')
+			}
+			// Apply synced 30-day Trash removals from other devices (never discarding conflicted/dirty local work).
+			if (trashedIds.length > 0) {
+				const trashedSet = new Set(trashedIds)
+				const currentLocal = loadBoards()
+				const kept = currentLocal.filter((item) => {
+					const cid = item.cloud?.id ?? item.cloudId
+					if (!cid || !trashedSet.has(cid)) return true
+					return Boolean(item.cloudConflict || item.cloudDirty)
+				})
+				if (kept.length !== currentLocal.length) {
+					commitBoards(kept)
+					const openId = localStorage.getItem(ACTIVE_BOARD_STORAGE_KEY)
+					if (openId && !kept.some((b) => b.id === openId)) {
+						setActiveBoardId(null)
+						localStorage.removeItem(ACTIVE_BOARD_STORAGE_KEY)
+					}
+				}
 			}
 			for (const board of loadBoards()) {
 				if (board.cloudConflict === 1 || (board.cloud && board.cloudDirty === null && !board.cloudConflict)) continue
@@ -448,7 +476,7 @@ function App() {
 		refresh()
 		window.addEventListener('focus', refresh)
 		window.addEventListener('online', refresh)
-		const poll = setInterval(() => { if (!document.hidden) refresh() }, 6_000)
+		const poll = setInterval(() => { if (!document.hidden) refresh() }, 15_000)
 		return () => {
 			window.removeEventListener('focus', refresh)
 			window.removeEventListener('online', refresh)
@@ -456,6 +484,68 @@ function App() {
 			clearTimeout(syncTimer.current)
 		}
 	}, [cloudReady, licenseKey])
+
+	// Milestone 3: Connect the open board to its Cloudflare Durable Object (`BoardRoomDO`) for sub-second live sync.
+	const activeCloudBoardId = activeBoard?.cloud?.id ?? activeBoard?.cloudId
+	useEffect(() => {
+		if (!editor || !cloudReady || !activeCloudBoardId) {
+			setLiveStatus('disconnected')
+			return
+		}
+		return connectLiveBoardSync({
+			editor,
+			cloudBoardId: activeCloudBoardId,
+			onStatus: (status) => setLiveStatus(status),
+			onRemoteRevision: () => {
+				if (!cloudBusyRef.current) void syncWorkspaceRef.current()
+			},
+			onNeedDeltaPull: () => {
+				if (!cloudBusyRef.current) void syncWorkspaceRef.current()
+			},
+		})
+	}, [editor, cloudReady, activeCloudBoardId])
+
+	// Milestone 2: Automatically hydrate visible/selected lazy originals first, then remaining originals in background.
+	useEffect(() => {
+		if (!editor || !cloudReady || !activeBoard) {
+			setPendingOfflineCount(0)
+			return
+		}
+		const persistenceKey = activeBoard.persistenceKey
+		const pending = getPendingLazyAssetIds(persistenceKey)
+		setPendingOfflineCount(pending.length)
+		if (pending.length === 0) return
+
+		const abort = new AbortController()
+		const visibleAssetIds = new Set<string>()
+		for (const shape of editor.getRenderingShapes()) {
+			const rec = editor.getShape(shape.id)
+			const assetId = (rec?.props as { assetId?: string } | undefined)?.assetId
+			if (assetId) visibleAssetIds.add(assetId)
+		}
+		const prioritized = [
+			...pending.filter((id) => visibleAssetIds.has(id)),
+			...pending.filter((id) => !visibleAssetIds.has(id)),
+		]
+
+		void hydrateLazyAssetBatch(
+			persistenceKey,
+			prioritized,
+			(entry) => fetchCloudMediaOriginal(entry.hash, entry.size, entry.type),
+			editor,
+			{
+				concurrency: 3,
+				signal: abort.signal,
+				onProgress: () => {
+					if (!abort.signal.aborted) {
+						setPendingOfflineCount(getPendingLazyAssetIds(persistenceKey).length)
+					}
+				},
+			},
+		)
+
+		return () => abort.abort()
+	}, [editor, cloudReady, activeBoard?.persistenceKey, activeBoard?.cloud?.rev])
 
 	useEffect(() => {
 		if (!editor || !activeBoardId) return
@@ -596,7 +686,31 @@ function App() {
 			Retry sync
 		</button>
 	</div>
-	const cloudLabel = cloudReady ? (cloudBusy ? 'Syncing…' : cloudStatus === 'Synced' ? 'Synced' : 'Cloud') : 'Sign in'
+	const cloudLabel = cloudReady
+		? (cloudBusy ? 'Syncing…' : liveStatus === 'live' && (cloudStatus === 'Synced' || !cloudStatus) ? 'Live' : cloudStatus === 'Synced' ? 'Synced' : 'Cloud')
+		: 'Sign in'
+	const keepActiveBoardOffline = () => {
+		if (!activeBoard || !cloudReady) return
+		void runCloud(async () => {
+			const pending = getPendingLazyAssetIds(activeBoard.persistenceKey)
+			if (pending.length === 0) return
+			await hydrateLazyAssetBatch(
+				activeBoard.persistenceKey,
+				pending,
+				(entry) => fetchCloudMediaOriginal(entry.hash, entry.size, entry.type),
+				editorRef.current,
+				{
+					concurrency: 4,
+					onProgress: (completed, total) => {
+						setCloudProgress(`Downloading originals ${completed}/${total}…`)
+						setPendingOfflineCount(getPendingLazyAssetIds(activeBoard.persistenceKey).length)
+					},
+				},
+			)
+			setPendingOfflineCount(getPendingLazyAssetIds(activeBoard.persistenceKey).length)
+			setCloudStatus('Synced')
+		})
+	}
 	const cloudDialog = (
 		<CloudAuthDialog
 			open={showCloud}
@@ -605,11 +719,15 @@ function App() {
 			cloudBusy={cloudBusy}
 			cloudStatus={cloudStatus}
 			cloudProgress={cloudProgress}
+			liveStatus={liveStatus}
+			pendingOfflineCount={activeBoard ? pendingOfflineCount : 0}
+			onKeepOffline={activeBoard ? keepActiveBoardOffline : undefined}
 			pairCode={pairCode}
 			onClearPairCode={clearPairCode}
 			onAuthenticated={bootstrapCloud}
 			onSignedOut={() => {
 				setCloudReady(false)
+				setLiveStatus('disconnected')
 				setCloudBoards([])
 				setCloudStatus('')
 			}}
@@ -988,6 +1106,17 @@ function App() {
 		setBackupMessage('')
 		setToastBoardId(null)
 		try {
+			const pending = getPendingLazyAssetIds(target.persistenceKey)
+			if (pending.length > 0 && cloudReady) {
+				setBackupMessage(`Downloading ${pending.length} original files…`)
+				await hydrateLazyAssetBatch(
+					target.persistenceKey,
+					pending,
+					(entry) => fetchCloudMediaOriginal(entry.hash, entry.size, entry.type),
+					editor,
+					{ concurrency: 4 },
+				)
+			}
 			const file = await exportBoardBackup(editor, target)
 			const url = URL.createObjectURL(file)
 			const link = document.createElement('a')
@@ -1070,6 +1199,16 @@ function App() {
 
 	const commitDeleteBoard = (board: BoardMeta) => {
 		commitBoards(loadBoards().filter((item) => item.id !== board.id))
+		const cloudId = board.cloud?.id ?? board.cloudId
+		if (cloudReady && cloudId) {
+			void trashCloudBoard(cloudId, board.name)
+				.then(() => {
+					setCloudBoards((prev) => prev.filter((item) => item.id !== cloudId))
+				})
+				.catch((error) => {
+					setCloudStatus(error instanceof Error ? error.message : 'Could not move cloud board to Trash.')
+				})
+		}
 	}
 
 	const saveLicense = async () => {
@@ -1308,8 +1447,8 @@ function App() {
 				</div>
 				{headerNoticePill}
 				<div className="board-header-actions">
-						<Button className="whiteboard-sync" variant="ghost" size="sm" type="button" onClick={() => setShowCloud(true)} aria-label="Cloud sync" title={cloudLabel} data-synced={cloudLabel === 'Synced'}>
-						{cloudLabel === 'Synced' ? <Check size={15} /> : <Cloud size={15} />}<span>{cloudLabel}</span>
+						<Button className="whiteboard-sync" variant="ghost" size="sm" type="button" onClick={() => setShowCloud(true)} aria-label="Cloud sync" title={cloudLabel} data-synced={cloudLabel === 'Synced' || cloudLabel === 'Live'}>
+						{cloudLabel === 'Synced' || cloudLabel === 'Live' ? <Check size={15} /> : <Cloud size={15} />}<span>{cloudLabel}</span>
 					</Button>
 					<div className="whiteboard-canvas-actions">
 						<Button variant="ghost" size="icon" type="button" aria-label="Search and tags" title="Search & tags (Ctrl+K)" onClick={() => setSidePanelTab((t) => (t === 'search' ? null : 'search'))}><Search size={16} /></Button>
@@ -1387,7 +1526,9 @@ function App() {
 			{editor && <CloudImportDialog editor={editor} open={showCloudImport} onOpenChange={setShowCloudImport} />}
 			<VersionHistoryPanel editor={editor} boardId={activeBoard.id} open={showVersions} onOpenChange={setShowVersions}
 				shapeUtils={BOARD_SHAPE_UTILS} licenseKey={licenseKey === LOCAL_DEV_LICENSE ? undefined : licenseKey}
-				background={getBoardBackground(activeBoard.settings, darkBoard)} />
+				background={getBoardBackground(activeBoard.settings, darkBoard)}
+				cloudBoardId={cloudReady ? activeCloudBoardId : undefined}
+				persistenceKey={activeBoard.persistenceKey} />
 			<Dialog open={showBackup} onOpenChange={(open) => {
 				if (!backupBusy) {
 					setShowBackup(open)

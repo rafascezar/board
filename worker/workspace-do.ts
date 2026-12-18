@@ -6,6 +6,8 @@ const WEB_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000 // 30 days
 const DEVICE_SESSION_TTL_MS = 180 * 24 * 60 * 60 * 1000 // 180 days
 const CHALLENGE_TTL_MS = 5 * 60 * 1000 // 5 minutes
 const DEVICE_CODE_TTL_MS = 10 * 60 * 1000 // 10 minutes
+const WS_TICKET_TTL_MS = 60 * 1000 // 60 seconds
+const TRASH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000 // 30 days
 const MAX_FAILED_ATTEMPTS = 8
 const LOCKOUT_WINDOW_MS = 15 * 60 * 1000 // 15 minutes
 
@@ -61,6 +63,18 @@ export class WorkspaceDO extends DurableObject<WorkerEnv> {
 					failed_count INTEGER NOT NULL DEFAULT 0,
 					window_start INTEGER NOT NULL DEFAULT 0
 				);
+				CREATE TABLE IF NOT EXISTS ws_tickets (
+					ticket_hash TEXT PRIMARY KEY,
+					board_id TEXT NOT NULL,
+					session_id TEXT NOT NULL,
+					expires_at INTEGER NOT NULL
+				);
+				CREATE TABLE IF NOT EXISTS board_trash (
+					board_id TEXT PRIMARY KEY,
+					name TEXT NOT NULL,
+					deleted_at TEXT NOT NULL,
+					expires_at INTEGER NOT NULL
+				);
 			`)
 		})
 	}
@@ -68,6 +82,7 @@ export class WorkspaceDO extends DurableObject<WorkerEnv> {
 	private pruneExpired(now: number) {
 		this.ctx.storage.sql.exec('DELETE FROM challenges WHERE expires_at <= ?', now)
 		this.ctx.storage.sql.exec('DELETE FROM device_codes WHERE expires_at <= ?', now)
+		this.ctx.storage.sql.exec('DELETE FROM ws_tickets WHERE expires_at <= ?', now)
 	}
 
 	private getThrottleState(now: number): { locked: boolean; retryAfterSeconds: number; failedCount: number } {
@@ -486,5 +501,84 @@ export class WorkspaceDO extends DurableObject<WorkerEnv> {
 		const token = row.one_time_token
 		this.ctx.storage.sql.exec('DELETE FROM device_codes WHERE device_code_hash = ?', deviceCodeHash)
 		return { status: 'approved', token, deviceName: row.device_name }
+	}
+
+	async createWsTicket(boardId: string, sessionId: string): Promise<string> {
+		const now = Date.now()
+		this.pruneExpired(now)
+		const ticket = randomToken(24)
+		const ticketHash = await sha256Hex(ticket)
+		this.ctx.storage.sql.exec(
+			'INSERT INTO ws_tickets (ticket_hash, board_id, session_id, expires_at) VALUES (?, ?, ?, ?)',
+			ticketHash,
+			boardId,
+			sessionId,
+			now + WS_TICKET_TTL_MS,
+		)
+		return ticket
+	}
+
+	async consumeWsTicket(ticket: string, boardId: string): Promise<boolean> {
+		if (!ticket) return false
+		const now = Date.now()
+		this.pruneExpired(now)
+		const ticketHash = await sha256Hex(ticket)
+		const row = this.ctx.storage.sql
+			.exec<{ board_id: string; expires_at: number }>(
+				'SELECT board_id, expires_at FROM ws_tickets WHERE ticket_hash = ?',
+				ticketHash,
+			)
+			.toArray()[0]
+		this.ctx.storage.sql.exec('DELETE FROM ws_tickets WHERE ticket_hash = ?', ticketHash)
+		return Boolean(row && row.board_id === boardId && row.expires_at > now)
+	}
+
+	async trashBoard(boardId: string, name: string): Promise<{ id: string; name: string; deletedAt: string; expiresAt: number }> {
+		const now = Date.now()
+		const deletedAt = new Date(now).toISOString()
+		const expiresAt = now + TRASH_RETENTION_MS
+		const cleanName = name.trim().slice(0, 240) || 'Untitled board'
+		this.ctx.storage.sql.exec(
+			'INSERT OR REPLACE INTO board_trash (board_id, name, deleted_at, expires_at) VALUES (?, ?, ?, ?)',
+			boardId,
+			cleanName,
+			deletedAt,
+			expiresAt,
+		)
+		return { id: boardId, name: cleanName, deletedAt, expiresAt }
+	}
+
+	async restoreTrashedBoard(boardId: string): Promise<boolean> {
+		const row = this.ctx.storage.sql
+			.exec<{ board_id: string }>('SELECT board_id FROM board_trash WHERE board_id = ?', boardId)
+			.toArray()[0]
+		if (!row) return false
+		this.ctx.storage.sql.exec('DELETE FROM board_trash WHERE board_id = ?', boardId)
+		return true
+	}
+
+	async removeTrashEntry(boardId: string): Promise<void> {
+		this.ctx.storage.sql.exec('DELETE FROM board_trash WHERE board_id = ?', boardId)
+	}
+
+	async listTrashedBoards(): Promise<Array<{ id: string; name: string; deletedAt: string; expiresAt: number }>> {
+		const rows = this.ctx.storage.sql
+			.exec<{ board_id: string; name: string; deleted_at: string; expires_at: number }>(
+				'SELECT board_id, name, deleted_at, expires_at FROM board_trash ORDER BY deleted_at DESC',
+			)
+			.toArray()
+		return rows.map((row) => ({
+			id: row.board_id,
+			name: row.name,
+			deletedAt: row.deleted_at,
+			expiresAt: row.expires_at,
+		}))
+	}
+
+	async listExpiredTrashIds(now = Date.now()): Promise<string[]> {
+		const rows = this.ctx.storage.sql
+			.exec<{ board_id: string }>('SELECT board_id FROM board_trash WHERE expires_at <= ?', now)
+			.toArray()
+		return rows.map((row) => row.board_id)
 	}
 }

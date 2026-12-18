@@ -176,6 +176,7 @@ export async function restoreBoardParts(
 	value: unknown,
 	readPart: (entry: MediaEntry, index: number) => Promise<Blob>,
 	isComplete = () => true,
+	options?: { allowLazySizes?: boolean },
 ): Promise<BoardMeta> {
 	const manifest = value as Partial<BackupManifest> | null
 	if (manifest?.format !== FORMAT || manifest.version !== VERSION) {
@@ -202,8 +203,9 @@ export async function restoreBoardParts(
 			throw new Error('The backup contains an unexpected media file.')
 		}
 		const bytes = await readPart(entry, index)
-		if (bytes.size !== entry.size) throw new Error('The backup media is incomplete.')
-		files.set(entry.id, new File([bytes], record.props.name, { type: entry.type }))
+		if (!options?.allowLazySizes && bytes.size !== entry.size) throw new Error('The backup media is incomplete.')
+		const mime = options?.allowLazySizes && bytes.type ? bytes.type : entry.type
+		files.set(entry.id, new File([bytes], record.props.name, { type: mime }))
 	}
 	if (!isComplete() || Object.values(snapshot.store).some((record) =>
 		record.typeName === 'asset' && record.type !== 'bookmark' && !files.has(record.id)

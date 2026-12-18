@@ -297,6 +297,25 @@ pub async fn list_media_stats(app: AppHandle) -> Result<MediaStorageStats, Strin
     .map_err(|e| format!("Stats task failed: {e}"))?
 }
 
+/// Read an original media file from the content-addressed disk store as raw binary IPC bytes.
+/// Returns an empty body when not present on disk so the caller can fetch from R2.
+#[tauri::command]
+pub async fn read_media_original(app: AppHandle, hash: String) -> Result<tauri::ipc::Response, String> {
+    if !hash.chars().all(|c| c.is_ascii_hexdigit()) || hash.len() != 64 {
+        return Err("Invalid media hash".into());
+    }
+    let root = media_root(&app)?;
+    let bytes = tauri::async_runtime::spawn_blocking(move || -> Result<Vec<u8>, String> {
+        let Some(path) = find_original_path(&root, &hash) else {
+            return Ok(Vec::new());
+        };
+        fs::read(&path).map_err(|e| format!("Failed to read cached original: {e}"))
+    })
+    .await
+    .map_err(|e| format!("Read task failed: {e}"))??;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
 
 #[cfg(test)]
 mod tests {

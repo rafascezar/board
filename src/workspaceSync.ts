@@ -1,6 +1,12 @@
 import type { Editor } from 'tldraw'
 import { collectBoardBackup, listLocalMediaIds, restoreBoardParts, writeLocalMediaFiles, type BackupManifest } from './boardBackup'
 import type { BoardMeta } from './boards'
+import { getLazyAssetMap, setLazyAssetMap, upsertLazyAssetEntries, type LazyAssetEntry } from './lazyMedia'
+import { buildPreviewTiers } from './previewTiers'
+
+export const CLOUD_CLIENT_ID = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+	? crypto.randomUUID()
+	: `client-${Math.random().toString(36).slice(2)}`
 
 export const DEFAULT_CLOUD_ENDPOINT = 'https://board.orafacezar.workers.dev'
 
@@ -12,6 +18,22 @@ const confirmedMedia = new Map<string, Promise<void>>()
 const mediaConcurrency = 3
 
 export type CloudBoard = { id: string; rev: string; name: string }
+export type CloudTrashBoard = { id: string; name: string; deletedAt: string; expiresAt: number }
+export type CloudNamedVersionSummary = {
+	id: string
+	name: string
+	createdAt: number
+	shapeCount: number
+	pageCount: number
+	summary?: string
+	detail?: string
+	thumbAssetId?: string
+}
+export type CloudGcResult = {
+	expiredBoardsPurged: number
+	orphanMediaDeleted: number
+	orphanPreviewsDeleted: number
+}
 
 export type CloudSessionInfo = {
 	id: string
@@ -415,6 +437,118 @@ export async function approveDesktopDeviceAuth(userCode: string): Promise<{ ok: 
 const workspaceBase = '/api/workspace/'
 const boardPath = (id: string) => `${workspaceBase}boards/${id}`
 const mediaPath = (hash: string) => `${workspaceBase}media/${hash}`
+const previewPath = (hash: string, tier: 'sm' | 'md') => `${workspaceBase}previews/${hash}/${tier}`
+const confirmedPreviews = new Set<string>()
+const PREVIEWABLE_IMAGE_MIMES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp'])
+
+export async function createBoardWsUrl(cloudBoardId: string): Promise<string> {
+	const endpoint = getCloudEndpoint()
+	const remoteMode = isRemoteTokenClient() && Boolean(endpoint)
+	const baseHttp = remoteMode ? endpoint : window.location.origin
+	const wsBase = baseHttp.replace(/^https:\/\//i, 'wss://').replace(/^http:\/\//i, 'ws://')
+	const params = new URLSearchParams({ clientId: CLOUD_CLIENT_ID })
+
+	if (remoteMode) {
+		const res = await requireSuccess(await cloudFetch(`${boardPath(cloudBoardId)}/ws-ticket`, { method: 'POST' }))
+		const { ticket } = await res.json() as { ticket: string }
+		params.set('ticket', ticket)
+	}
+	return `${wsBase}${boardPath(cloudBoardId)}/live?${params.toString()}`
+}
+
+async function readDesktopOriginal(hash: string): Promise<ArrayBuffer | null> {
+	const invoke = getTauriInvoke()
+	if (!invoke) return null
+	try {
+		const res = await invoke<ArrayBuffer | Uint8Array | number[]>('read_media_original', { hash })
+		if (res instanceof ArrayBuffer && res.byteLength > 0) return res
+		if (res instanceof Uint8Array && res.byteLength > 0) {
+			return res.buffer.slice(res.byteOffset, res.byteOffset + res.byteLength) as ArrayBuffer
+		}
+		if (Array.isArray(res) && res.length > 0) return new Uint8Array(res).buffer
+	} catch {
+		// Fall back to R2 fetch.
+	}
+	return null
+}
+
+async function cacheDesktopOriginal(blob: Blob, mimeType: string): Promise<void> {
+	const invoke = getTauriInvoke()
+	if (!invoke) return
+	try {
+		const bytes = await blob.arrayBuffer()
+		const internals = (window as unknown as {
+			__TAURI_INTERNALS__?: {
+				invoke: (cmd: string, args: ArrayBuffer, opts?: { headers?: Record<string, string> }) => Promise<unknown>
+			}
+		}).__TAURI_INTERNALS__
+		await internals?.invoke('store_media_bytes', bytes, {
+			headers: { 'x-mime-type': mimeType || blob.type || 'application/octet-stream' },
+		})
+	} catch {
+		// Non-fatal: IndexedDB still holds the original.
+	}
+}
+
+export async function fetchCloudMediaOriginal(
+	hash: string,
+	expectedSize: number,
+	mimeType: string,
+): Promise<Blob> {
+	// 1. Check Tauri's content-addressed disk store first (zero network when already cached on disk).
+	const localBytes = await readDesktopOriginal(hash)
+	if (localBytes && localBytes.byteLength === expectedSize) {
+		const localBlob = new Blob([localBytes], { type: mimeType })
+		if (await contentHash(localBlob) === hash) return localBlob
+	}
+
+	// 2. Fetch original from Cloudflare R2 and verify content hash.
+	const file = await requireSuccess(await cloudFetch(mediaPath(hash)))
+	const media = await file.blob()
+	if (media.size !== expectedSize || await contentHash(media) !== hash) {
+		throw new Error('Cloud media could not be verified.')
+	}
+	const typed = media.type ? media : new Blob([media], { type: mimeType })
+	if (isTauriDesktop()) {
+		void cacheDesktopOriginal(typed, mimeType)
+	}
+	return typed
+}
+
+async function ensureCloudPreviews(hash: string, part: Blob, mimeType: string): Promise<void> {
+	if (!PREVIEWABLE_IMAGE_MIMES.has(mimeType.toLowerCase())) return
+	if (confirmedPreviews.has(hash)) return
+	try {
+		const head = await cloudFetch(previewPath(hash, 'md'), { method: 'HEAD' })
+		if (head.ok) {
+			confirmedPreviews.add(hash)
+			return
+		}
+		if (head.status !== 404) return
+		const built = await buildPreviewTiers(part)
+		const uploads: Promise<unknown>[] = []
+		if (built.tiers.md) {
+			uploads.push(cloudFetch(previewPath(hash, 'md'), { method: 'PUT', body: built.tiers.md }))
+		}
+		if (built.tiers.sm) {
+			uploads.push(cloudFetch(previewPath(hash, 'sm'), { method: 'PUT', body: built.tiers.sm }))
+		}
+		await Promise.all(uploads)
+		confirmedPreviews.add(hash)
+	} catch {
+		// Previews are an optimization; never fail an original upload because of preview generation.
+	}
+}
+
+async function fetchCloudPreviewMd(hash: string): Promise<Blob | null> {
+	try {
+		const res = await cloudFetch(previewPath(hash, 'md'))
+		if (!res.ok) return null
+		return await res.blob()
+	} catch {
+		return null
+	}
+}
 
 export async function getCloudLicense(): Promise<string | null> {
 	const response = await requireSuccess(await cloudFetch(`${workspaceBase}license`))
@@ -440,9 +574,69 @@ async function contentHash(blob: Blob) {
 	return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
-export async function listCloudBoards(): Promise<CloudBoard[]> {
+export async function listCloudBoardsWithTrash(): Promise<{ boards: CloudBoard[]; trashedIds: string[] }> {
 	const response = await requireSuccess(await cloudFetch(`${workspaceBase}boards`))
-	return (await response.json()).boards
+	const data = await response.json() as { boards?: CloudBoard[]; trashedIds?: string[] }
+	return {
+		boards: Array.isArray(data.boards) ? data.boards : [],
+		trashedIds: Array.isArray(data.trashedIds) ? data.trashedIds : [],
+	}
+}
+
+export async function listCloudBoards(): Promise<CloudBoard[]> {
+	const { boards } = await listCloudBoardsWithTrash()
+	return boards
+}
+
+export async function trashCloudBoard(cloudBoardId: string, name: string): Promise<CloudTrashBoard> {
+	const response = await requireSuccess(await cloudFetch(
+		`${boardPath(cloudBoardId)}?name=${encodeURIComponent(name)}`,
+		{ method: 'DELETE' },
+	))
+	return (await response.json()).trashed as CloudTrashBoard
+}
+
+export async function listCloudTrash(): Promise<CloudTrashBoard[]> {
+	const response = await requireSuccess(await cloudFetch(`${workspaceBase}trash`))
+	return ((await response.json()).trash ?? []) as CloudTrashBoard[]
+}
+
+export async function restoreCloudTrashBoard(cloudBoardId: string): Promise<void> {
+	await requireSuccess(await cloudFetch(`${workspaceBase}trash/${cloudBoardId}/restore`, { method: 'POST' }))
+}
+
+export async function permanentlyDeleteCloudTrashBoard(cloudBoardId: string): Promise<void> {
+	await requireSuccess(await cloudFetch(`${workspaceBase}trash/${cloudBoardId}`, { method: 'DELETE' }))
+}
+
+export async function runCloudGarbageCollection(): Promise<CloudGcResult> {
+	const response = await requireSuccess(await cloudFetch(`${workspaceBase}gc`, { method: 'POST' }))
+	return response.json() as Promise<CloudGcResult>
+}
+
+export async function listCloudNamedVersions(cloudBoardId: string): Promise<CloudNamedVersionSummary[]> {
+	const response = await requireSuccess(await cloudFetch(`${boardPath(cloudBoardId)}/versions`))
+	return ((await response.json()).versions ?? []) as CloudNamedVersionSummary[]
+}
+
+export async function pushCloudNamedVersion(
+	cloudBoardId: string,
+	versionId: string,
+	payload: { summary: CloudNamedVersionSummary; schema: unknown; records: unknown[]; assetIds: string[]; hashes: string[] },
+): Promise<void> {
+	await requireSuccess(await cloudFetch(`${boardPath(cloudBoardId)}/versions/${encodeURIComponent(versionId)}`, {
+		method: 'PUT',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(payload),
+	}))
+}
+
+export async function pullCloudNamedVersion(
+	cloudBoardId: string,
+	versionId: string,
+): Promise<{ summary: CloudNamedVersionSummary; schema: unknown; records: unknown[]; assetIds: string[]; hashes: string[] }> {
+	const response = await requireSuccess(await cloudFetch(`${boardPath(cloudBoardId)}/versions/${encodeURIComponent(versionId)}`))
+	return response.json()
 }
 
 function ensureCloudMedia(hash: string, part: Blob) {
@@ -470,6 +664,7 @@ export async function pushCloudBoard(
 ): Promise<CloudBoard & { localRev?: string }> {
 	const id = board.cloud?.id ?? board.cloudId ?? board.id
 	const { manifest, parts } = await collectBoardBackup(editor, board)
+	const lazyMap = getLazyAssetMap(board.persistenceKey)
 	const hashes: string[] = new Array(parts.length)
 	let completed = 0
 	let next = 0
@@ -479,9 +674,20 @@ export async function pushCloudBoard(
 		while (next < parts.length && !failure) {
 			const index = next++
 			try {
+				const entry = manifest.media[index]
+				const lazy = lazyMap[entry.id]
+				if (lazy?.previewOnly && validHash.test(lazy.hash)) {
+					// Never overwrite a cloud original with a locally cached preview!
+					entry.size = lazy.size
+					entry.type = lazy.type
+					hashes[index] = lazy.hash
+					onMediaProgress?.(++completed, parts.length)
+					continue
+				}
 				const part = parts[index]
 				const hash = await contentHash(part)
 				await ensureCloudMedia(hash, part)
+				void ensureCloudPreviews(hash, part, entry.type)
 				hashes[index] = hash
 				onMediaProgress?.(++completed, parts.length)
 			} catch (error) {
@@ -491,9 +697,11 @@ export async function pushCloudBoard(
 	}
 	await Promise.all(Array.from({ length: Math.min(mediaConcurrency, parts.length) }, transfer))
 	if (failure) throw failure
+	const headers: Record<string, string> = { 'X-Board-Client-Id': CLOUD_CLIENT_ID }
+	if (board.cloud) headers['Board-Base-Revision'] = board.cloud.rev
 	const response = await cloudFetch(boardPath(id), {
 		method: 'PUT',
-		headers: board.cloud ? { 'Board-Base-Revision': board.cloud.rev } : undefined,
+		headers,
 		body: JSON.stringify({ manifest, hashes }),
 	})
 	if (response.status === 409) throw new CloudRevisionConflict('A newer cloud revision exists. Your edits are still local.')
@@ -502,6 +710,12 @@ export async function pushCloudBoard(
 	return { id, rev, localRev, name: name ?? board.name }
 }
 
+/**
+ * Fast preview-first cloud pull:
+ * - Static images fetch lightweight ~15 KB `md` previews from R2 (8x parallel) so the board opens in ~1-2s.
+ * - Videos, GIFs, and images without previews yet open immediately with lazy entries and hydrate full
+ *   originals on demand / in the background (checking Tauri's disk store first when on desktop).
+ */
 export async function pullCloudBoard(
 	remote: CloudBoard,
 	onMediaProgress?: (completed: number, total: number) => void,
@@ -510,14 +724,14 @@ export async function pullCloudBoard(
 	const rev = response.headers.get('Board-Revision')
 		|| response.headers.get('ETag')?.replace(/^(?:W\/)?"/, '').replace(/"$/, '')
 	const { manifest, hashes } = await response.json() as { manifest?: BackupManifest; hashes?: string[] }
-	if (!rev || !Array.isArray(hashes) || hashes.length !== manifest?.media?.length
+	if (!rev || !manifest || !Array.isArray(hashes) || hashes.length !== manifest.media?.length
 		|| !hashes.every((hash) => typeof hash === 'string' && validHash.test(hash))) {
 		throw new Error('This cloud board has incomplete media information.')
 	}
 
-	// Download and verify media in parallel (6x) instead of 1-by-1 inside restoreBoardParts.
 	const total = manifest.media.length
 	const blobs = new Array<Blob>(total)
+	const lazyEntries: Record<string, LazyAssetEntry> = {}
 	let completed = 0
 	let next = 0
 	let failure: unknown
@@ -528,12 +742,45 @@ export async function pullCloudBoard(
 			const index = next++
 			try {
 				const entry = manifest.media[index]
-				const file = await requireSuccess(await cloudFetch(mediaPath(hashes[index])))
-				const media = await file.blob()
-				if (media.size !== entry.size || await contentHash(media) !== hashes[index]) {
-					throw new Error('Cloud media could not be verified.')
+				const hash = hashes[index]
+				const assetRecord = manifest.document.store[entry.id as keyof typeof manifest.document.store] as
+					| { props?: { name?: string } }
+					| undefined
+				const name = assetRecord?.props?.name || entry.id
+
+				// On desktop, reuse already-cached disk originals instantaneously (0ms network!).
+				const diskBytes = await readDesktopOriginal(hash)
+				if (diskBytes && diskBytes.byteLength === entry.size) {
+					blobs[index] = new Blob([diskBytes], { type: entry.type })
+					lazyEntries[entry.id] = { hash, size: entry.size, type: entry.type, name, previewOnly: false }
+					onMediaProgress?.(++completed, total)
+					continue
 				}
-				blobs[index] = media
+
+				// For static images, grab the tiny `md` preview (~15 KB) so the canvas renders right away.
+				if (PREVIEWABLE_IMAGE_MIMES.has(entry.type.toLowerCase())) {
+					const preview = await fetchCloudPreviewMd(hash)
+					if (preview) {
+						blobs[index] = preview
+						lazyEntries[entry.id] = { hash, size: entry.size, type: entry.type, name, previewOnly: true }
+						onMediaProgress?.(++completed, total)
+						continue
+					}
+					// No preview uploaded yet for an older image: download small ones (< 400 KB) directly,
+					// or defer larger images to background hydration + backfill previews.
+					if (entry.size <= 400 * 1024) {
+						const original = await fetchCloudMediaOriginal(hash, entry.size, entry.type)
+						blobs[index] = original
+						lazyEntries[entry.id] = { hash, size: entry.size, type: entry.type, name, previewOnly: false }
+						void ensureCloudPreviews(hash, original, entry.type)
+						onMediaProgress?.(++completed, total)
+						continue
+					}
+				}
+
+				// Defer heavy videos, GIFs, and un-previewed large images so opening the board never stalls.
+				blobs[index] = new Blob([], { type: entry.type })
+				lazyEntries[entry.id] = { hash, size: entry.size, type: entry.type, name, previewOnly: true }
 				onMediaProgress?.(++completed, total)
 			} catch (error) {
 				failure = error ?? new Error('Cloud media download failed.')
@@ -541,17 +788,19 @@ export async function pullCloudBoard(
 		}
 	}
 
-	const pullConcurrency = 6
+	const pullConcurrency = 8
 	await Promise.all(Array.from({ length: Math.min(pullConcurrency, total) }, worker))
 	if (failure) throw failure
 
-	const local = await restoreBoardParts(manifest, async (_entry, index) => blobs[index])
+	const local = await restoreBoardParts(manifest, async (_entry, index) => blobs[index], () => true, { allowLazySizes: true })
+	setLazyAssetMap(local.persistenceKey, lazyEntries)
 	return { ...local, cloudDirty: null, cloud: { id: remote.id, rev } }
 }
 
 /**
  * Fetches a newer cloud revision for a board already on this device,
- * downloading ONLY media blobs that are not yet cached in the board's IndexedDB.
+ * downloading ONLY media blobs that are not yet cached in the board's IndexedDB
+ * (preview-first for new static images, lazy hydration for heavy videos/GIFs).
  */
 export async function pullCloudBoardDelta(
 	remote: CloudBoard,
@@ -575,6 +824,7 @@ export async function pullCloudBoardDelta(
 
 	if (missingIndexes.length > 0) {
 		const downloaded = new Map<string, File>()
+		const newLazyEntries: Record<string, LazyAssetEntry> = {}
 		let completed = 0
 		let next = 0
 		let failure: unknown
@@ -585,16 +835,26 @@ export async function pullCloudBoardDelta(
 				const idx = missingIndexes[next++]
 				try {
 					const entry = manifest.media[idx]
-					const file = await requireSuccess(await cloudFetch(mediaPath(hashes[idx])))
-					const media = await file.blob()
-					if (media.size !== entry.size || await contentHash(media) !== hashes[idx]) {
-						throw new Error('Cloud media could not be verified.')
-					}
+					const hash = hashes[idx]
 					const assetRecord = manifest.document.store[entry.id as keyof typeof manifest.document.store] as
 						| { props?: { name?: string } }
 						| undefined
 					const fileName = assetRecord?.props?.name || entry.id
+
+					if (PREVIEWABLE_IMAGE_MIMES.has(entry.type.toLowerCase())) {
+						const preview = await fetchCloudPreviewMd(hash)
+						if (preview) {
+							downloaded.set(entry.id, new File([preview], fileName, { type: 'image/jpeg' }))
+							newLazyEntries[entry.id] = { hash, size: entry.size, type: entry.type, name: fileName, previewOnly: true }
+							onMediaProgress?.(++completed, missingIndexes.length)
+							continue
+						}
+					}
+
+					const media = await fetchCloudMediaOriginal(hash, entry.size, entry.type)
 					downloaded.set(entry.id, new File([media], fileName, { type: entry.type }))
+					newLazyEntries[entry.id] = { hash, size: entry.size, type: entry.type, name: fileName, previewOnly: false }
+					void ensureCloudPreviews(hash, media, entry.type)
 					onMediaProgress?.(++completed, missingIndexes.length)
 				} catch (error) {
 					failure = error ?? new Error('Cloud media download failed.')
@@ -602,9 +862,10 @@ export async function pullCloudBoardDelta(
 			}
 		}
 
-		await Promise.all(Array.from({ length: Math.min(6, missingIndexes.length) }, worker))
+		await Promise.all(Array.from({ length: Math.min(8, missingIndexes.length) }, worker))
 		if (failure) throw failure
 		await writeLocalMediaFiles(board.persistenceKey, downloaded)
+		upsertLazyAssetEntries(board.persistenceKey, newLazyEntries)
 	}
 
 	return { rev, manifest }

@@ -1,4 +1,4 @@
-import { bindings, defineConfig, exports } from 'cf/config'
+import { bindings, defineConfig, exports, triggers } from 'cf/config'
 import * as entrypoint from './worker/index.ts' with { type: 'cf-worker' }
 
 export default defineConfig({
@@ -24,8 +24,12 @@ export default defineConfig({
 			runWorkerFirst: ['/api/*'],
 			notFoundHandling: 'single-page-application',
 		},
+		triggers: [
+			triggers.scheduled({ schedule: '0 4 * * *' }),
+		],
 		exports: {
 			WorkspaceDO: exports.durableObject({ storage: 'sqlite' }),
+			BoardRoomDO: exports.durableObject({ storage: 'sqlite' }),
 		},
 		env: {
 			BUCKET: bindings.r2({ name: 'board-workspace' }),

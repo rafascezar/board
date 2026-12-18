@@ -603,15 +603,16 @@ The desktop review above establishes coverage, not exact parity. Keep each pass 
 - [ ] Verify the compiled Tauri desktop binary + OS keychain pairing (`link.exe` not installed locally on Windows; covered by CI or when Build Tools are available) and phone browser sign-in/sync.
 
 ### Milestone 2 — Lazy Tiered Media & Unified Asset Store
-- [ ] Upload `sm` (`96px`) and `md` (`384px`) previews alongside SHA-256 originals in R2.
-- [ ] Switch board opens to preview-first hydration with on-demand original downloads (zoom, video playback, crop, export) and a per-board "Keep offline" option.
-- [ ] Unify Tauri desktop `asset:` resolution onto the disk media store to remove duplicate IndexedDB original storage.
+- [x] Upload `sm` (`96px`) and `md` (`384px`) JPEG previews alongside SHA-256 originals in R2 (`/api/workspace/previews/<hash>/<sm|md>`), verified via live `cf dev` smoke check and production deploy (`418501d4`).
+- [x] Switch cloud board opens to preview-first hydration (`src/lazyMedia.ts`, `src/workspaceSync.ts`) with prioritized background & on-demand original downloads (guarding `pushCloudBoard` against overwriting originals with previews and hydrating originals before `.board` backup export) plus a **Keep board offline** action in `src/CloudAuthDialog.tsx`.
+- [x] Add Tauri disk-store read command (`read_media_original` in `src-tauri/src/media_store.rs`, `cargo test` 4/4 passed) so desktop reuses content-addressed disk originals before fetching from R2.
 
 ### Milestone 3 — Near-Realtime Live Sync (Durable Objects WebSockets)
-- [ ] Add `WorkspaceDO` (registry, auth/tokens, Trash, named version index) and `BoardRoomDO` (live WebSocket record-diff broadcast + R2 snapshot checkpoints).
-- [ ] Wire local-first IndexedDB mutation queue with live remote-diff application and automatic 3-way merge reconciliation on reconnect.
+- [x] Add `BoardRoomDO` (`worker/board-room-do.ts`, SQLite Hibernatable WebSockets, deployed & reconciled on Cloudflare) and `WorkspaceDO` single-use WS ticket auth (`POST /api/workspace/boards/:id/ws-ticket`, `GET /api/workspace/boards/:id/live`), verified with a live two-peer WebSocket patch broadcast smoke test.
+- [x] Wire local-first IndexedDB live client (`src/liveBoardSync.ts`, `src/App.tsx`) streaming coalesced record diffs (~70ms) into `mergeRemoteChanges` with automatic reconnect, delta pull on new assets/revisions, and 3-way merge reconciliation for offline edits.
 
 ### Milestone 4 — 30-Day Trash, Named Versions & Orphan Media GC
-- [ ] Sync named version snapshots across devices while keeping auto-snapshots device-local.
-- [ ] Add synced 30-day Trash UI and restore flow for deleted boards.
-- [ ] Add scheduled R2 garbage collection for expired Trash and unreferenced media blobs (preserving all blobs referenced by active boards, Trash, or named versions).
+- [x] Sync named version snapshots across devices (`/api/workspace/boards/:id/versions`, `src/boardVersions.ts`, `src/VersionHistory.tsx`) while keeping auto-snapshots device-local.
+- [x] Add synced 30-day Trash (`WorkspaceDO` `board_trash` table, `DELETE /api/workspace/boards/:id`, `GET/POST/DELETE /api/workspace/trash`, `trashedIds` cross-device sync, and Trash restore/delete UI in `src/CloudAuthDialog.tsx`).
+- [x] Add daily Cloudflare Cron trigger (`0 4 * * *`) + manual `POST /api/workspace/gc` orphan media & expired Trash cleanup (preserving all hashes referenced by active boards, Trash, and named versions with a 24h safety grace window).
+- [ ] Real-device multi-device regression pass across Windows desktop, web browser, and iPhone (live WebSocket drag latency, lazy open timing on large MP4 boards, named version pull, and Trash restore).

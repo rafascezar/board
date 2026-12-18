@@ -7,15 +7,19 @@ import {
 import { comparableBoard, equalValue, mergeBoardSnapshots } from './merge'
 import type { BoardPayload, SessionInfo, WorkerEnv } from './types'
 import { verifyPasskeyAssertion, verifyPasskeyRegistration } from './webauthn'
+import { BoardRoomDO } from './board-room-do'
 import { WorkspaceDO } from './workspace-do'
 
-export { WorkspaceDO }
+export { BoardRoomDO, WorkspaceDO }
 
 declare global {
 	namespace Cloudflare {
 		interface GlobalProps {
-			mainModule: { WorkspaceDO: typeof WorkspaceDO }
-			durableNamespaces: 'WorkspaceDO'
+			mainModule: {
+				WorkspaceDO: typeof WorkspaceDO
+				BoardRoomDO: typeof BoardRoomDO
+			}
+			durableNamespaces: 'WorkspaceDO' | 'BoardRoomDO'
 		}
 	}
 }
@@ -24,8 +28,11 @@ const AUTH_PREFIX = '/api/auth/'
 const WORKSPACE_PREFIX = '/api/workspace/'
 const LEGACY_USER_ID = /^[A-Za-z0-9_-]{1,160}$/
 const BOARD_ID = /^[a-f0-9-]{36}$/
+const VERSION_ID = /^[A-Za-z0-9_-]{4,120}$/
 const MEDIA_HASH = /^[a-f0-9]{64}$/
+const PREVIEW_TIER = /^(?:sm|md)$/
 const VALID_REVISION = /^[!-~]{1,256}$/
+const ORPHAN_MEDIA_GRACE_MS = 24 * 60 * 60 * 1000 // 24 hours
 const OWNER_WORKSPACE_ROOT = 'workspace/owner/'
 
 const ALLOWED_CROSS_ORIGINS = new Set([
@@ -42,7 +49,7 @@ function corsHeadersFor(request: Request, url: URL): Headers {
 	if (origin && (origin === url.origin || ALLOWED_CROSS_ORIGINS.has(origin))) {
 		headers.set('Access-Control-Allow-Origin', origin)
 		headers.set('Vary', 'Origin')
-		headers.set('Access-Control-Allow-Headers', 'Authorization, Content-Type, Board-Base-Revision, If-Match')
+		headers.set('Access-Control-Allow-Headers', 'Authorization, Content-Type, Board-Base-Revision, If-Match, X-Board-Client-Id')
 		headers.set('Access-Control-Allow-Methods', 'GET, HEAD, POST, PUT, DELETE, OPTIONS')
 		headers.set('Access-Control-Expose-Headers', 'Board-Revision, ETag')
 		if (origin === url.origin) {
@@ -599,30 +606,319 @@ async function storeBoard(
 	return jsonResponse({ error: 'Cloud board changed during sync. Try again shortly.' }, 503, cors)
 }
 
+async function deleteR2Prefix(bucket: R2Bucket, prefix: string): Promise<number> {
+	let deleted = 0
+	let cursor: string | undefined
+	do {
+		const page = await bucket.list({ prefix, cursor })
+		const keys = page.objects.map((o) => o.key)
+		if (keys.length > 0) {
+			await bucket.delete(keys)
+			deleted += keys.length
+		}
+		cursor = page.truncated ? page.cursor : undefined
+	} while (cursor)
+	return deleted
+}
+
+async function purgeBoardData(bucket: R2Bucket, root: string, boardId: string): Promise<void> {
+	await bucket.delete(`${root}boards/${boardId}`)
+	await deleteR2Prefix(bucket, `${root}boards/${boardId}/revisions/`)
+	await deleteR2Prefix(bucket, `${root}versions/${boardId}/`)
+}
+
+async function runWorkspaceGarbageCollection(
+	bucket: R2Bucket,
+	workspace: DurableObjectStub<WorkspaceDO>,
+	root = OWNER_WORKSPACE_ROOT,
+): Promise<{ expiredBoardsPurged: number; orphanMediaDeleted: number; orphanPreviewsDeleted: number }> {
+	const now = Date.now()
+	// 1. Purge expired 30-day Trash boards first.
+	const expiredIds = await workspace.listExpiredTrashIds(now)
+	for (const boardId of expiredIds) {
+		await purgeBoardData(bucket, root, boardId)
+		await workspace.removeTrashEntry(boardId)
+	}
+
+	// 2. Collect all media hashes referenced by active boards, remaining Trash boards, and synced named versions.
+	const referencedHashes = new Set<string>()
+	const collectHashesFromKey = async (key: string) => {
+		const obj = await bucket.get(key)
+		if (!obj) return
+		try {
+			const data = await obj.json() as { hashes?: unknown }
+			if (Array.isArray(data.hashes)) {
+				for (const h of data.hashes) {
+					if (typeof h === 'string' && MEDIA_HASH.test(h)) referencedHashes.add(h)
+				}
+			}
+		} catch {
+			// Skip unreadable JSON safely.
+		}
+	}
+
+	let cursor: string | undefined
+	do {
+		const page = await bucket.list({ prefix: `${root}boards/`, cursor })
+		for (const item of page.objects) {
+			const suffix = item.key.slice(`${root}boards/`.length)
+			if (BOARD_ID.test(suffix)) await collectHashesFromKey(item.key)
+		}
+		cursor = page.truncated ? page.cursor : undefined
+	} while (cursor)
+
+	cursor = undefined
+	do {
+		const page = await bucket.list({ prefix: `${root}versions/`, cursor })
+		for (const item of page.objects) {
+			if (item.key.endsWith('.json')) await collectHashesFromKey(item.key)
+		}
+		cursor = page.truncated ? page.cursor : undefined
+	} while (cursor)
+
+	// 3. Delete unreferenced originals & previews older than 24h grace window.
+	let orphanMediaDeleted = 0
+	const cutoff = now - ORPHAN_MEDIA_GRACE_MS
+	cursor = undefined
+	do {
+		const page = await bucket.list({ prefix: `${root}media/`, cursor })
+		const staleKeys: string[] = []
+		for (const item of page.objects) {
+			const hash = item.key.slice(`${root}media/`.length)
+			if (!MEDIA_HASH.test(hash)) continue
+			if (referencedHashes.has(hash)) continue
+			if (item.uploaded.getTime() < cutoff) staleKeys.push(item.key)
+		}
+		if (staleKeys.length > 0) {
+			await bucket.delete(staleKeys)
+			orphanMediaDeleted += staleKeys.length
+		}
+		cursor = page.truncated ? page.cursor : undefined
+	} while (cursor)
+
+	let orphanPreviewsDeleted = 0
+	cursor = undefined
+	do {
+		const page = await bucket.list({ prefix: `${root}previews/`, cursor })
+		const staleKeys: string[] = []
+		for (const item of page.objects) {
+			const rest = item.key.slice(`${root}previews/`.length)
+			const hash = rest.split('/')[0] ?? ''
+			if (!MEDIA_HASH.test(hash)) continue
+			if (referencedHashes.has(hash)) continue
+			if (item.uploaded.getTime() < cutoff) staleKeys.push(item.key)
+		}
+		if (staleKeys.length > 0) {
+			await bucket.delete(staleKeys)
+			orphanPreviewsDeleted += staleKeys.length
+		}
+		cursor = page.truncated ? page.cursor : undefined
+	} while (cursor)
+
+	logEvent('workspace.gc', {
+		expiredBoardsPurged: expiredIds.length,
+		orphanMediaDeleted,
+		orphanPreviewsDeleted,
+		referencedCount: referencedHashes.size,
+	})
+	return {
+		expiredBoardsPurged: expiredIds.length,
+		orphanMediaDeleted,
+		orphanPreviewsDeleted,
+	}
+}
+
 async function handleWorkspace(
 	request: Request,
 	env: WorkerEnv,
+	ctx: ExecutionContext,
 	url: URL,
 	workspace: DurableObjectStub<WorkspaceDO>,
 	cors: Headers,
 ): Promise<Response> {
+	const segments = url.pathname.slice(WORKSPACE_PREFIX.length).split('/').filter(Boolean)
+	const [kind, id, sub, subId] = segments
+
+	// WebSocket live room upgrade: supports cookie auth OR short-lived single-use ?ticket= for Tauri desktop.
+	if (kind === 'boards' && id && BOARD_ID.test(id) && sub === 'live' && !subId && request.method === 'GET') {
+		let authorized = false
+		const principal = await resolvePrincipal(request, url, workspace)
+		if (principal) {
+			authorized = true
+		} else {
+			const ticket = url.searchParams.get('ticket') ?? ''
+			if (ticket) authorized = await workspace.consumeWsTicket(ticket, id)
+		}
+		if (!authorized) return jsonResponse({ error: 'Unauthorized live session.' }, 401, cors)
+		const room = ctx.exports.BoardRoomDO.getByName(id)
+		return room.fetch(request)
+	}
+
 	const principal = await resolvePrincipal(request, url, workspace)
 	if (!principal) return jsonResponse({ error: 'Sign into Board to sync.' }, 401, cors)
 	if (!env.BUCKET) return jsonResponse({ error: 'Board cloud storage is unavailable.' }, 503, cors)
 	if (!isSameOriginMutationAllowed(request, url, principal.transport)) {
 		return jsonResponse({ error: 'Invalid workspace request.' }, 403, cors)
 	}
-	if (request.method !== 'GET' && request.method !== 'HEAD' && request.method !== 'PUT') {
-		return jsonResponse({ error: 'Method not allowed.' }, 405, cors)
-	}
 
 	const root = principal.workspaceRoot
-	const [kind, id, extra] = url.pathname.slice(WORKSPACE_PREFIX.length).split('/')
+
 	if (kind === 'license' && !id) {
 		return handleLicenseRequest(request, env, `${root}license`, cors)
 	}
 
+	// Mint a short-lived WS ticket so Tauri desktop (Bearer auth) can connect to BoardRoomDO WebSockets.
+	if (kind === 'boards' && id && BOARD_ID.test(id) && sub === 'ws-ticket' && !subId && request.method === 'POST') {
+		const ticket = await workspace.createWsTicket(id, principal.session?.id ?? 'legacy')
+		return jsonResponse({ ticket }, 200, cors)
+	}
+
+	// --- Preview tiers (Milestone 2): /api/workspace/previews/<sha256>/<sm|md> ---
+	if (kind === 'previews' && id && MEDIA_HASH.test(id) && sub && PREVIEW_TIER.test(sub) && !subId) {
+		const previewKey = `${root}previews/${id}/${sub}.jpg`
+		if (request.method === 'GET' || request.method === 'HEAD') {
+			const object = request.method === 'HEAD' ? await env.BUCKET.head(previewKey) : await env.BUCKET.get(previewKey)
+			const headers = new Headers(cors)
+			headers.set('ETag', object?.httpEtag ?? '')
+			headers.set('Cache-Control', 'private, max-age=31536000, immutable')
+			headers.set('Content-Type', 'image/jpeg')
+			const body = request.method === 'HEAD' ? null : (object as R2ObjectBody | null)?.body ?? null
+			return new Response(body, { status: object ? 200 : 404, headers })
+		}
+		if (request.method === 'PUT') {
+			if (!request.body) return jsonResponse({ error: 'Preview upload is empty.' }, 400, cors)
+			await env.BUCKET.put(previewKey, request.body, {
+				onlyIf: new Headers({ 'If-None-Match': '*' }),
+				httpMetadata: { contentType: 'image/jpeg' },
+			})
+			return jsonResponse({ saved: true }, 200, cors)
+		}
+		return jsonResponse({ error: 'Method not allowed.' }, 405, cors)
+	}
+
+	// --- Synced 30-day Trash (Milestone 4) ---
+	if (kind === 'trash' && !id && request.method === 'GET') {
+		const trash = await workspace.listTrashedBoards()
+		return jsonResponse({ trash }, 200, cors)
+	}
+	if (kind === 'trash' && id && BOARD_ID.test(id) && sub === 'restore' && !subId && request.method === 'POST') {
+		const restored = await workspace.restoreTrashedBoard(id)
+		return jsonResponse({ restored }, restored ? 200 : 404, cors)
+	}
+	if (kind === 'trash' && id && BOARD_ID.test(id) && !sub && request.method === 'DELETE') {
+		await purgeBoardData(env.BUCKET, root, id)
+		await workspace.removeTrashEntry(id)
+		return jsonResponse({ deleted: true }, 200, cors)
+	}
+
+	// --- Orphan media & expired Trash GC trigger (Milestone 4) ---
+	if (kind === 'gc' && !id && request.method === 'POST') {
+		const result = await runWorkspaceGarbageCollection(env.BUCKET, workspace, root)
+		return jsonResponse(result, 200, cors)
+	}
+
+	// --- Named version snapshots (Milestone 4): /api/workspace/boards/<id>/versions[/<versionId>] ---
+	if (kind === 'boards' && id && BOARD_ID.test(id) && sub === 'versions') {
+		const versionPrefix = `${root}versions/${id}/`
+		if (!subId && request.method === 'GET') {
+			const versions: Array<{
+				id: string
+				name: string
+				createdAt: number
+				shapeCount: number
+				pageCount: number
+				summary?: string
+				detail?: string
+				thumbAssetId?: string
+			}> = []
+			let cursor: string | undefined
+			do {
+				const page = await env.BUCKET.list({
+					prefix: versionPrefix,
+					include: ['customMetadata'],
+					cursor,
+				})
+				for (const item of page.objects) {
+					if (!item.key.endsWith('.json')) continue
+					const vId = item.key.slice(versionPrefix.length, -'.json'.length)
+					if (!VERSION_ID.test(vId)) continue
+					const m = item.customMetadata ?? {}
+					versions.push({
+						id: vId,
+						name: m.name || 'Named version',
+						createdAt: Number(m.createdAt || item.uploaded.getTime()),
+						shapeCount: Number(m.shapeCount || 0),
+						pageCount: Number(m.pageCount || 1),
+						summary: m.summary || undefined,
+						detail: m.detail || undefined,
+						thumbAssetId: m.thumbAssetId || undefined,
+					})
+				}
+				cursor = page.truncated ? page.cursor : undefined
+			} while (cursor)
+			versions.sort((a, b) => b.createdAt - a.createdAt)
+			return jsonResponse({ versions }, 200, cors)
+		}
+		if (subId && VERSION_ID.test(subId)) {
+			const vKey = `${versionPrefix}${subId}.json`
+			if (request.method === 'GET') {
+				const obj = await env.BUCKET.get(vKey)
+				if (!obj) return jsonResponse({ error: 'Version not found.' }, 404, cors)
+				const headers = new Headers(cors)
+				headers.set('Content-Type', 'application/json; charset=utf-8')
+				headers.set('Cache-Control', 'private, no-store')
+				return new Response(obj.body, { status: 200, headers })
+			}
+			if (request.method === 'PUT') {
+				const raw = await request.text()
+				let body: {
+					summary?: {
+						id?: string
+						name?: string
+						createdAt?: number
+						shapeCount?: number
+						pageCount?: number
+						summary?: string
+						detail?: string
+						thumbAssetId?: string
+					}
+					hashes?: string[]
+				}
+				try {
+					body = JSON.parse(raw)
+				} catch {
+					return jsonResponse({ error: 'Invalid version JSON.' }, 400, cors)
+				}
+				const hashes = Array.isArray(body.hashes) ? body.hashes : []
+				if (!hashes.every((h) => typeof h === 'string' && MEDIA_HASH.test(h))) {
+					return jsonResponse({ error: 'Invalid version media hashes.' }, 400, cors)
+				}
+				const s = body.summary ?? {}
+				await env.BUCKET.put(vKey, raw, {
+					customMetadata: {
+						name: String(s.name ?? 'Named version').slice(0, 160),
+						createdAt: String(Number(s.createdAt) || Date.now()),
+						shapeCount: String(Number(s.shapeCount) || 0),
+						pageCount: String(Number(s.pageCount) || 1),
+						summary: String(s.summary ?? '').slice(0, 160),
+						detail: String(s.detail ?? '').slice(0, 160),
+						thumbAssetId: String(s.thumbAssetId ?? '').slice(0, 160),
+					},
+				})
+				return jsonResponse({ saved: true, id: subId }, 200, cors)
+			}
+			if (request.method === 'DELETE') {
+				await env.BUCKET.delete(vKey)
+				return jsonResponse({ deleted: true }, 200, cors)
+			}
+		}
+		return jsonResponse({ error: 'Unknown version route.' }, 404, cors)
+	}
+
+	// --- Board listing (excludes 30-day trashed boards, returns trashedIds for cross-device sync) ---
 	if (kind === 'boards' && !id && request.method === 'GET') {
+		const trashed = await workspace.listTrashedBoards()
+		const trashedSet = new Set(trashed.map((t) => t.id))
 		const boards: Array<{ id: string; rev: string; name: string }> = []
 		let cursor: string | undefined
 		do {
@@ -633,16 +929,29 @@ async function handleWorkspace(
 			})
 			for (const item of page.objects) {
 				const boardId = item.key.slice(`${root}boards/`.length)
-				if (BOARD_ID.test(boardId) && item.customMetadata?.name) {
+				if (BOARD_ID.test(boardId) && item.customMetadata?.name && !trashedSet.has(boardId)) {
 					boards.push({ id: boardId, rev: item.etag, name: item.customMetadata.name })
 				}
 			}
 			cursor = page.truncated ? page.cursor : undefined
 		} while (cursor)
-		return jsonResponse({ boards }, 200, cors)
+		return jsonResponse({ boards, trashedIds: [...trashedSet] }, 200, cors)
 	}
 
-	if (extra || !id || !((kind === 'boards' && BOARD_ID.test(id)) || (kind === 'media' && MEDIA_HASH.test(id)))) {
+	// --- Move board to 30-day Trash ---
+	if (kind === 'boards' && id && BOARD_ID.test(id) && !sub && request.method === 'DELETE') {
+		const existing = await env.BUCKET.head(`${root}boards/${id}`)
+		const fallbackName = url.searchParams.get('name') || existing?.customMetadata?.name || 'Untitled board'
+		const trashed = await workspace.trashBoard(id, fallbackName)
+		logEvent('workspace.board_trashed', { boardId: id })
+		return jsonResponse({ trashed }, 200, cors)
+	}
+
+	if (request.method !== 'GET' && request.method !== 'HEAD' && request.method !== 'PUT') {
+		return jsonResponse({ error: 'Method not allowed.' }, 405, cors)
+	}
+
+	if (sub || !id || !((kind === 'boards' && BOARD_ID.test(id)) || (kind === 'media' && MEDIA_HASH.test(id)))) {
 		return jsonResponse({ error: 'Unknown workspace file.' }, 404, cors)
 	}
 
@@ -695,7 +1004,24 @@ async function handleWorkspace(
 	) {
 		return jsonResponse({ error: 'Invalid workspace board.' }, 400, cors)
 	}
-	return storeBoard(env.BUCKET, key, raw, revision, cors)
+
+	const result = await storeBoard(env.BUCKET, key, raw, revision, cors)
+	if (result.ok) {
+		// Notify any live WebSocket peers on this board that a new R2 revision is available.
+		const clone = result.clone()
+		ctx.waitUntil(
+			clone.json()
+				.then((body) => {
+					const rev = (body as { rev?: string }).rev
+					if (rev) {
+						const senderId = request.headers.get('X-Board-Client-Id') ?? undefined
+						return ctx.exports.BoardRoomDO.getByName(id).notifyRevision(rev, senderId)
+					}
+				})
+				.catch(() => undefined),
+		)
+	}
+	return result
 }
 
 export default {
@@ -713,7 +1039,7 @@ export default {
 				if (url.pathname.startsWith(AUTH_PREFIX)) {
 					return await handleAuth(request, env, url, workspace, cors)
 				}
-				return await handleWorkspace(request, env, url, workspace, cors)
+				return await handleWorkspace(request, env, ctx, url, workspace, cors)
 			} catch (error) {
 				logEvent('worker.api_error', {
 					path: url.pathname,
@@ -728,5 +1054,11 @@ export default {
 			return env.ASSETS.fetch(request)
 		}
 		return new Response('Not found', { status: 404 })
+	},
+
+	async scheduled(_controller: ScheduledController, env: WorkerEnv, ctx: ExecutionContext): Promise<void> {
+		if (!env.BUCKET) return
+		const workspace = ctx.exports.WorkspaceDO.getByName('owner')
+		ctx.waitUntil(runWorkspaceGarbageCollection(env.BUCKET, workspace, OWNER_WORKSPACE_ROOT))
 	},
 } satisfies ExportedHandler<WorkerEnv>

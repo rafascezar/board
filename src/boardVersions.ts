@@ -355,3 +355,93 @@ export async function restoreVersion(editor: Editor, boardId: string, versionId:
 	}
 	editor.clearHistory()
 }
+
+export interface CloudVersionPayload {
+	summary: {
+		id: string
+		name: string
+		createdAt: number
+		shapeCount: number
+		pageCount: number
+		summary?: string
+		detail?: string
+		thumbAssetId?: string
+	}
+	schema: unknown
+	records: TLRecord[]
+	assetRecords: TLRecord[]
+	assetIds: string[]
+	hashes: string[]
+}
+
+export async function exportVersionForCloud(
+	boardId: string,
+	versionId: string,
+	assetHashes: Record<string, { hash: string }>,
+): Promise<CloudVersionPayload | null> {
+	const db = await openDb()
+	const version = await req(db.transaction(VERSIONS).objectStore(VERSIONS).get(versionId)) as StoredVersion | undefined
+	if (!version || version.boardId !== boardId) return null
+	const records = version.records ?? await req(db.transaction(DOCUMENTS).objectStore(DOCUMENTS).get(versionId)) as TLRecord[] | undefined
+	if (!records) return null
+	const assetStore = db.transaction(ASSETS).objectStore(ASSETS)
+	const assetRecords = (await Promise.all(version.assetIds.map((id) => req(assetStore.get(assetKey(boardId, id))))))
+		.filter((r): r is TLRecord => Boolean(r))
+	const hashes = version.assetIds
+		.map((id) => assetHashes[id]?.hash)
+		.filter((h): h is string => typeof h === 'string' && /^[a-f0-9]{64}$/.test(h))
+
+	return {
+		summary: {
+			id: version.id,
+			name: version.name || 'Named version',
+			createdAt: version.createdAt,
+			shapeCount: version.shapeCount,
+			pageCount: version.pageCount,
+			summary: version.summary,
+			detail: version.detail,
+			thumbAssetId: version.thumbAssetId,
+		},
+		schema: version.schema,
+		records,
+		assetRecords,
+		assetIds: version.assetIds,
+		hashes,
+	}
+}
+
+export async function importCloudVersionLocally(
+	boardId: string,
+	payload: CloudVersionPayload,
+): Promise<boolean> {
+	const db = await openDb()
+	const existing = await req(db.transaction(VERSIONS).objectStore(VERSIONS).get(payload.summary.id)) as StoredVersion | undefined
+	if (existing && existing.boardId === boardId) return false
+
+	const tx = db.transaction([VERSIONS, ASSETS, DOCUMENTS], 'readwrite')
+	const versionStore = tx.objectStore(VERSIONS)
+	const documents = tx.objectStore(DOCUMENTS)
+	const assetStore = tx.objectStore(ASSETS)
+
+	for (const asset of payload.assetRecords ?? []) {
+		assetStore.put(asset, assetKey(boardId, asset.id))
+	}
+	documents.put(payload.records, payload.summary.id)
+	versionStore.put({
+		id: payload.summary.id,
+		boardId,
+		createdAt: payload.summary.createdAt,
+		reason: 'manual' as VersionReason,
+		name: payload.summary.name,
+		shapeCount: payload.summary.shapeCount,
+		pageCount: payload.summary.pageCount,
+		summary: payload.summary.summary,
+		detail: payload.summary.detail,
+		thumbAssetId: payload.summary.thumbAssetId,
+		schema: payload.schema,
+		assetIds: payload.assetIds ?? [],
+		fingerprint: fingerprintOf([...payload.records, ...(payload.assetRecords ?? [])]),
+	})
+	await done(tx)
+	return true
+}

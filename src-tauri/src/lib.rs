@@ -10,6 +10,7 @@ pub fn run() {
       media_store::store_media_bytes,
       media_store::get_media_preview,
       media_store::list_media_stats,
+      media_store::read_media_original,
       link_meta::fetch_link_metadata,
       clipboard_files::copy_files_to_clipboard,
       auth_store::save_cloud_token,

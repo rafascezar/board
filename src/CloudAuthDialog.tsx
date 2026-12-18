@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, Cloud, ExternalLink, KeyRound, Laptop, LogOut, ShieldCheck, Smartphone, Trash2 } from 'lucide-react'
+import { Check, Cloud, Download, ExternalLink, KeyRound, Laptop, LogOut, RotateCcw, ShieldCheck, Smartphone, Sparkles, Trash2 } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './components/ui/dialog'
+import type { LiveSyncStatus } from './liveBoardSync'
 import {
 	approveDesktopDeviceAuth,
 	deletePasskey,
@@ -8,14 +9,18 @@ import {
 	getCloudEndpoint,
 	isRemoteTokenClient,
 	listAuthDevices,
+	listCloudTrash,
 	loginDesktopWithPassword,
 	loginWithPasskey,
 	loginWithPassword,
 	logoutCloud,
 	openExternalUrl,
+	permanentlyDeleteCloudTrashBoard,
 	pollDesktopDeviceAuth,
 	registerPasskey,
+	restoreCloudTrashBoard,
 	revokeAuthDevice,
+	runCloudGarbageCollection,
 	saveDeviceToken,
 	setCloudEndpoint,
 	setupWorkspaceOwner,
@@ -23,6 +28,7 @@ import {
 	supportsPasskeys,
 	type CloudAuthStatus,
 	type CloudDevicesResponse,
+	type CloudTrashBoard,
 } from './workspaceSync'
 
 function defaultDesktopName(): string {
@@ -39,6 +45,9 @@ export function CloudAuthDialog({
 	cloudBusy,
 	cloudStatus,
 	cloudProgress,
+	liveStatus,
+	pendingOfflineCount,
+	onKeepOffline,
 	pairCode,
 	onClearPairCode,
 	onAuthenticated,
@@ -51,6 +60,9 @@ export function CloudAuthDialog({
 	cloudBusy: boolean
 	cloudStatus: string
 	cloudProgress: string
+	liveStatus?: LiveSyncStatus
+	pendingOfflineCount?: number
+	onKeepOffline?: () => void
 	pairCode: string | null
 	onClearPairCode: () => void
 	onAuthenticated: () => void | Promise<void>
@@ -81,9 +93,11 @@ export function CloudAuthDialog({
 	} | null>(null)
 	const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
-	// Connected devices & passkeys drawer
+	// Connected devices, passkeys & 30-day Trash drawer
 	const [showDevices, setShowDevices] = useState(false)
 	const [devices, setDevices] = useState<CloudDevicesResponse | null>(null)
+	const [showTrash, setShowTrash] = useState(false)
+	const [trash, setTrash] = useState<CloudTrashBoard[] | null>(null)
 	const [passkeyName, setPasskeyName] = useState('')
 
 	const stopPolling = () => {
@@ -128,6 +142,13 @@ export function CloudAuthDialog({
 			.then(setDevices)
 			.catch((err) => setError(err instanceof Error ? err.message : 'Could not load connected devices.'))
 	}, [open, cloudReady, showDevices])
+
+	useEffect(() => {
+		if (!open || !cloudReady || !showTrash) return
+		void listCloudTrash()
+			.then(setTrash)
+			.catch((err) => setError(err instanceof Error ? err.message : 'Could not load Trash.'))
+	}, [open, cloudReady, showTrash])
 
 	const finishAuth = async (message: string) => {
 		setPassword('')
@@ -315,6 +336,52 @@ export function CloudAuthDialog({
 			await refreshStatus()
 		} catch (err) {
 			setError(err instanceof Error ? err.message : 'Could not remove passkey.')
+		}
+	}
+
+	const handleRestoreTrash = async (boardId: string, name: string) => {
+		setError('')
+		setNotice('')
+		setBusy(true)
+		try {
+			await restoreCloudTrashBoard(boardId)
+			setTrash(await listCloudTrash())
+			setNotice(`Restored “${name}” from Trash.`)
+			onSyncNow()
+		} catch (err) {
+			setError(err instanceof Error ? err.message : 'Could not restore board.')
+		} finally {
+			setBusy(false)
+		}
+	}
+
+	const handleDeleteTrashForever = async (boardId: string, name: string) => {
+		setError('')
+		setNotice('')
+		setBusy(true)
+		try {
+			await permanentlyDeleteCloudTrashBoard(boardId)
+			setTrash(await listCloudTrash())
+			setNotice(`Permanently deleted “${name}”.`)
+		} catch (err) {
+			setError(err instanceof Error ? err.message : 'Could not delete board.')
+		} finally {
+			setBusy(false)
+		}
+	}
+
+	const handleRunGc = async () => {
+		setError('')
+		setNotice('')
+		setBusy(true)
+		try {
+			const res = await runCloudGarbageCollection()
+			setTrash(await listCloudTrash())
+			setNotice(`Cleanup finished: ${res.expiredBoardsPurged} expired boards, ${res.orphanMediaDeleted} media, ${res.orphanPreviewsDeleted} previews removed.`)
+		} catch (err) {
+			setError(err instanceof Error ? err.message : 'Storage cleanup failed.')
+		} finally {
+			setBusy(false)
 		}
 	}
 
@@ -522,9 +589,19 @@ export function CloudAuthDialog({
 				{isSignedIn && (
 					<div className="x4-dlg-body">
 						<div className="x4-cloud-meta">
-							<span><ShieldCheck size={14} /> {authStatus?.session?.deviceName ?? (remoteClient ? 'Board Desktop' : 'Signed in')}</span>
+							<span>
+								<ShieldCheck size={14} />
+								{authStatus?.session?.deviceName ?? (remoteClient ? 'Board Desktop' : 'Signed in')}
+								{liveStatus === 'live' && <small style={{ marginLeft: 'auto', color: 'var(--ds-success, #15803d)' }}>● Live</small>}
+							</span>
 							{remoteClient && <small>{getCloudEndpoint()}</small>}
 						</div>
+
+						{onKeepOffline && (pendingOfflineCount ?? 0) > 0 && (
+							<button className="x4-btn is-sm" type="button" disabled={busy || cloudBusy} onClick={onKeepOffline}>
+								<Download size={14} /> Keep board offline ({pendingOfflineCount} originals remaining)
+							</button>
+						)}
 
 						{canUsePasskeys && (
 							<div className="x4-cloud-inline">
@@ -546,14 +623,63 @@ export function CloudAuthDialog({
 							<button
 								className="x4-btn is-xs"
 								type="button"
-								onClick={() => setShowDevices((openList) => !openList)}
+								onClick={() => { setShowDevices((openList) => !openList); setShowTrash(false) }}
 							>
-								{showDevices ? 'Hide devices & passkeys' : 'Manage devices & passkeys'}
+								{showDevices ? 'Hide devices' : 'Devices & passkeys'}
+							</button>
+							<button
+								className="x4-btn is-xs"
+								type="button"
+								onClick={() => { setShowTrash((openTrash) => !openTrash); setShowDevices(false) }}
+							>
+								{showTrash ? 'Hide Trash' : 'Trash (30d)'}
 							</button>
 							<button className="x4-btn is-xs" type="button" disabled={busy} onClick={() => void handleLogout()}>
 								<LogOut size={13} /> Sign out
 							</button>
 						</div>
+
+						{showTrash && (
+							<div className="x4-cloud-list">
+								<div className="x4-cloud-actions-row">
+									<div className="x4-cloud-list-title">30-day Trash ({trash?.length ?? 0})</div>
+									<button className="x4-btn is-xs" type="button" disabled={busy} onClick={() => void handleRunGc()}>
+										<Sparkles size={12} /> Clean up R2
+									</button>
+								</div>
+								{!trash || trash.length === 0 ? (
+									<small className="x4-dlg-note">Trash is empty.</small>
+								) : trash.map((item) => {
+									const daysLeft = Math.max(0, Math.ceil((item.expiresAt - Date.now()) / (24 * 60 * 60 * 1000)))
+									return (
+										<div className="x4-cloud-row" key={item.id}>
+											<div className="x4-cloud-row-copy">
+												<span>{item.name}</span>
+												<small>{daysLeft}d left in Trash</small>
+											</div>
+											<button
+												className="x4-btn is-xs"
+												type="button"
+												disabled={busy}
+												title="Restore board"
+												onClick={() => void handleRestoreTrash(item.id, item.name)}
+											>
+												<RotateCcw size={12} />
+											</button>
+											<button
+												className="x4-btn is-xs"
+												type="button"
+												disabled={busy}
+												title="Delete permanently"
+												onClick={() => void handleDeleteTrashForever(item.id, item.name)}
+											>
+												<Trash2 size={12} />
+											</button>
+										</div>
+									)
+								})}
+							</div>
+						)}
 
 						{showDevices && devices && (
 							<div className="x4-cloud-list">

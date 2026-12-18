@@ -7,13 +7,18 @@ import {
 	AUTO_VERSION_INTERVAL_MS,
 	MAX_VERSIONS,
 	compareVersion,
+	exportVersionForCloud,
+	importCloudVersionLocally,
 	listVersions,
 	readVersionPreview,
 	restoreVersion,
 	saveVersion,
 	type BoardVersionSummary,
+	type CloudVersionPayload,
 	type VersionReason,
 } from './boardVersions'
+import { getLazyAssetMap } from './lazyMedia'
+import { listCloudNamedVersions, pullCloudNamedVersion, pushCloudNamedVersion } from './workspaceSync'
 
 /** Saves a version every 10 minutes while the board is being edited, and when the tab is hidden. */
 export function useAutoVersions(editor: Editor | null, boardId: string | undefined) {
@@ -71,13 +76,15 @@ function rowText(version: BoardVersionSummary) {
 export function VersionHistoryPanel(props: {
 	editor: Editor | null; boardId: string; open: boolean; onOpenChange: (open: boolean) => void
 	shapeUtils: ComponentProps<typeof Tldraw>['shapeUtils']; licenseKey?: string; background: string
+	cloudBoardId?: string; persistenceKey?: string
 }) {
 	return props.open ? <HistoryOverlay key={props.boardId} {...props} /> : null
 }
 
-function HistoryOverlay({ editor, boardId, onOpenChange, shapeUtils, licenseKey, background }: {
+function HistoryOverlay({ editor, boardId, onOpenChange, shapeUtils, licenseKey, background, cloudBoardId, persistenceKey }: {
 	editor: Editor | null; boardId: string; onOpenChange: (open: boolean) => void
 	shapeUtils: ComponentProps<typeof Tldraw>['shapeUtils']; licenseKey?: string; background: string
+	cloudBoardId?: string; persistenceKey?: string
 }) {
 	const [versions, setVersions] = useState<BoardVersionSummary[] | null>(null)
 	const [busy, setBusy] = useState<string | null>(null)
@@ -96,9 +103,32 @@ function HistoryOverlay({ editor, boardId, onOpenChange, shapeUtils, licenseKey,
 
 	const refresh = () => listVersions(boardId).then(setVersions).catch(() => setVersions([]))
 	useEffect(() => {
+		let active = true
 		void refresh()
+		if (cloudBoardId) {
+			void (async () => {
+				try {
+					const [local, remote] = await Promise.all([
+						listVersions(boardId),
+						listCloudNamedVersions(cloudBoardId),
+					])
+					const localIds = new Set(local.map((v) => v.id))
+					let importedAny = false
+					for (const summary of remote) {
+						if (!active || localIds.has(summary.id)) continue
+						const payload = await pullCloudNamedVersion(cloudBoardId, summary.id)
+						const added = await importCloudVersionLocally(boardId, payload as CloudVersionPayload)
+						if (added) importedAny = true
+					}
+					if (active && importedAny) await refresh()
+				} catch {
+					// Cloud named versions sync best-effort; local history always works offline.
+				}
+			})()
+		}
+		return () => { active = false }
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [boardId])
+	}, [boardId, cloudBoardId])
 	useEffect(() => {
 		if (!selected) return
 		let active = true
@@ -140,11 +170,19 @@ function HistoryOverlay({ editor, boardId, onOpenChange, shapeUtils, licenseKey,
 		if (!editor || !name.trim()) return
 		setBusy('save')
 		try {
-			await saveVersion(editor, boardId, 'manual', true, name)
+			const saved = await saveVersion(editor, boardId, 'manual', true, name)
 			setName('')
 			setNaming(false)
 			setMessage('Version named.')
 			await refresh()
+			if (saved && cloudBoardId && persistenceKey) {
+				const payload = await exportVersionForCloud(boardId, saved.id, getLazyAssetMap(persistenceKey))
+				if (payload) {
+					void pushCloudNamedVersion(cloudBoardId, saved.id, payload)
+						.then(() => setMessage('Named version saved & synced to cloud.'))
+						.catch(() => undefined)
+				}
+			}
 		} catch (error) {
 			setMessage(error instanceof Error ? error.message : 'Could not save a version.')
 		} finally {
