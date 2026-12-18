@@ -1,0 +1,32 @@
+@import './swiss.css';
+.study{padding:20px 24px}
+.word{width:85%;display:flex;align-items:center;justify-content:center;margin:auto;color:var(--ink);line-height:1}
+.word svg{width:100%;overflow:visible}
+.word text{letter-spacing:-.055em}
+footer .badge{width:44px;height:44px;background:var(--ink);color:var(--paper);display:grid;place-items:center;border-radius:10px}
+.badge svg{width:72%;height:72%}
+footer .strip{margin-left:auto}
+.study:hover{background:var(--paper)}
+.study:hover .word{color:var(--mark)}
+.workspace{display:flex;flex-direction:column;padding-top:16px;gap:12px}
+.bar,.sizes,.actions,.caption{display:flex;align-items:center;gap:18px}
+.bar{justify-content:space-between;padding:15px 18px;background:#fff;border:1px solid #dfdfd9}
+.bar .word{width:128px;margin:0}
+.bar .badge{width:28px;height:28px;color:var(--mark)}
+.bar .badge svg{width:100%;height:100%}
+.bar>div:first-child{display:flex;align-items:center;gap:10px}
+.actions button{font:inherit;padding:9px 15px;border-radius:5px}
+.actions button[aria-pressed=true]{background:var(--ink);color:white}
+.pad{position:relative;isolation:isolate;overflow:hidden;flex:1;min-height:510px;background:radial-gradient(#12120e25 .8px,transparent 1px) 0 0/19px 19px}
+.pad canvas{position:absolute;inset:0;width:100%;height:100%;z-index:5;touch-action:none;cursor:crosshair}
+.sheet4{position:absolute;inset:12% 37% 24% 4%;background:var(--paper);display:grid;place-items:center;transform:rotate(-2deg)}
+.sheet4 .word{width:79%}
+.tile4{position:absolute;background:var(--ink);color:var(--paper);top:9%;right:8%;width:23%;aspect-ratio:1;display:grid;place-items:center;transform:rotate(4deg)}
+.tile4 svg{width:65%}
+.info4{position:absolute;top:65%;right:5%;width:28%;padding:1.4vw;background:white;box-shadow:0 3px 14px #1111}
+.info4 p{font-size:clamp(14px,1.15vw,20px);margin:10px 0 0}
+.sizes{position:absolute;bottom:6%;left:6%;color:var(--mark)}
+.sizes svg{width:1em;height:1em}
+.caption{justify-content:space-between;padding:12px 0;border-top:1px solid}
+.caption a{text-decoration:underline;text-underline-offset:4px}
+@media(max-width:800px){.bar{flex-wrap:wrap}.actions{gap:4px}.bar>span{display:none}.sheet4{inset:4% 3% 56%}.tile4{top:52%;left:6%;width:26%}.info4{top:50%;width:56%;padding:15px}.caption,.sizes{font-size:12px}.sizes{gap:8px;bottom:3%}.caption{flex-wrap:wrap}.study .word{width:95%}}
