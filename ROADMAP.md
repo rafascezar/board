@@ -1,7 +1,7 @@
 # BOARD — Development Roadmap
 
 **Project status:** Active private prototype with local-first storage and a private Sites deployment.
-**Brand exploration:** Five Board logo studies reviewed in desktop Chrome. Each opens a symbol preview with four icon sizes. Pinwheel selected. Verified the mark in the live home and canvas headers and reviewed the identity sheet in Chrome. Native icon installation remains open. Six alternative motion identities tested for playback and pause in Chrome. Board remains the app name.
+**Brand exploration:** Five Board logo studies reviewed in desktop Chrome. Each opens a symbol preview with four icon sizes. Pinwheel selected. Verified the mark in the live home and canvas headers and reviewed the identity sheet in Chrome. Native icon installation remains open. Six alternative motion identities tested for playback and pause in Chrome. Board remains the app name. Six Lighttable concepts reviewed in desktop Chrome with interactive contact sheets. No app rename applied.
 
 **Working name:** Board  
 **Goal:** Reliable single-user FigJam-style creative canvas, with early high-fidelity Miro migration.
