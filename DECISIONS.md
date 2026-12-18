@@ -156,3 +156,7 @@ Keep the newest 50 document versions per board in local IndexedDB. Save the curr
 - Sync remains local-first: edits always commit immediately to IndexedDB/local storage. When online, a per-board Durable Object WebSocket streams record-level diffs within ~1s; offline edits reconcile on reconnect using 3-way record merge (`merge-board.mjs`) with non-destructive `(local copy)` conflict fallback.
 - Synced workspace state covers boards, canvas settings, media, synced deletes (30-day Trash), named version snapshots, and the encrypted tldraw license. Auto-snapshots, camera/viewport state, and Home card thumbnails remain device-local.
 - Deleted boards move to a 30-day Trash before permanent removal; automatic R2 orphan media garbage collection preserves any blob still referenced by active boards, Trash, or named versions.
+
+## Board identity
+
+Rafael selected study 03, Pinwheel. Pair the monochrome mark with Board in DM Sans. Keep the lime presentation accent outside application chrome.
