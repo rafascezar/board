@@ -104,6 +104,17 @@ export function deleteNote(editor: Editor, shape: TLVideoShape, noteId: string) 
 	writeReview(editor, shape.id, { ...review, notes: review.notes.filter(n => n.id !== noteId) }, 'Delete note')
 }
 
+export function updateNoteText(editor: Editor, shape: TLVideoShape, noteId: string, text: string) {
+	const review = getReview(shape)
+	const trimmed = text.trim()
+	const target = review.notes.find(n => n.id === noteId)
+	if (!target || (!trimmed && !target.strokes?.length) || target.text === trimmed) return
+	writeReview(editor, shape.id, {
+		...review,
+		notes: review.notes.map(n => (n.id === noteId ? { ...n, text: trimmed } : n)),
+	}, 'Edit note')
+}
+
 /** Timecode as m:ss:ff (frames), the readout reviewers quote. */
 export function formatTimecode(seconds: number, fps: number) {
 	if (!Number.isFinite(seconds) || seconds < 0) seconds = 0

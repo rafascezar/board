@@ -7,7 +7,7 @@ import { sanitizeDownloadFileName, stripFileExtension } from './boardNaming'
 import { getSavedVideoTime, persistVideoTime, reviewingVideoAtom } from './boardMediaState'
 import { grabVideoStillToCanvas } from './boardPowerTools'
 import {
-	addNote, clearRange, deleteNote, formatShortTimecode, formatSmpte, frameAt, getReview, setRangePoint, toggleNoteDone,
+	addNote, clearRange, deleteNote, formatShortTimecode, formatSmpte, frameAt, getReview, setRangePoint, toggleNoteDone, updateNoteText,
 	type ReviewNote, type ReviewStroke,
 } from './boardVideoReview'
 import { openMediaReview } from './BoardCompare'
@@ -162,8 +162,20 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 	const [rate, setRate] = useState(1)
 	const [display, setDisplay] = useState<'TC' | 'Frames'>('TC')
 	const [muted, setMuted] = useState(false)
+	const [volume, setVolume] = useState(1)
 	const [activeId, setActiveId] = useState<string | null>(null)
 	const [dragRange, setDragRange] = useState<{ which: 'in' | 'out'; t: number } | null>(null)
+	const [hoverTime, setHoverTime] = useState<number | null>(null)
+	const [hoverNoteId, setHoverNoteId] = useState<string | null>(null)
+	const [hud, setHud] = useState<{ label: string; n: number } | null>(null)
+	const [editingId, setEditingId] = useState<string | null>(null)
+	const [editDraft, setEditDraft] = useState('')
+	const flashHud = (label: string) => setHud({ label, n: Date.now() })
+	useEffect(() => {
+		if (!hud) return
+		const timer = window.setTimeout(() => setHud(null), 650)
+		return () => window.clearTimeout(timer)
+	}, [hud])
 	const fps = useMeasuredFps(video, playing)
 	const fpsRef = useRef(fps)
 	fpsRef.current = fps
@@ -195,7 +207,7 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 		return () => { active = false }
 	}, [assetId, editor])
 	useEffect(() => () => persistVideoTime(editor, shape.id, timeRef.current), [editor, shape.id])
-	useEffect(() => { if (video.current) { video.current.playbackRate = rate; video.current.muted = muted } }, [rate, muted, url])
+	useEffect(() => { if (video.current) { video.current.playbackRate = rate; video.current.muted = muted; video.current.volume = volume } }, [rate, muted, volume, url])
 
 	const seek = (value: number) => {
 		const clip = video.current
@@ -227,6 +239,19 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 	const pct = (value: number) => duration ? Math.min(100, Math.max(0, 100 * value / duration)) : 0
 	const notes = onlyOpen ? review.notes.filter(note => !note.done) : review.notes
 	const openCount = review.notes.filter(note => !note.done).length
+	const jumpNote = (direction: -1 | 1) => {
+		if (!notes.length) return
+		const sorted = [...notes].sort((a, b) => a.t - b.t)
+		const idx = activeId ? sorted.findIndex(n => n.id === activeId) : -1
+		const next = idx >= 0
+			? sorted[(idx + direction + sorted.length) % sorted.length]
+			: direction > 0
+				? sorted.find(n => n.t > timeRef.current + 0.05) ?? sorted[0]
+				: [...sorted].reverse().find(n => n.t < timeRef.current - 0.05) ?? sorted[sorted.length - 1]
+		video.current?.pause()
+		setActiveId(next.id)
+		seek(next.t)
+	}
 	const short = (t: number) => display === 'Frames' ? `F ${frameAt(t, fps)}` : formatShortTimecode(t, fps)
 	const spanFrames = (from: number, to: number) => Math.max(0, Math.round((to - from) * fps))
 	// A note written inside the In / Out range spans it.
@@ -314,28 +339,37 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 
 	return <Dialog open onOpenChange={open => { if (!open) close() }}>
 		<DialogContent className="x4r x4r-review" aria-describedby={undefined} {...reviewFocus}
-			onEscapeKeyDown={event => { if (noteTime !== null || drawing) { event.preventDefault(); cancelNote() } }}
+			onEscapeKeyDown={event => {
+				if (editingId) { event.preventDefault(); setEditingId(null); return }
+				if (noteTime !== null || drawing) { event.preventDefault(); cancelNote() }
+			}}
 			onKeyDown={event => {
 				if (event.ctrlKey || event.metaKey || event.altKey || (event.target instanceof Element && event.target.closest('input:not([type="range"]), textarea'))) return
 				const key = event.key.toLowerCase()
 				if (key === ' ' && event.target instanceof Element && event.target.closest('button')) return
-				if (![' ', 'arrowleft', 'arrowright', 'i', 'o', 'j', 'k', 'l', 'm', 'd'].includes(key)) return
+				if (![' ', 'arrowleft', 'arrowright', 'i', 'o', 'j', 'k', 'l', 'm', 'd', '[', ']'].includes(key)) return
 				event.preventDefault()
-				if (key === ' ') togglePlay()
+				if (key === ' ') { togglePlay(); flashHud(video.current?.paused ? 'Pause' : 'Play') }
 				if (key === 'arrowleft' || key === 'arrowright') step((key === 'arrowleft' ? -1 : 1) * (event.shiftKey ? Math.round(fpsRef.current) : 1))
 				if (key === 'i' || key === 'o') {
 					if (!readOnly && duration) {
-						if (event.shiftKey) clearRange(editor, shape)
-						else setRangePoint(editor, shape, key === 'i' ? 'in' : 'out', timeRef.current)
+						if (event.shiftKey) { clearRange(editor, shape); flashHud('Range cleared') }
+						else { setRangePoint(editor, shape, key === 'i' ? 'in' : 'out', timeRef.current); flashHud(key === 'i' ? 'In point' : 'Out point') }
 					}
 				}
 				if (event.shiftKey) return
-				if (key === 'j') { video.current?.pause(); seek(timeRef.current - 1) }
-				if (key === 'k') video.current?.pause()
+				if (key === '[') { jumpNote(-1); return }
+				if (key === ']') { jumpNote(1); return }
+				if (key === 'j') { video.current?.pause(); seek(timeRef.current - 1); flashHud('−1 s') }
+				if (key === 'k') { video.current?.pause(); flashHud('Pause') }
 				if (key === 'l') {
 					const clip = video.current
-					if (clip?.paused) { setRate(1); togglePlay() }
-					else if (clip) setRate(value => value >= 2 ? 1 : value * 2)
+					if (clip?.paused) { setRate(1); togglePlay(); flashHud('Play 1×') }
+					else if (clip) {
+						const nextRate = rate >= 2 ? 1 : rate * 2
+						setRate(nextRate)
+						flashHud(`Play ${speedLabel(nextRate)}`)
+					}
 				}
 				if (key === 'm') beginNote()
 				if (key === 'd') { if (drawing) setDrawing(false); else beginNote(true) }
@@ -378,8 +412,9 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 						}}
 						onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
 						onError={() => setStatus('This video could not be loaded.')}
-						onEnded={() => { if (loop && (review.in !== null || review.out !== null)) { seek(review.in ?? 0); void video.current?.play().catch(() => {}) } }} />
+						onEnded={() => { if (loop) { seek(review.in ?? 0); void video.current?.play().catch(() => {}) } }} />
 						: <span className="x4r-media-status" role="status">{unavailable ? 'Original video unavailable' : 'Loading video…'}</span>}
+					{hud && <span key={hud.n} className="x4r-hud" role="status">{hud.label}</span>}
 					{(drawing || strokes.length > 0) && (
 						<BoardReviewDrawing
 							strokes={strokes}
@@ -405,11 +440,11 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 						<button type="button" className="x4r-ib" aria-label="Next frame (→)" disabled={!duration || time >= duration - 0.01} onClick={() => step(1)}><ReviewIcon name="step-forward" size={17} /></button>
 						<button type="button" className="x4r-ib" aria-label="Set Out point (O)" title="Out (O)" disabled={readOnly || !duration} onClick={() => setRangePoint(editor, shape, 'out', timeRef.current)}><ReviewIcon name="out-pt" size={17} /></button>
 						<span className="x4r-vsep" />
-						<button type="button" className="x4r-ib" aria-label="Loop the In – Out range" title="Loop range" aria-pressed={loop && hasRange} disabled={!hasRange} onClick={() => setLoop(value => !value)}><ReviewIcon name="repeat" size={17} /></button>
+						<button type="button" className="x4r-ib" aria-label={hasRange ? 'Loop the In – Out range' : 'Loop video'} title={hasRange ? 'Loop range' : 'Loop video'} aria-pressed={loop} disabled={!duration} onClick={() => setLoop(value => !value)}><ReviewIcon name="repeat" size={17} /></button>
 						{hasRange ? <span className="x4r-label is-quiet x4r-range-label">
 							{loop ? 'Loop' : 'Range'} {short(spanIn)} – {short(spanOut)} <small className="x4r-mono">{spanFrames(spanIn, spanOut)} f</small>
 							{!readOnly && <button type="button" className="x4r-ib is-24" aria-label="Clear range (Shift+I)" title="Clear range (⇧I)" onClick={() => clearRange(editor, shape)}><ReviewIcon name="x" size={13} /></button>}
-						</span> : <span className="x4r-label is-quiet">Set <kbd>I</kbd> and <kbd>O</kbd> to loop a range</span>}
+						</span> : <span className="x4r-label is-quiet x4r-range-hint">Set <kbd>I</kbd> and <kbd>O</kbd> to loop a range</span>}
 					</div>
 					<div>
 						<ReviewSeg label="Speed" value={String(rate)} onChange={value => setRate(Number(value))} options={speeds.map(speed => ({ value: String(speed), label: speedLabel(speed) }))} />
@@ -418,8 +453,12 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 						<span className="x4r-vsep" />
 						<button type="button" className="x4r-ib is-pen" aria-label="Draw on this frame (D)" title="Draw (D)" aria-pressed={drawing} disabled={readOnly || !duration}
 							onClick={() => { if (drawing) setDrawing(false); else beginNote(true) }}><ReviewIcon name="pen" size={17} /></button>
-						<button type="button" className="x4r-ib" aria-label="Grab still to board" title="Grab still" disabled={readOnly || !duration} onClick={() => void grabStill()}><ReviewIcon name="camera" size={17} /></button>
-						<button type="button" className="x4r-ib" aria-label={muted ? 'Unmute' : 'Mute'} title={muted ? 'Unmute' : 'Mute'} onClick={() => setMuted(value => !value)}><ReviewIcon name={muted ? 'mute' : 'volume'} size={17} /></button>
+						<div className="x4r-vol">
+							<button type="button" className="x4r-ib" aria-label={muted || volume === 0 ? 'Unmute' : 'Mute'} title={muted || volume === 0 ? 'Unmute' : 'Mute'}
+								onClick={() => { if (muted || volume === 0) { setMuted(false); if (volume === 0) setVolume(1) } else setMuted(true) }}><ReviewIcon name={muted || volume === 0 ? 'mute' : 'volume'} size={17} /></button>
+							<input type="range" className="x4r-vol-slider" aria-label="Volume" min={0} max={1} step={0.05} value={muted ? 0 : volume}
+								onChange={event => { const v = event.target.valueAsNumber; setVolume(v); setMuted(v === 0) }} />
+						</div>
 						<button type="button" className="x4r-ib" aria-label="Full screen" title="Full screen" onClick={() => {
 							if (document.fullscreenElement) void document.exitFullscreen()
 							else void player.current?.requestFullscreen?.().catch(() => {})
@@ -434,20 +473,37 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 						video.current?.pause()
 						seek(fromPointer(event.clientX))
 					}}
-					onPointerMove={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) seek(fromPointer(event.clientX)) }}>
+					onPointerMove={event => {
+						if (!duration) return
+						const t = fromPointer(event.clientX)
+						setHoverTime(t)
+						if (event.currentTarget.hasPointerCapture(event.pointerId)) seek(t)
+					}}
+					onPointerLeave={() => { setHoverTime(null); setHoverNoteId(null) }}>
 					<ReviewRuler from={0} to={Math.max(duration, 0.001)} fps={fps} />
 					<div className="x4r-strip is-review">{filmstrip.map((frame, index) => <img key={index} src={frame} alt="" draggable={false} />)}</div>
 					{hasRange && <span className="x4r-range" style={{ left: `${pct(spanIn)}%`, width: `${pct(spanOut) - pct(spanIn)}%` }}>
 						<span className="x4r-range-h is-in" onPointerDown={dragHandle('in')} title="Drag In point" />
 						<span className="x4r-range-h is-out" onPointerDown={dragHandle('out')} title="Drag Out point" />
 					</span>}
+					{hoverTime !== null && !hoverNoteId && Math.abs(pct(hoverTime) - pct(time)) > 1.8 && <>
+						<span className="x4r-ghost-head" style={{ left: `${pct(hoverTime)}%` }} />
+						<span className="x4r-ghost-label" style={{ left: `clamp(5.5em, ${pct(hoverTime)}%, 100% - 5.5em)` }}>{short(hoverTime)} · F{frameAt(hoverTime, fps)}</span>
+					</>}
 					<span className="x4r-head" style={{ left: `${pct(time)}%` }} />
 					<span className="x4r-head-label" style={{ left: `clamp(6.5em, ${pct(time)}%, 100% - 6.5em)` }}>{short(time)}{display === 'TC' && ` · F${frameAt(time, fps)}`}</span>
 					{review.notes.map(note => note.out !== undefined && !(note.t === review.in && note.out === review.out)
 						? <span key={`r-${note.id}`} className="x4r-mkr" style={{ left: `${pct(note.t)}%`, width: `${pct(note.out) - pct(note.t)}%` }} /> : null)}
 					{review.notes.map(note => <button key={note.id} type="button" className="x4r-mk" data-on={currentNote?.id === note.id} data-done={!!note.done}
-						title={note.text || 'Drawing'} aria-label={`Note ${noteNumber(note)} at ${short(note.t)}`} style={{ left: `${pct(note.t)}%` }}
-						onClick={() => { video.current?.pause(); setActiveId(note.id); seek(note.t) }}>{noteNumber(note)}</button>)}
+						aria-label={`Note ${noteNumber(note)} at ${short(note.t)}`} style={{ left: `${pct(note.t)}%` }}
+						onPointerEnter={() => setHoverNoteId(note.id)}
+						onPointerLeave={() => setHoverNoteId(id => id === note.id ? null : id)}
+						onClick={() => { video.current?.pause(); setActiveId(note.id); seek(note.t) }}>
+						{noteNumber(note)}
+						{hoverNoteId === note.id && <span className="x4r-mk-tip" role="tooltip">
+							<b>{short(note.t)}</b>{note.text || 'Drawing'}
+						</span>}
+					</button>)}
 				</div>
 				{status && <p className="x4r-status" role="status">{status}</p>}
 				<ReviewKeys keys={[[k('J', 'K', 'L'), 'shuttle'], [k('←', '→'), '1 frame'], [k('⇧', '←'), '1 s'], [k('I', 'O'), 'in / out'], [k('M'), 'note'], [k('D'), 'draw']]} />
@@ -456,6 +512,10 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 			<aside className="x4r-panel x4r-notes" aria-label="Video notes">
 				<header className="x4r-notes-hd">
 					<b>Notes</b><span className="x4r-n">{review.notes.length}</span>
+					{notes.length > 1 && <span className="x4r-notes-nav" role="group" aria-label="Jump between notes">
+						<button type="button" className="x4r-ib is-24" aria-label="Previous note ([)" title="Previous note ([)" onClick={() => jumpNote(-1)}><ReviewIcon name="chevron-left" size={14} /></button>
+						<button type="button" className="x4r-ib is-24" aria-label="Next note (])" title="Next note (])" onClick={() => jumpNote(1)}><ReviewIcon name="chevron-right" size={14} /></button>
+					</span>}
 					<div className="x4r-seg" role="group" aria-label="Filter notes">
 						<button type="button" aria-pressed={!onlyOpen} onClick={() => setOnlyOpen(false)}>All</button>
 						<button type="button" aria-pressed={onlyOpen} onClick={() => setOnlyOpen(true)}>Open {openCount}</button>
@@ -474,10 +534,25 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 									{note.done && <ReviewIcon name="check" size={12} />}
 									{note.strokes?.length ? <ReviewIcon name="pen" size={12} /> : null}
 								</button>
-								<p>{note.text || 'Drawing'}</p>
-								{on && <div className="x4r-note-acts">
-									{!readOnly && <button type="button" className="x4r-chip" onClick={() => void grabStill(note.t)}><ReviewIcon name="camera" size={13} />Still to board</button>}
-									{note.out !== undefined && <button type="button" className="x4r-chip" disabled={exporting} onClick={() => void exportClip(note.t, note.out!)}><ReviewIcon name="film" size={13} />Clip as GIF</button>}
+								{editingId === note.id ? <form className="x4r-note-edit" onSubmit={event => {
+									event.preventDefault()
+									updateNoteText(editor, shape, note.id, editDraft)
+									setEditingId(null)
+								}}>
+									<textarea autoFocus rows={2} value={editDraft} onChange={event => setEditDraft(event.target.value)}
+										onKeyDown={event => {
+											if (event.key === 'Escape') { event.stopPropagation(); setEditingId(null) }
+											else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) event.currentTarget.form?.requestSubmit()
+										}} />
+									<div>
+										<button type="button" className="x4r-btn is-xs is-ghost" onClick={() => setEditingId(null)}>Cancel</button>
+										<button type="submit" className="x4r-btn is-xs is-primary" disabled={!editDraft.trim() && !note.strokes?.length}>Save</button>
+									</div>
+								</form> : <p onDoubleClick={() => { if (!readOnly) { setEditingId(note.id); setEditDraft(note.text) } }}>{note.text || 'Drawing'}</p>}
+								{on && editingId !== note.id && <div className="x4r-note-acts">
+									{!readOnly && <button type="button" className="x4r-chip" onClick={() => { setEditingId(note.id); setEditDraft(note.text) }}>Edit</button>}
+									{!readOnly && <button type="button" className="x4r-chip" onClick={() => void grabStill(note.t)}><ReviewIcon name="camera" size={13} />Still</button>}
+									{note.out !== undefined && <button type="button" className="x4r-chip" disabled={exporting} onClick={() => void exportClip(note.t, note.out!)}><ReviewIcon name="film" size={13} />GIF</button>}
 									{!readOnly && <button type="button" className="x4r-chip" onClick={() => toggleNoteDone(editor, shape, note.id)}><ReviewIcon name="check" size={13} />{note.done ? 'Reopen' : 'Resolve'}</button>}
 									{!readOnly && <button type="button" className="x4r-ib is-24" aria-label="Delete note" title="Delete note" onClick={() => deleteNote(editor, shape, note.id)}><ReviewIcon name="trash" size={13} /></button>}
 								</div>}

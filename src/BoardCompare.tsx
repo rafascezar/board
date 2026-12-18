@@ -438,6 +438,8 @@ function Compare({ editor, items, onClose }: { editor: Editor; items: CompareIte
 			else if (key === 's') { stopKeys(event); setSwapped(value => !value) }
 			else if (key === 'g') { stopKeys(event); setGrey(value => !value) }
 			else if (key === 'f' || key === '0') { stopKeys(event); setViews([FIT, FIT]) }
+			else if (key === '=' || key === '+') { stopKeys(event); setViews(current => { const n = zoomAt(current[0], 1.35, 0, 0); return shared ? [n, n] : [n, zoomAt(current[1], 1.35, 0, 0)] }) }
+			else if (key === '-') { stopKeys(event); setViews(current => { const n = zoomAt(current[0], 1 / 1.35, 0, 0); return shared ? [n, n] : [n, zoomAt(current[1], 1 / 1.35, 0, 0)] }) }
 			else if (modeKey(key.toUpperCase())) { stopKeys(event); setLayout(modeKey(key.toUpperCase())!) }
 		}}
 		onKeyUp={event => { if (event.key === ' ') { stopKeys(event); setFlipToA(false) } }}>
@@ -476,6 +478,7 @@ function Compare({ editor, items, onClose }: { editor: Editor; items: CompareIte
 					setViews(shared ? [moved(current.start[0]), moved(current.start[0])]
 						: current.side ? [current.start[0], moved(current.start[1])] : [moved(current.start[0]), current.start[1]])
 				}}
+				onDoubleClick={() => setViews([FIT, FIT])}
 				onPointerUp={() => { drag.current = null }} onPointerCancel={() => { drag.current = null }}>
 				<StageMedia editor={editor} item={a} view={sideView(0)} side={0} />
 				<StageMedia editor={editor} item={b} view={sideView(1)} side={1} className="is-b" style={flipToA && stacked ? { visibility: 'hidden' }
@@ -521,11 +524,11 @@ function Compare({ editor, items, onClose }: { editor: Editor; items: CompareIte
 
 /* ---------------------------------------------------------------- Compare takes (two videos) */
 
-type TakeLayout = 'Side by side' | 'Wipe' | 'Overlay'
+type TakeLayout = 'Side by side' | 'Wipe' | 'Overlay' | 'Difference'
 const takeModes: { value: TakeLayout; icon: ReviewIconName }[] = [
-	{ value: 'Side by side', icon: 'columns' }, { value: 'Wipe', icon: 'wipe' }, { value: 'Overlay', icon: 'onion' },
+	{ value: 'Side by side', icon: 'columns' }, { value: 'Wipe', icon: 'wipe' }, { value: 'Overlay', icon: 'onion' }, { value: 'Difference', icon: 'diff' },
 ]
-const speeds = [0.25, 0.5, 1] as const
+const speeds = [0.25, 0.5, 1, 2] as const
 const speedLabel = (rate: number) => rate === 0.25 ? '¼×' : rate === 0.5 ? '½×' : `${rate}×`
 
 function Takes({ editor, items, onClose }: { editor: Editor; items: TLVideoShape[]; onClose: () => void }) {
@@ -543,11 +546,13 @@ function Takes({ editor, items, onClose }: { editor: Editor; items: TLVideoShape
 	const [durB, setDurB] = useState(0)
 	const [playing, setPlaying] = useState(false)
 	const [linked, setLinked] = useState(true)
+	const [loop, setLoop] = useState(true)
 	const [layout, setLayout] = useState<TakeLayout>('Side by side')
 	const [rate, setRate] = useState(1)
 	const [muted, setMuted] = useState(true)
 	const [solo, setSolo] = useState<'A' | 'B' | null>(null)
 	const [amount, setAmount] = useState(50)
+	const [hoverTime, setHoverTime] = useState<number | null>(null)
 	const [status, setStatus] = useState('')
 	const fps = useMeasuredFps(va, playing)
 	const framesA = useFilmstrip(aUrl ?? null, durA, 16)
@@ -618,16 +623,20 @@ function Takes({ editor, items, onClose }: { editor: Editor; items: TLVideoShape
 	const vid = (which: 'A' | 'B') => {
 		const isA = which === 'A'
 		const t = isA ? time : linked ? Math.max(0, time - offsetSec) : timeB
-		return <div className={`x4r-vid is-${which.toLowerCase()}`} style={!isA && layout === 'Wipe' ? { clipPath: `inset(0 0 0 ${amount}%)` }
-			: !isA && layout === 'Overlay' ? { opacity: amount / 100 } : undefined}>
+		const stacked = layout !== 'Side by side'
+		return <div className={`x4r-vid is-${which.toLowerCase()}`}
+			onClick={event => { if ((event.target as Element).tagName === 'VIDEO') toggle() }}
+			style={!isA && layout === 'Wipe' ? { clipPath: `inset(0 0 0 ${amount}%)` }
+				: !isA && layout === 'Overlay' ? { opacity: amount / 100 } : undefined}>
 			{(isA ? aUrl : bUrl) ? <video ref={isA ? va : vb} src={(isA ? aUrl : bUrl)!} playsInline preload="auto" muted={muted}
 				onLoadedMetadata={event => { const d = event.currentTarget.duration || 0; if (isA) setDurA(d); else setDurB(d); sync(true) }}
 				onTimeUpdate={event => { if (isA) { setTime(event.currentTarget.currentTime); sync() } else setTimeB(event.currentTarget.currentTime) }}
+				onEnded={isA ? () => { if (loop) { seek(0); void va.current?.play().catch(() => {}) } } : undefined}
 				onPlay={isA ? () => { setPlaying(true); sync() } : undefined}
 				onPause={isA ? () => { setPlaying(false); sync() } : undefined} />
 				: <span className="x4r-media-status" role="status">{(isA ? aUrl : bUrl) === null ? 'Video unavailable' : 'Loading…'}</span>}
 			<span className="x4r-tc">{formatSmpte(t, fps)}<span>F {frameAt(t, fps)}</span></span>
-			{isA && noteA && <span className="x4r-note-chip"><i>{noteA.n}</i>{noteA.text}</span>}
+			{isA && noteA && <span className={`x4r-note-chip${stacked ? ' is-stacked' : ''}`}><i>{noteA.n}</i>{noteA.text}</span>}
 		</div>
 	}
 
@@ -643,7 +652,16 @@ function Takes({ editor, items, onClose }: { editor: Editor; items: TLVideoShape
 			if (key === ' ') { if (event.target instanceof Element && event.target.closest('button')) return; stopKeys(event); toggle() }
 			else if (key === 'arrowleft' || key === 'arrowright') { stopKeys(event); step((key === 'arrowleft' ? -1 : 1) * (event.shiftKey ? Math.round(fps) : 1)) }
 			else if (key === '[' || key === ']') { stopKeys(event); setOffset(value => clamp(value + (key === '[' ? -1 : 1))) }
+			else if (key === 'j') { stopKeys(event); va.current?.pause(); vb.current?.pause(); seek(time - 1) }
+			else if (key === 'k') { stopKeys(event); va.current?.pause(); vb.current?.pause() }
+			else if (key === 'l') {
+				stopKeys(event)
+				if (va.current?.paused) { setRate(1); toggle() }
+				else setRate(value => value >= 2 ? 1 : value * 2)
+			}
 			else if (key === 'w') { stopKeys(event); setLayout(value => value === 'Wipe' ? 'Side by side' : 'Wipe') }
+			else if (key === 'o') { stopKeys(event); setLayout(value => value === 'Overlay' ? 'Side by side' : 'Overlay') }
+			else if (key === 'd') { stopKeys(event); setLayout(value => value === 'Difference' ? 'Side by side' : 'Difference') }
 			else if ((key === 'a' || key === 'b') && !event.repeat) { stopKeys(event); setSolo(key === 'a' ? 'A' : 'B') }
 		}}
 		onKeyUp={event => { const key = event.key.toLowerCase(); if (key === 'a' || key === 'b') setSolo(null) }}>
@@ -663,7 +681,7 @@ function Takes({ editor, items, onClose }: { editor: Editor; items: TLVideoShape
 		</div>
 
 		<div className="x4r-takes-body">
-			<div className="x4r-vlabs">
+			<div className="x4r-vlabs" data-layout={layout} data-solo={solo ?? undefined}>
 				<div className="x4r-vlab"><b>A</b>Take 1<span className="x4r-mono">{getShapeSearchLabel(editor, a)}</span></div>
 				<div className="x4r-vlab"><b>B</b>Take 2<span className="x4r-mono">{getShapeSearchLabel(editor, b)}</span>
 					<Dropdown.Root modal={false}>
@@ -680,6 +698,11 @@ function Takes({ editor, items, onClose }: { editor: Editor; items: TLVideoShape
 			<div className="x4r-vids" data-layout={layout} data-solo={solo ?? undefined}>
 				{vid('A')}
 				{vid('B')}
+				{layout !== 'Side by side' && !solo && <>
+					<span className="x4r-tag" style={{ left: 12 }}><b>A</b>{displayName(editor, a)}</span>
+					<span className="x4r-tag" style={{ right: 12 }}><b>B</b>{displayName(editor, b)}</span>
+				</>}
+				{solo && <span className="x4r-tag" style={{ left: 12 }}><b>{solo}</b>Solo</span>}
 				{layout === 'Wipe' && !solo && <div className="x4r-wipe" style={{ left: `${amount}%` }}
 					onPointerDown={event => event.currentTarget.setPointerCapture(event.pointerId)}
 					onPointerMove={event => {
@@ -699,7 +722,8 @@ function Takes({ editor, items, onClose }: { editor: Editor; items: TLVideoShape
 					<button type="button" className="x4r-ib is-play" aria-label={playing ? 'Pause both (Space)' : 'Play both (Space)'} onClick={toggle}><ReviewIcon name={playing ? 'pause' : 'play'} size={16} /></button>
 					<button type="button" className="x4r-ib" aria-label="Next frame (→)" onClick={() => step(1)}><ReviewIcon name="step-forward" size={17} /></button>
 					<span className="x4r-vsep" />
-					<button type="button" className="x4r-ib" aria-label="Play in sync" aria-pressed={linked} onClick={() => { setLinked(value => !value) }}><ReviewIcon name="link" size={17} /></button>
+					<button type="button" className="x4r-ib" aria-label="Loop playback" title="Loop" aria-pressed={loop} onClick={() => setLoop(value => !value)}><ReviewIcon name="repeat" size={17} /></button>
+					<button type="button" className="x4r-ib" aria-label="Play in sync" title="Link playback" aria-pressed={linked} onClick={() => { setLinked(value => !value) }}><ReviewIcon name="link" size={17} /></button>
 					<span className="x4r-label is-quiet">{!linked ? 'Takes unlinked' : playing ? 'Playing in sync' : 'In sync'}</span>
 				</div>
 				<div>
@@ -723,7 +747,12 @@ function Takes({ editor, items, onClose }: { editor: Editor; items: TLVideoShape
 						va.current?.pause()
 						seek(fromPointer(event.clientX))
 					}}
-					onPointerMove={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) seek(fromPointer(event.clientX)) }}>
+					onPointerMove={event => {
+						const t = fromPointer(event.clientX)
+						setHoverTime(t)
+						if (event.currentTarget.hasPointerCapture(event.pointerId)) seek(t)
+					}}
+					onPointerLeave={() => setHoverTime(null)}>
 					<Ruler from={from} to={to} fps={fps} />
 					{(['A', 'B'] as const).map(which => {
 						const isA = which === 'A'
@@ -750,6 +779,10 @@ function Takes({ editor, items, onClose }: { editor: Editor; items: TLVideoShape
 							{frames.map((frame, i) => <img key={i} src={frame} alt="" draggable={false} />)}
 						</div>
 					})}
+					{hoverTime !== null && Math.abs(pct(hoverTime) - pct(time)) > 1.8 && <>
+						<span className="x4r-ghost-head" style={{ left: `${pct(hoverTime)}%` }} />
+						<span className="x4r-ghost-label" style={{ left: `clamp(5.5em, ${pct(hoverTime)}%, 100% - 5.5em)` }}>{formatShortTimecode(Math.max(0, hoverTime), fps)} · F{frameAt(Math.max(0, hoverTime), fps)}</span>
+					</>}
 					<span className="x4r-head" style={{ left: `${pct(time)}%` }} />
 					<span className="x4r-head-label" style={{ left: `clamp(6.5em, ${pct(time)}%, 100% - 6.5em)` }}>{formatShortTimecode(time, fps)} · F{frameAt(time, fps)}</span>
 				</div>
