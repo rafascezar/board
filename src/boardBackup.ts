@@ -62,6 +62,33 @@ export async function listLocalMediaIds(persistenceKey: string): Promise<Set<str
 	}
 }
 
+export async function listEmptyLocalMediaIds(persistenceKey: string): Promise<string[]> {
+	let db: IDBDatabase
+	try {
+		db = await openBoardDatabase(persistenceKey)
+	} catch {
+		return []
+	}
+	try {
+		return await new Promise<string[]>((resolve, reject) => {
+			const empty: string[] = []
+			const request = db.transaction('assets').objectStore('assets').openCursor()
+			request.onsuccess = () => {
+				const cursor = request.result
+				if (!cursor) { resolve(empty); return }
+				const value = cursor.value
+				if (!(value instanceof Blob) || value.size === 0) {
+					empty.push(String(cursor.key))
+				}
+				cursor.continue()
+			}
+			request.onerror = () => reject(request.error)
+		})
+	} finally {
+		db.close()
+	}
+}
+
 export async function writeLocalMediaFiles(persistenceKey: string, files: Map<string, File>): Promise<void> {
 	if (files.size === 0) return
 	const db = await openBoardDatabase(persistenceKey, true)

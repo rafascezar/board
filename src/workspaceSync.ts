@@ -513,6 +513,7 @@ export async function fetchCloudMediaOriginal(
 		throw new Error('Cloud media could not be verified.')
 	}
 	const typed = media.type ? media : new Blob([media], { type: mimeType })
+	void ensureCloudPreviews(hash, typed, mimeType)
 	if (isTauriDesktop()) {
 		void cacheDesktopOriginal(typed, mimeType)
 	}
@@ -840,9 +841,9 @@ export async function pullCloudBoard(
 						onMediaProgress?.(++completed, total)
 						continue
 					}
-					// No preview uploaded yet for an older image: download small ones (< 400 KB) directly,
-					// or defer larger images to background hydration + backfill previews.
-					if (entry.size <= 400 * 1024) {
+					// No preview uploaded yet for an older image: download typical images (<= 2 MB) directly
+					// and backfill previews; defer larger images to background hydration.
+					if (entry.size <= 2 * 1024 * 1024) {
 						const original = await fetchCloudMediaOriginal(hash, entry.size, entry.type)
 						blobs[index] = original
 						lazyEntries[entry.id] = { hash, size: entry.size, type: entry.type, name, previewOnly: false }

@@ -4,7 +4,7 @@ import { boardThemes, boardOverlays } from './BoardGuides'
 import './boardGroups'
 import { createShapeId, createTLStore, getUserPreferences, loadSnapshot, Tldraw, useTldrawCurrentUser, type Editor, type TLAssetId, type TLComponents, type TLRecord, type TLShapeId, type TLUserPreferences } from 'tldraw'
 import { importMiroItems, type MiroImportProgress, type MiroItem } from './miroImport'
-import { collectBoardBackup, exportBoardBackup, restoreBoardBackup, restoreBoardParts } from './boardBackup'
+import { collectBoardBackup, exportBoardBackup, listEmptyLocalMediaIds, restoreBoardBackup, restoreBoardParts } from './boardBackup'
 import { BoardHomeScreen, BoardLogo, InlineName, saveItemCount, useBoardPresence, useMinuteClock } from './BoardHome'
 import {
 	CloudAuthError,
@@ -29,7 +29,13 @@ import {
 } from './workspaceSync'
 import { CloudAuthDialog } from './CloudAuthDialog'
 import { connectLiveBoardSync, type LiveSyncStatus } from './liveBoardSync'
-import { getPendingLazyAssetIds, hydrateLazyAssetBatch } from './lazyMedia'
+import {
+	getLazyAssetMap,
+	getPendingLazyAssetIds,
+	hydrateLazyAssetBatch,
+	installHydratedAssetResolver,
+	revokeHydratedAssetUrls,
+} from './lazyMedia'
 import { inspectTldrawLicense } from './tldrawLicenseCheck'
 import { BOARD_NAME } from './version'
 import { boardStorageKey, createBoardMeta, loadBoards, saveBoards, type BoardMeta } from './boards'
@@ -541,47 +547,75 @@ function App() {
 		})
 	}, [editor, cloudReady, activeCloudBoardId])
 
-	// Milestone 2: Automatically hydrate visible/selected lazy originals first, then remaining originals in background.
+	// Milestone 2: Automatically hydrate visible/selected lazy originals (and self-heal any 0-byte placeholders).
 	useEffect(() => {
 		if (!editor || !cloudReady || !activeBoard) {
 			setPendingOfflineCount(0)
 			return
 		}
 		const persistenceKey = activeBoard.persistenceKey
-		const pending = getPendingLazyAssetIds(persistenceKey)
-		setPendingOfflineCount(pending.length)
-		if (pending.length === 0) return
-
+		installHydratedAssetResolver(editor, persistenceKey)
 		const abort = new AbortController()
-		const visibleAssetIds = new Set<string>()
-		for (const shapeId of editor.getShapeIdsInsideBounds(editor.getViewportPageBounds())) {
-			const rec = editor.getShape(shapeId)
-			const assetId = (rec?.props as { assetId?: string } | undefined)?.assetId
-			if (assetId) visibleAssetIds.add(assetId)
-		}
-		const prioritized = [
-			...pending.filter((id) => visibleAssetIds.has(id)),
-			...pending.filter((id) => !visibleAssetIds.has(id)),
-		]
 
-		void hydrateLazyAssetBatch(
-			persistenceKey,
-			prioritized,
-			(entry) => fetchCloudMediaOriginal(entry.hash, entry.size, entry.type),
-			editor,
-			{
-				concurrency: 3,
-				signal: abort.signal,
-				onProgress: () => {
-					if (!abort.signal.aborted) {
-						setPendingOfflineCount(getPendingLazyAssetIds(persistenceKey).length)
-					}
+		void (async () => {
+			const lazyMap = getLazyAssetMap(persistenceKey)
+			const pendingSet = new Set(getPendingLazyAssetIds(persistenceKey))
+			const emptyIds = await listEmptyLocalMediaIds(persistenceKey).catch(() => [] as string[])
+			if (abort.signal.aborted) return
+			const forceIds = new Set<string>()
+			for (const id of emptyIds) {
+				if (lazyMap[id]) {
+					pendingSet.add(id)
+					forceIds.add(id)
+				}
+			}
+			const pending = [...pendingSet]
+			setPendingOfflineCount(pending.length)
+			if (pending.length === 0) return
+
+			const visibleAssetIds = new Set<string>()
+			for (const shapeId of editor.getShapeIdsInsideBounds(editor.getViewportPageBounds())) {
+				const rec = editor.getShape(shapeId)
+				const assetId = (rec?.props as { assetId?: string } | undefined)?.assetId
+				if (assetId) visibleAssetIds.add(assetId)
+			}
+			const prioritized = [
+				...pending.filter((id) => visibleAssetIds.has(id)),
+				...pending.filter((id) => !visibleAssetIds.has(id)),
+			]
+
+			await hydrateLazyAssetBatch(
+				persistenceKey,
+				prioritized,
+				(entry) => fetchCloudMediaOriginal(entry.hash, entry.size, entry.type),
+				editor,
+				{
+					concurrency: 3,
+					signal: abort.signal,
+					forceIds,
+					onProgress: () => {
+						if (!abort.signal.aborted) {
+							setPendingOfflineCount(getPendingLazyAssetIds(persistenceKey).length)
+						}
+					},
 				},
-			},
-		)
+			)
+			if (!abort.signal.aborted) {
+				thumbnailsRef.current?.schedule()
+			}
+		})()
 
-		return () => abort.abort()
+		return () => {
+			abort.abort()
+		}
 	}, [editor, cloudReady, activeBoard?.persistenceKey, activeBoard?.cloud?.rev])
+
+	// Revoke session hydrated blob URLs when switching away from a board.
+	useEffect(() => {
+		const persistenceKey = activeBoard?.persistenceKey
+		if (!persistenceKey) return
+		return () => revokeHydratedAssetUrls(persistenceKey)
+	}, [activeBoard?.persistenceKey])
 
 	useEffect(() => {
 		if (!editor || !activeBoardId) return
@@ -805,6 +839,9 @@ function App() {
 
 	const mountEditor = (editor: Editor) => {
 		editorRef.current = editor
+		if (activeBoard?.persistenceKey) {
+			installHydratedAssetResolver(editor, activeBoard.persistenceKey)
+		}
 		registerFrameAutoGrow(editor)
 		if (getUserPreferences().isSnapMode == null) editor.user.updateUserPreferences({ isSnapMode: true })
 		const settings = activeBoard?.settings ?? { background: '#f8fafc', gridEnabled: false, gridSize: 20 }

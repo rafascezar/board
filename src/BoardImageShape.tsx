@@ -184,6 +184,10 @@ function AnimatedImage({ shape }: { shape: TLImageShape }) {
 	const editor = useEditor()
 	const { assetId, playing, crop, flipX, flipY, altText, url } = shape.props
 	const source = useValue('animated image source', () => assetId ? editor.getAsset(assetId)?.props.src : null, [editor, assetId])
+	const hydratedAt = useValue('animated image hydrated', () => {
+		const asset = assetId ? editor.getAsset(assetId) : undefined
+		return (asset?.meta as { boardHydratedAt?: number } | undefined)?.boardHydratedAt ?? 0
+	}, [editor, assetId])
 	const mimeType = useValue('animated image mime', () => {
 		const asset = assetId ? editor.getAsset(assetId) : undefined
 		return asset?.type === 'image' ? asset.props.mimeType ?? 'image/gif' : 'image/gif'
@@ -249,10 +253,10 @@ function AnimatedImage({ shape }: { shape: TLImageShape }) {
 		if (source) void editor.resolveAssetUrl(assetId, { shouldResolveToOriginal: true }).then((resolved) => {
 			if (!active) return
 			setOriginal(resolved)
-			setError(!resolved)
+			setError(false)
 		}, () => { if (active) setError(true) })
 		return () => { active = false }
-	}, [editor, assetId, source])
+	}, [editor, assetId, source, hydratedAt])
 
 	// Decode frames via WebCodecs ImageDecoder for frame-accurate scrubbing, stepping, and loop toggle.
 	useEffect(() => {
