@@ -388,7 +388,7 @@ function App() {
 						})
 						const freshMeta = loadBoards().find((item) => item.id === openId)
 						if (freshMeta && freshMeta.cloudDirty === null && !freshMeta.cloudConflict && editorRef.current === mountedEditor) {
-							const tempStore = createTLStore({ shapeUtils: BOARD_SHAPE_UTILS })
+							const tempStore = createTLStore({ schema: mountedEditor.store.schema })
 							loadSnapshot(tempStore, delta.manifest.document)
 							const nextRecords = tempStore.allRecords().filter((record) =>
 								mountedEditor.store.schema.types[record.typeName]?.scope === 'document',
@@ -574,11 +574,21 @@ function App() {
 			Update license
 		</button>
 	</div>
-	const licenseHeaderPill = licenseIssue && <div className="board-header-notice" role="alert" title={licenseIssue}>
-		<i className="board-header-notice-dot" aria-hidden="true" />
-		<span>{licenseShortIssue ?? licenseIssue}</span>
-		<button type="button" onClick={openLicenseEditor}>Update license</button>
-	</div>
+	const headerNoticePill = licenseIssue ? (
+		<div className="board-header-notice" role="alert" title={licenseIssue}>
+			<i className="board-header-notice-dot" aria-hidden="true" />
+			<span>{licenseShortIssue ?? licenseIssue}</span>
+			<button type="button" onClick={openLicenseEditor}>Update license</button>
+		</div>
+	) : syncProblem ? (
+		<div className="board-header-notice" role="status" title={cloudStatus}>
+			<i className="board-header-notice-dot" aria-hidden="true" />
+			<span>{cloudStatus}</span>
+			<button type="button" disabled={cloudBusy} onClick={() => cloudReady ? void syncWorkspaceRef.current() : window.location.reload()}>
+				Retry sync
+			</button>
+		</div>
+	) : null
 	const syncNotice = syncProblem && <div className="board-sync-notice" role="status">
 		<span>{cloudStatus}</span>
 		<button className="x4-btn is-xs" type="button" disabled={cloudBusy}
@@ -1296,7 +1306,7 @@ function App() {
 					</div>
 					{editor && <BoardPages editor={editor} />}
 				</div>
-				{licenseHeaderPill}
+				{headerNoticePill}
 				<div className="board-header-actions">
 						<Button className="whiteboard-sync" variant="ghost" size="sm" type="button" onClick={() => setShowCloud(true)} aria-label="Cloud sync" title={cloudLabel} data-synced={cloudLabel === 'Synced'}>
 						{cloudLabel === 'Synced' ? <Check size={15} /> : <Cloud size={15} />}<span>{cloudLabel}</span>
@@ -1330,7 +1340,6 @@ function App() {
 						if (fileDragDepth.current === 0) setIsFileOverCanvas(false)
 					}}>
 					{isFileOverCanvas && <div className="board-drop-cue" role="status">Drop files on the canvas</div>}
-					{syncNotice}
 					{folderProgress && (
 						<div className="board-folder-progress" role="status" aria-live="polite">
 							<div className="board-folder-progress-top">
