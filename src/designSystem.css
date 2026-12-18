@@ -230,7 +230,7 @@ body,
 .board-view .current-board strong {
 	font-family: var(--ds-font);
 	font-size: 13.5px;
-	font-weight: 700;
+	font-weight: 500;
 	line-height: 1.1;
 	letter-spacing: -0.01em;
 	color: var(--ds-ink);
@@ -637,7 +637,7 @@ body,
 .board-selection-controls > span {
 	padding: 0 4px 0 0;
 	font-size: 13px;
-	font-weight: 700;
+	font-weight: 500;
 	font-variant-numeric: tabular-nums;
 	letter-spacing: 0;
 	color: var(--ds-ink);
@@ -664,28 +664,34 @@ body,
 	color: var(--ds-ink);
 }
 .board-selection-controls .board-arrange {
+	/* Explo_04 .tb: a ghost text pill that only fills while hovered or open. */
 	width: auto;
 	min-width: 0;
-	height: 30px;
-	min-height: 30px;
-	padding: 0 11px;
-	gap: 4px;
+	height: var(--ds-btn-h);
+	min-height: var(--ds-btn-h);
+	padding: 0 12px;
+	gap: 6px;
 	border-radius: var(--ds-radius-pill);
-	background: var(--ds-surface-muted);
-	color: var(--ds-ink);
+	background: transparent;
+	color: var(--ds-ink-secondary);
 	font-size: 13px;
-	font-weight: 400;
+	font-weight: 500;
 	letter-spacing: 0;
 }
 .board-selection-controls .board-arrange:hover {
-	background: #e4e4df;
+	background: rgb(17 17 17 / 4.5%);
+	color: var(--ds-ink);
 }
-.board-selection-controls button:last-child {
-	color: var(--ds-ink-secondary);
+.board-selection-controls .board-arrange[data-state='open'] {
+	background: rgb(17 17 17 / 8%);
+	color: var(--ds-ink);
 }
-.board-selection-controls button:last-child:hover {
-	background: rgb(220 38 38 / 10%);
-	color: var(--ds-danger);
+.board-selection-controls .board-arrange > svg:last-child,
+.board-arrange-chev {
+	width: 12px;
+	height: 12px;
+	margin-right: -2px;
+	color: var(--ds-ink-muted);
 }
 
 .board-view-controls {
@@ -707,7 +713,7 @@ body,
 	min-width: 48px;
 	padding: 0 8px;
 	font-size: 13px;
-	font-weight: 700;
+	font-weight: 500;
 	font-variant-numeric: tabular-nums;
 	letter-spacing: 0;
 	color: var(--ds-ink);
@@ -754,38 +760,59 @@ body,
 .board-arrange-explo [role='menuitem'] > svg { color: var(--ds-ink-muted); flex: none; }
 .board-arrange-explo .board-arrange-sub-arrow { margin-left: auto; }
 .board-arrange-explo .board-arrange-icon-grid {
-	display: grid;
-	grid-template-columns: repeat(6, 32px);
-	gap: 2px 4px;
-	padding: 0 4px 4px;
+	/* Explo_04 .mrow: 34×30 icon cells; a divider splits horizontal from vertical alignment. */
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 2px;
+	padding: 2px 4px 4px;
 }
 .board-arrange-explo .board-arrange-icon-grid [role='menuitem'] {
 	display: grid;
 	place-items: center;
+	width: 34px;
+	min-height: 30px;
+	height: 30px;
 	padding: 0;
+	border-radius: 8px;
+	color: var(--ds-ink-secondary);
 }
-.board-arrange-explo .board-arrange-primary:not([data-disabled]),
-.board-selection-controls [aria-label='Arrange'][data-state='open'] {
-	background: var(--ds-surface-muted);
+.board-arrange-explo .board-arrange-icon-grid [role='menuitem'] > svg { color: inherit; }
+.board-arrange-break { flex-basis: 100%; height: 0; }
+.board-arrange-vsep {
+	flex: none;
+	width: 1px;
+	height: 18px;
+	margin: 0 4px;
+	background: var(--ds-border-strong);
+}
+.board-arrange-explo .board-arrange-primary:not([data-disabled]) {
+	background: rgb(17 17 17 / 8%);
 }
 .board-control-menu [data-radix-dropdown-menu-label] {
-	padding: 6px 9px 4px;
-	font-size: 11px;
-	font-weight: 700;
-	letter-spacing: 0.04em;
-	text-transform: uppercase;
+	/* Explo_04 .msec: quiet sentence-case section title. */
+	padding: 8px 9px 4px;
+	font-size: 12px;
+	font-weight: 400;
+	letter-spacing: 0;
+	text-transform: none;
 	color: var(--ds-ink-muted);
 }
 .board-control-menu [data-radix-collection-item] {
-	padding: 7px 9px;
-	border-radius: var(--ds-radius-control);
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 32px;
+	padding: 0 9px;
+	border-radius: 9px;
 	font-size: 13px;
 	font-weight: 400;
 	letter-spacing: 0;
 }
+.board-control-menu [data-radix-collection-item] > svg { flex: none; color: var(--ds-ink-muted); }
 .board-control-menu [role='menuitem'][data-highlighted],
 .board-arrange-menu [data-radix-collection-item][data-highlighted] {
-	background: var(--ds-surface-muted);
+	background: rgb(17 17 17 / 8%);
 	color: var(--ds-ink);
 	outline: none;
 }
@@ -796,7 +823,7 @@ body,
 }
 .board-control-menu [data-current='true'] {
 	background: var(--ds-surface-muted);
-	font-weight: 700;
+	font-weight: 500;
 }
 .board-page-index {
 	border-radius: 6px;
@@ -806,10 +833,35 @@ body,
 	font-weight: 700;
 	font-variant-numeric: tabular-nums;
 }
-.board-arrange-menu kbd {
+.board-keys {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	margin-left: auto;
+	padding-left: 12px;
+}
+/* Explo_04 kbd: one quiet mono chip per key. */
+.board-view kbd,
+.board-control-menu kbd,
+.whiteboard-dialog kbd {
+	display: inline-grid;
+	place-items: center;
+	min-width: 18px;
+	height: 18px;
+	margin: 0;
+	padding: 0 4px;
+	border: 0;
+	border-radius: 5px;
+	background: rgb(17 17 17 / 4.5%);
+	box-shadow: none;
 	color: var(--ds-ink-muted);
-	font-size: 11px;
-	font-weight: 400;
+	font: 400 10.5px/1 ui-monospace, 'Cascadia Mono', 'SF Mono', Consolas, monospace;
+	letter-spacing: 0;
+}
+html.is-dark-board .board-view kbd,
+.board-media-review kbd {
+	background: rgb(255 255 255 / 6%);
+	color: var(--ds-dark-ink-muted);
 }
 
 /* Style menu (BoardStyleMenu.tsx): one compact line per section — label left, options right —
@@ -867,7 +919,7 @@ body,
 .board-control-menu .board-style-option[data-active='true'] {
 	background: var(--ds-surface);
 	color: var(--ds-ink);
-	font-weight: 700;
+	font-weight: 500;
 	box-shadow: 0 0 0 1px var(--ds-border-strong);
 }
 .board-style-options.is-fonts .board-style-option:nth-child(2) { font-family: Georgia, 'Times New Roman', serif; }
@@ -967,7 +1019,7 @@ html.is-dark-board .board-grid-pattern.is-lines { stroke: rgb(255 255 255 / 5%);
 	background: var(--ds-surface);
 	color: var(--ds-ink);
 	box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
-	font-weight: 600;
+	font-weight: 500;
 }
 .board-side-close {
 	border-radius: var(--ds-radius-pill);
@@ -1428,7 +1480,7 @@ html.is-dark-board .board-grid-pattern.is-lines { stroke: rgb(255 255 255 / 5%);
 	padding: 6px 10px;
 	border-bottom: 1px solid var(--ds-border);
 	font-size: 11px;
-	font-weight: 600;
+	font-weight: 500;
 	letter-spacing: -0.01em;
 }
 .board-minimap-header button {
@@ -1702,7 +1754,7 @@ html.is-dark-board .board-grid-pattern.is-lines { stroke: rgb(255 255 255 / 5%);
 	overflow: hidden;
 }
 .board-video-review-notes header { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 12px; }
-.board-video-review-notes header strong { font-size: 14px; font-weight: 600; white-space: nowrap; }
+.board-video-review-notes header strong { font-size: 14px; font-weight: 500; white-space: nowrap; }
 .board-video-review-notes header small { color: #aaa; }
 .board-video-review-notes header div { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: #242427; }
 .board-video-review-notes ol { list-style: none; margin: 0; padding: 0; flex: 1; overflow: auto; }
@@ -1953,7 +2005,7 @@ html.is-dark-board .board-grid-pattern.is-lines { stroke: rgb(255 255 255 / 5%);
 .miro-modal h2,
 .board-grid-dialog h2 {
 	font-size: 1.15rem;
-	font-weight: 700;
+	font-weight: 500;
 	letter-spacing: -0.025em;
 	color: var(--ds-ink);
 }
@@ -2035,7 +2087,7 @@ body:has(.board-tidy-panel) .ui-dialog-overlay {
 	border-radius: var(--ds-radius-pill);
 	background: var(--ds-ink);
 	color: var(--ds-ink-on-solid);
-	font-weight: 700;
+	font-weight: 500;
 }
 .whiteboard-dialog .dialog-action:hover,
 .board-grid-dialog button[type=submit]:hover {
@@ -2210,7 +2262,7 @@ body:has(.board-tidy-panel) .ui-dialog-overlay {
 }
 .home-brand {
 	padding: 0;
-	font-weight: 700;
+	font-weight: 600;
 	letter-spacing: -0.025em;
 	color: var(--ds-ink);
 }
@@ -2228,7 +2280,7 @@ body:has(.board-tidy-panel) .ui-dialog-overlay {
 	margin: 0;
 	font-family: var(--ds-font);
 	font-size: clamp(30px, 3.2vw, 44px);
-	font-weight: 700;
+	font-weight: 500;
 	line-height: 1.02;
 	letter-spacing: -0.035em;
 	color: var(--ds-ink);
@@ -2272,7 +2324,7 @@ body:has(.board-tidy-panel) .ui-dialog-overlay {
 	margin-top: 0;
 	background: var(--ds-ink);
 	color: var(--ds-ink-on-solid);
-	font-weight: 700;
+	font-weight: 500;
 	box-shadow: none;
 }
 .home-new-button:hover {
@@ -2322,7 +2374,7 @@ body:has(.board-tidy-panel) .ui-dialog-overlay {
 .board-preview.preview-2 { background: #f2f2ed; color: #111111; }
 .board-preview.preview-3 { background: #e6e6e0; color: #111111; }
 .board-preview > strong {
-	font-weight: 700;
+	font-weight: 500;
 	letter-spacing: -0.04em;
 	opacity: 0.82;
 }
@@ -2337,7 +2389,7 @@ body:has(.board-tidy-panel) .ui-dialog-overlay {
 	/* Show the whole board; its own background colour fills the letterbox. */
 	object-fit: contain;
 }
-.board-card-copy strong { color: var(--ds-ink); font-weight: 700; letter-spacing: -0.02em; }
+.board-card-copy strong { color: var(--ds-ink); font-weight: 500; letter-spacing: -0.02em; }
 .board-card-copy small { color: var(--ds-ink-muted); }
 .empty-home {
 	border-color: var(--ds-border-strong);
@@ -2445,7 +2497,7 @@ body:has(.board-tidy-panel) .ui-dialog-overlay {
 	color: var(--ds-ink-secondary);
 	font: inherit;
 	font-size: 14px;
-	font-weight: 600;
+	font-weight: 500;
 	cursor: pointer;
 }
 .board-card-new:hover { border-color: var(--ds-ink-muted); background: var(--ds-surface); color: var(--ds-ink); }
@@ -2511,7 +2563,7 @@ body:has(.board-tidy-panel) .ui-dialog-overlay {
 	color: var(--ds-ink-secondary);
 	font-family: var(--ds-font);
 	font-size: 12px;
-	font-weight: 600;
+	font-weight: 500;
 	letter-spacing: -0.005em;
 }
 .board-view .tl-frame-label__editing {
@@ -3003,7 +3055,7 @@ body:has(.board-tidy-panel) .ui-dialog-overlay {
 	text-overflow: ellipsis;
 	white-space: nowrap;
 	color: var(--ds-ink);
-	font-weight: 600;
+	font-weight: 500;
 }
 .board-drop-cue {
 	position: absolute;

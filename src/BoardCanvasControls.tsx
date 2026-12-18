@@ -10,6 +10,7 @@ import {
 	Columns2, Flag, Highlighter, Lasso, PenLine, CornerUpRight, Spline,
 	AlignEndHorizontal, AlignCenterHorizontal, AlignStartHorizontal, AlignEndVertical, AlignCenterVertical, AlignStartVertical,
 	ChevronRight, Grid2X2, ListFilter, SlidersHorizontal, StretchHorizontal, StretchVertical,
+	ArrowDownWideNarrow, BringToFront, Rows3, SendToBack,
 } from 'lucide-react'
 import { DefaultColorStyle, DefaultSizeStyle, PageRecordType, fitFrameToContent, getIndexAbove, getIndexBelow, getIndexBetween, react, removeFrame, useValue, type Editor, type TLPage, type TLShape } from 'tldraw'
 import {
@@ -17,6 +18,7 @@ import {
 	type CropPreset, type MatchSizeMode, type SortMode,
 } from './boardPowerTools'
 import { openInFocusView } from './BoardMediaOverlay'
+import { Keys } from './BoardKeys'
 import { croppingVideoIdAtom, reviewingVideoAtom, setSmartAutoplayEnabled, smartAutoplayAtom } from './boardMediaState'
 import { StyleMenu } from './BoardStyleMenu'
 import { getPile, pileSelection, spreadGroup } from './boardPiles'
@@ -180,9 +182,7 @@ function ArrangeMenu({ editor, grid, setGrid }: { editor: Editor; grid: GridSett
 	// A lone selected group arranges its contents (see getArrangeShapes); the group stays intact.
 	const ids = useValue('arrange targets', () => getArrangeShapes(editor).map(s => s.id), [editor])
 	const selectedIds = useValue('arrange selection', () => editor.getSelectedShapeIds(), [editor])
-	const grouped = useValue('selected group', () => editor.getSelectedShapes().some(s => s.type === 'group'), [editor])
 	const frameable = useValue('frameable selection', () => getFrameableSelection(editor) !== null && !editor.getIsReadonly(), [editor])
-	const snapping = useValue('snapping', () => editor.user.getIsSnapMode(), [editor])
 	const multiple = ids.length > 1
 	const [open, setOpen] = useState(false)
 
@@ -190,11 +190,11 @@ function ArrangeMenu({ editor, grid, setGrid }: { editor: Editor; grid: GridSett
 		return <Dropdown.Item key={label} disabled={!enabled} onSelect={() => {
 			editor.markHistoryStoppingPoint(label)
 			run()
-		}}>{icon}{label}{shortcut && <kbd>{shortcut}</kbd>}</Dropdown.Item>
+		}}>{icon}{label}{shortcut && <Keys keys={[shortcut]} />}</Dropdown.Item>
 	}
 
 	return <><Dropdown.Root modal={false}>
-		<Dropdown.Trigger className="board-arrange" aria-label="Arrange">Arrange <ChevronDown size={14} /></Dropdown.Trigger>
+		<Dropdown.Trigger className="board-arrange" aria-label="Arrange">Arrange <ChevronDown className="board-arrange-chev" size={12} /></Dropdown.Trigger>
 		<Dropdown.Portal>
 			<Dropdown.Content className="board-control-menu board-arrange-menu board-arrange-explo" align="center" sideOffset={8}
 				collisionPadding={10} onCloseAutoFocus={event => { event.preventDefault(); editor.focus() }}>
@@ -209,7 +209,8 @@ function ArrangeMenu({ editor, grid, setGrid }: { editor: Editor; grid: GridSett
 									editor.alignShapes(ids, direction)
 								} else pushAlignSelection(editor, direction, grid.gap)
 							}}><Icon size={15} /></Dropdown.Item>
-					})}
+					}).flatMap((item, index) => index === 3 ? [<i key="sep" className="board-arrange-vsep" aria-hidden="true" />, item] : [item])}
+					<i className="board-arrange-break" aria-hidden="true" />
 					{(['horizontal', 'vertical'] as const).map(axis => {
 						const Icon = axis === 'horizontal' ? StretchHorizontal : StretchVertical
 						return <Dropdown.Item key={axis} disabled={ids.length < 3} aria-label={`Distribute ${axis}ly`} title={`Distribute ${axis}ly`}
@@ -217,10 +218,10 @@ function ArrangeMenu({ editor, grid, setGrid }: { editor: Editor; grid: GridSett
 					})}
 				</Dropdown.Group>
 				<Dropdown.Separator />
-				<Dropdown.Item className="board-arrange-primary" disabled={!multiple} onSelect={() => tidyGrid(editor, grid)}><Grid2X2 size={15} /> Tidy into grid <kbd>Y</kbd></Dropdown.Item>
+				<Dropdown.Item className="board-arrange-primary" disabled={!multiple} onSelect={() => tidyGrid(editor, grid)}><Grid2X2 size={15} /> Tidy into grid <Keys keys={['Y']} /></Dropdown.Item>
 				<Dropdown.Item disabled={!multiple} onSelect={() => setOpen(true)}><SlidersHorizontal size={15} /> Grid settings…</Dropdown.Item>
 				{(['Match size', 'Sort by', 'Stack'] as const).map(label => <Dropdown.Sub key={label}>
-					<Dropdown.SubTrigger disabled={!multiple}>{label === 'Match size' ? <Expand size={15} /> : label === 'Sort by' ? <ListFilter size={15} /> : <Layers2 size={15} />} {label}<ChevronRight className="board-arrange-sub-arrow" size={14} /></Dropdown.SubTrigger>
+					<Dropdown.SubTrigger disabled={!multiple}>{label === 'Match size' ? <Columns2 size={15} /> : label === 'Sort by' ? <ArrowDownWideNarrow size={15} /> : <Rows3 size={15} />} {label}<ChevronRight className="board-arrange-sub-arrow" size={14} /></Dropdown.SubTrigger>
 					<Dropdown.Portal><Dropdown.SubContent className="board-control-menu board-arrange-sub" sideOffset={6} collisionPadding={10}>
 						{label === 'Match size' && (['width', 'height', 'both'] as MatchSizeMode[]).map(mode =>
 							<Dropdown.Item key={mode} onSelect={() => matchSelectionSize(editor, mode)}>Match {mode}</Dropdown.Item>)}
@@ -232,17 +233,11 @@ function ArrangeMenu({ editor, grid, setGrid }: { editor: Editor; grid: GridSett
 				</Dropdown.Sub>)}
 				<Dropdown.Separator />
 				{action('Group', () => editor.groupShapes(selectedIds), selectedIds.length > 1, 'G', <Group size={15} />)}
-				{grouped && action('Ungroup', () => editor.ungroupShapes(selectedIds), true, 'G', <Ungroup size={15} />)}
-				<Dropdown.Item disabled={ids.length < 2} onSelect={() => pileSelection(editor)}><Layers2 size={15} /> Pile up <kbd>{shiftKey}P</kbd></Dropdown.Item>
-				<Dropdown.Item disabled={!frameable} onSelect={() => frameSelection(editor)}><Frame size={15} /> Frame selection <kbd>{shiftKey}F</kbd></Dropdown.Item>
+				<Dropdown.Item disabled={ids.length < 2} onSelect={() => pileSelection(editor)}><Copy size={15} /> Pile up <Keys keys={['⇧', 'P']} /></Dropdown.Item>
+				<Dropdown.Item disabled={!frameable} onSelect={() => frameSelection(editor)}><Frame size={15} /> Frame selection <Keys keys={['⇧', 'F']} /></Dropdown.Item>
 				<Dropdown.Separator />
-				{action('Bring to front', () => editor.bringToFront(selectedIds), selectedIds.length > 0, ']', <ArrowUp size={15} />)}
-				{action('Send to back', () => editor.sendToBack(selectedIds), selectedIds.length > 0, '[', <ArrowDown size={15} />)}
-				<Dropdown.Item onSelect={() => autoLayoutBoard(editor)}><Grid2X2 size={15} /> Auto-layout board</Dropdown.Item>
-				<Dropdown.Separator />
-				<Dropdown.CheckboxItem checked={snapping} onCheckedChange={isSnapMode => editor.user.updateUserPreferences({ isSnapMode })}>
-					Snap to shapes <Dropdown.ItemIndicator><Check size={15} /></Dropdown.ItemIndicator>
-				</Dropdown.CheckboxItem>
+				{action('Bring to front', () => editor.bringToFront(selectedIds), selectedIds.length > 0, ']', <BringToFront size={15} />)}
+				{action('Send to back', () => editor.sendToBack(selectedIds), selectedIds.length > 0, '[', <SendToBack size={15} />)}
 			</Dropdown.Content>
 		</Dropdown.Portal>
 	</Dropdown.Root>
