@@ -423,7 +423,10 @@ function App() {
 	const openRemote = (remote: CloudBoard, existing?: BoardMeta) => {
 		if (!cloudReady) return
 		void runCloud(async () => {
-			const local = await pullCloudBoard(remote)
+			setCloudProgress(`Opening ${remote.name}…`)
+			const local = await pullCloudBoard(remote, (completed, total) => {
+				setCloudProgress(total > 0 ? `Downloading ${remote.name} · ${completed}/${total}…` : `Opening ${remote.name}…`)
+			})
 			const current = existing ? loadBoards().find((item) => item.id === existing.id) : undefined
 			const replace = current?.cloudDirty === null
 			commitBoards([local, ...loadBoards().filter((item) => !replace || item.id !== existing?.id)])
@@ -595,6 +598,16 @@ function App() {
 				.catch((error: unknown) => console.warn('Could not save a board version:', error))
 		}
 		editor.user.updateUserPreferences({ colorScheme: darkBoard ? 'dark' : 'light' })
+		// Freshly pulled cloud boards / restored backups start with default camera (0, 0, z=1)
+		// which can land on empty space; fit the board automatically when no shapes are in view.
+		const fitIfBlank = () => {
+			if (editorRef.current !== editor) return
+			if (editor.getCurrentPageShapes().length > 0 && editor.getRenderingShapes().length === 0) {
+				editor.zoomToFit({ animation: { duration: 0 } })
+			}
+		}
+		fitIfBlank()
+		requestAnimationFrame(fitIfBlank)
 		setEditor(editor)
 	}
 

@@ -502,7 +502,10 @@ export async function pushCloudBoard(
 	return { id, rev, localRev, name: name ?? board.name }
 }
 
-export async function pullCloudBoard(remote: CloudBoard): Promise<BoardMeta> {
+export async function pullCloudBoard(
+	remote: CloudBoard,
+	onMediaProgress?: (completed: number, total: number) => void,
+): Promise<BoardMeta> {
 	const response = await requireSuccess(await cloudFetch(boardPath(remote.id)))
 	const rev = response.headers.get('Board-Revision')
 		|| response.headers.get('ETag')?.replace(/^(?:W\/)?"/, '').replace(/"$/, '')
@@ -511,13 +514,37 @@ export async function pullCloudBoard(remote: CloudBoard): Promise<BoardMeta> {
 		|| !hashes.every((hash) => typeof hash === 'string' && validHash.test(hash))) {
 		throw new Error('This cloud board has incomplete media information.')
 	}
-	const local = await restoreBoardParts(manifest, async (entry, index) => {
-		const file = await requireSuccess(await cloudFetch(mediaPath(hashes[index])))
-		const media = await file.blob()
-		if (media.size !== entry.size || await contentHash(media) !== hashes[index]) {
-			throw new Error('Cloud media could not be verified.')
+
+	// Download and verify media in parallel (6x) instead of 1-by-1 inside restoreBoardParts.
+	const total = manifest.media.length
+	const blobs = new Array<Blob>(total)
+	let completed = 0
+	let next = 0
+	let failure: unknown
+	onMediaProgress?.(0, total)
+
+	const worker = async () => {
+		while (next < total && !failure) {
+			const index = next++
+			try {
+				const entry = manifest.media[index]
+				const file = await requireSuccess(await cloudFetch(mediaPath(hashes[index])))
+				const media = await file.blob()
+				if (media.size !== entry.size || await contentHash(media) !== hashes[index]) {
+					throw new Error('Cloud media could not be verified.')
+				}
+				blobs[index] = media
+				onMediaProgress?.(++completed, total)
+			} catch (error) {
+				failure = error ?? new Error('Cloud media download failed.')
+			}
 		}
-		return media
-	})
+	}
+
+	const pullConcurrency = 6
+	await Promise.all(Array.from({ length: Math.min(pullConcurrency, total) }, worker))
+	if (failure) throw failure
+
+	const local = await restoreBoardParts(manifest, async (_entry, index) => blobs[index])
 	return { ...local, cloudDirty: null, cloud: { id: remote.id, rev } }
 }

@@ -489,6 +489,10 @@ html.is-dark-board .board-view .board-header-notice > button {
 html.is-dark-board .board-view .board-header-notice > button:hover {
 	background: #4b3c18;
 }
+/* Keep tldraw's "Back to content" helper pill clear of Board's 40px top-left header capsule. */
+.board-view .tlui-layout__top__left {
+	padding-top: 56px;
+}
 .x4-toasts { position: fixed; z-index: 3000; left: 50%; transform: translateX(-50%); bottom: 92px; display: grid; justify-items: center; gap: 8px; pointer-events: none; width: min(540px, 94vw); }
 .x4-toast { pointer-events: auto; max-width: 100%; box-sizing: border-box; padding: 8px 14px; min-height: 44px; background: var(--x4-ink); color: var(--x4-on-ink); font-size: 13px; border-radius: 22px; box-shadow: var(--x4-pop); }
 .x4-toast.is-light { color: var(--x4-ink); background: var(--x4-surface); }
