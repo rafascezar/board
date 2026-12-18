@@ -1,0 +1,9 @@
+{
+  "build": {
+    "frontendDist": "https://board.orafacezar.workers.dev",
+    "beforeBuildCommand": ""
+  },
+  "bundle": {
+    "targets": ["nsis"]
+  }
+}

@@ -11,6 +11,7 @@
 		"build:app": "tsc && vite build",
 		"app:dev": "tauri dev",
 		"app:build": "tauri build",
+		"app:build:live": "tauri build --config src-tauri/tauri.live.conf.json --bundles nsis",
 		"worker:typecheck": "tsc -p tsconfig.worker.json",
 		"worker:dev": "node -e \"process.env.CF_WORKER='1'; import('node:child_process').then(m => m.spawnSync('npx', ['cf', 'dev'], { stdio: 'inherit', shell: true }))\"",
 		"worker:build": "tsc -p tsconfig.worker.json && node -e \"process.env.CF_WORKER='1'; import('node:child_process').then(m => { const r = m.spawnSync('npx', ['cf', 'build'], { stdio: 'inherit', shell: true }); process.exit(r.status ?? 1) })\"",

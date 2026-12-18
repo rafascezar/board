@@ -75,9 +75,12 @@ function isTauriDesktop(): boolean {
 
 export function isRemoteTokenClient(): boolean {
 	if (typeof window === 'undefined') return false
-	if (isTauriDesktop()) return true
-	const host = window.location.hostname
-	return host === 'localhost' || host === '127.0.0.1'
+	const { protocol, hostname } = window.location
+	const host = hostname.toLowerCase()
+	if (host === 'localhost' || host === '127.0.0.1' || host === 'tauri.localhost' || protocol === 'tauri:') {
+		return true
+	}
+	return false
 }
 
 export function normalizeEndpoint(raw: string): string {

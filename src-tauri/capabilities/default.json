@@ -5,6 +5,11 @@
   "windows": [
     "main"
   ],
+  "remote": {
+    "urls": [
+      "https://board.orafacezar.workers.dev/*"
+    ]
+  },
   "permissions": [
     "core:default"
   ]
