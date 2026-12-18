@@ -528,7 +528,8 @@ html.is-dark-board .board-view .board-header-notice > button:hover {
 	outline-offset: 1px;
 }
 :is(.board-canvas-controls, .x4m-panel) .board-rename-popover :is(.board-rename-field, .x4m-stepper) input:focus-visible,
-.x4m-panel .x4m-stepper input:focus-visible {
+.x4m-panel .x4m-stepper input:focus-visible,
+.x4m-hex-row input:focus-visible {
 	outline: none;
 }
 .board-control-menu [data-radix-collection-item]:focus-visible:not([data-disabled]) {

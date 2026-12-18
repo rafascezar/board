@@ -5,9 +5,9 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 
 import { BoardPenBar } from './BoardDrawOptions'
 import {
 	PEN_WEIGHTS,
-	colourHexFromId,
+	buildPenCursorCss,
+	normalizeHex,
 	recognizeSnappedShape,
-	type PenColourId,
 	type PenToolId,
 	type PenWeightId,
 } from './boardPen'
@@ -23,23 +23,24 @@ export const REVIEW_PEN = '#e5484d'
 
 const REVIEW_PEN_PREFS_KEY = 'board.review-pen.v1'
 
-function loadReviewPenPrefs(): { color: PenColourId; weight: PenWeightId } {
+function loadReviewPenPrefs(): { colorHex: string; weight: PenWeightId } {
 	try {
 		const raw = localStorage.getItem(REVIEW_PEN_PREFS_KEY)
 		if (raw) {
-			const parsed = JSON.parse(raw) as { color?: PenColourId; weight?: PenWeightId }
+			const parsed = JSON.parse(raw) as { colorHex?: string; weight?: PenWeightId }
+			const valid = parsed.colorHex ? normalizeHex(parsed.colorHex) : null
 			return {
-				color: parsed.color ?? 'red',
+				colorHex: valid ?? REVIEW_PEN,
 				weight: parsed.weight === 's' || parsed.weight === 'l' ? parsed.weight : 'm',
 			}
 		}
 	} catch { /* Ignore storage errors. */ }
-	return { color: 'red', weight: 'm' }
+	return { colorHex: REVIEW_PEN, weight: 'm' }
 }
 
-function saveReviewPenPrefs(color: PenColourId, weight: PenWeightId) {
+function saveReviewPenPrefs(colorHex: string, weight: PenWeightId) {
 	try {
-		localStorage.setItem(REVIEW_PEN_PREFS_KEY, JSON.stringify({ color, weight }))
+		localStorage.setItem(REVIEW_PEN_PREFS_KEY, JSON.stringify({ colorHex, weight }))
 	} catch { /* Ignore storage errors. */ }
 }
 
@@ -195,7 +196,7 @@ export function BoardReviewDrawing({
 }) {
 	const canvas = useRef<HTMLCanvasElement>(null)
 	const [tool, setTool] = useState<PenToolId>('draw')
-	const [color, setColor] = useState<PenColourId>(() => loadReviewPenPrefs().color)
+	const [colorHex, setColorHex] = useState<string>(() => loadReviewPenPrefs().colorHex)
 	const [weight, setWeight] = useState<PenWeightId>(() => loadReviewPenPrefs().weight)
 	const active = useRef<{
 		id: number
@@ -212,13 +213,14 @@ export function BoardReviewDrawing({
 	const strokesRef = useRef(strokes)
 	strokesRef.current = strokes
 
-	const selectColor = (next: PenColourId) => {
-		setColor(next)
-		saveReviewPenPrefs(next, weight)
+	const selectColorHex = (next: string) => {
+		const clean = normalizeHex(next) ?? REVIEW_PEN
+		setColorHex(clean)
+		saveReviewPenPrefs(clean, weight)
 	}
 	const selectWeight = (next: PenWeightId) => {
 		setWeight(next)
-		saveReviewPenPrefs(color, next)
+		saveReviewPenPrefs(colorHex, next)
 	}
 
 	const render = () => {
@@ -288,7 +290,7 @@ export function BoardReviewDrawing({
 		}
 		window.addEventListener('keydown', onKey, true)
 		return () => window.removeEventListener('keydown', onKey, true)
-	}, [onDraw, onUndo, weight, color])
+	}, [onDraw, onUndo, weight, colorHex])
 
 	const clearHoldTimer = () => {
 		if (active.current?.holdTimer !== null && active.current?.holdTimer !== undefined) {
@@ -358,6 +360,7 @@ export function BoardReviewDrawing({
 	}
 
 	const interactive = Boolean(onDraw)
+	const liveCursor = interactive ? buildPenCursorCss(tool, colorHex) : undefined
 
 	return (
 		<>
@@ -365,6 +368,7 @@ export function BoardReviewDrawing({
 				ref={canvas}
 				className={`board-review-drawing ${tool === 'eraser' ? 'is-eraser' : ''}`}
 				data-drawing={interactive}
+				style={liveCursor ? { cursor: liveCursor } : undefined}
 				aria-label="Frame drawing"
 				onPointerDown={(event) => {
 					if (!interactive || event.button !== 0 || active.current) return
@@ -380,7 +384,7 @@ export function BoardReviewDrawing({
 					active.current = {
 						id: event.pointerId,
 						tool,
-						color: colourHexFromId(color),
+						color: colorHex,
 						weight,
 						points: [pt],
 						shape: tool === 'arrow' ? { kind: 'arrow', x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y } : undefined,
@@ -455,11 +459,12 @@ export function BoardReviewDrawing({
 			{interactive && showToolbar && (
 				<BoardPenBar
 					className="x4r-pen-bar"
+					popoverPlacement="below"
 					activeTool={tool}
-					color={color}
+					colorHex={colorHex}
 					weight={weight}
 					onSelectTool={setTool}
-					onSelectColor={selectColor}
+					onSelectColorHex={selectColorHex}
 					onSelectWeight={selectWeight}
 					onUndo={onUndo}
 					canUndo={strokes.length > 0}

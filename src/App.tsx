@@ -43,6 +43,7 @@ import { boardStorageKey, createBoardMeta, loadBoards, saveBoards, type BoardMet
 import { BoardBackground } from './gpuImageLayer'
 import { boardGrid, CanvasMenu, getBoardBackground, getGridStyle, type BoardSettings } from './BoardCanvasGrid'
 import { BoardImageShapeUtil, BoardVideoShapeUtil } from './BoardImageShape'
+import { BoardArrowShapeUtil, BoardDrawShapeUtil, BoardHighlightShapeUtil } from './BoardInkShapes'
 import { BoardFrameShapeUtil, registerFrameAutoGrow } from './BoardFrameShape'
 import { BoardContextMenu } from './BoardContextMenu'
 import { getGifController } from './gifDecoder'
@@ -154,7 +155,15 @@ function clearViewParams() {
 const MAX_MEDIA_SIZE = 100 * 1024 * 1024
 const BOARD_ZOOM_STEPS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 4, 8]
 const BOARD_ZOOM_SPEED = 1.6
-const BOARD_SHAPE_UTILS = [BoardImageShapeUtil, BoardVideoShapeUtil, BoardLinkCardShapeUtil, BoardFrameShapeUtil]
+const BOARD_SHAPE_UTILS = [
+	BoardImageShapeUtil,
+	BoardVideoShapeUtil,
+	BoardLinkCardShapeUtil,
+	BoardFrameShapeUtil,
+	BoardDrawShapeUtil,
+	BoardHighlightShapeUtil,
+	BoardArrowShapeUtil,
+]
 const BOARD_OPTIONS = { maxShapesPerPage: 50_000 }
 // Passed at mount (not only in onMount) so tldraw sizes its pattern tiles once for Board's zoom range.
 const BOARD_CAMERA_OPTIONS = { zoomSteps: BOARD_ZOOM_STEPS, zoomSpeed: BOARD_ZOOM_SPEED }
