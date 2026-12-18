@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { withInferredMediaType } from './folderImport'
 import { BoardConfirmDialog, BoardPromptDialog } from './components/BoardActionDialog'
 import * as Dropdown from '@radix-ui/react-dropdown-menu'
@@ -692,6 +692,7 @@ export function BoardCanvasControls({
 	const [grid, setGrid] = useState(defaultGrid)
 	const [lasso, setLasso] = useState(false)
 	const [renameOpen, setRenameOpen] = useState(false)
+	const closeRename = useCallback(() => setRenameOpen(false), [])
 	const [namesToast, setNamesToast] = useState<string | null>(null)
 	const namesToastTimer = useRef<number | null>(null)
 	const namingConfigRef = useRef(namingConfig)
@@ -1012,7 +1013,7 @@ export function BoardCanvasControls({
 				open={renameOpen}
 				config={namingConfig}
 				onConfigChange={onNamingConfigChange}
-				onClose={() => setRenameOpen(false)}
+				onClose={closeRename}
 			/>
 		)}
 		{namesToast && (

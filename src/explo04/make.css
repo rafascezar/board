@@ -185,7 +185,7 @@ html.is-dark-board .board-arrow-routes .x4-seg > button[aria-pressed=true] { bac
 .board-rename-popover.is-batch {
 	position: fixed;
 	top: 76px;
-	right: 20px;
+	left: 20px;
 	z-index: 1100;
 	width: min(376px, calc(100vw - 32px));
 	max-height: calc(100dvh - 100px);
@@ -193,14 +193,10 @@ html.is-dark-board .board-arrow-routes .x4-seg > button[aria-pressed=true] { bac
 	box-sizing: border-box;
 	pointer-events: auto;
 }
-body:has(.o4-panel) .board-rename-popover.is-batch {
-	right: 368px;
-}
 .board-rename-popover.is-single {
-	position: absolute;
-	transform: translateX(-50%);
+	position: fixed;
 	z-index: 1100;
-	width: min(344px, calc(100vw - 28px));
+	width: min(364px, calc(100vw - 28px));
 	padding: 6px;
 	border-radius: 14px;
 	background: var(--x4-surface);
@@ -209,17 +205,68 @@ body:has(.o4-panel) .board-rename-popover.is-batch {
 	font-family: var(--ds-font);
 	pointer-events: auto;
 }
+.board-rename-popover.is-dragging {
+	box-shadow: 0 18px 48px rgb(0 0 0 / 22%), 0 2px 8px rgb(0 0 0 / 10%);
+	user-select: none;
+}
+.board-rename-drag-grip {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 18px;
+	height: 30px;
+	color: var(--x4-ink-4);
+	cursor: grab;
+	touch-action: none;
+	user-select: none;
+	transition: color 140ms ease;
+}
+.board-rename-drag-grip:hover {
+	color: var(--x4-ink-2);
+}
+.board-rename-popover.is-dragging .board-rename-drag-grip {
+	cursor: grabbing;
+	color: var(--x4-ink);
+}
 .board-rename-single-form {
 	display: flex;
 	align-items: center;
-	gap: 6px;
+	gap: 5px;
 }
 .board-rename-header {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
 	gap: 8px;
-	margin-bottom: 12px;
+	margin: -4px -4px 12px;
+	padding: 4px 4px 4px 6px;
+	border-radius: 10px;
+	cursor: grab;
+	touch-action: none;
+	user-select: none;
+	transition: background-color 140ms ease;
+}
+.board-rename-header:hover {
+	background: var(--x4-surface-2);
+}
+.board-rename-popover.is-dragging .board-rename-header {
+	cursor: grabbing;
+	background: var(--x4-surface-2);
+}
+.board-rename-title {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+.board-rename-grip-icon {
+	flex: none;
+	color: var(--x4-ink-4);
+	transition: color 140ms ease;
+}
+.board-rename-header:hover .board-rename-grip-icon,
+.board-rename-popover.is-dragging .board-rename-grip-icon {
+	color: var(--x4-ink-2);
 }
 .board-rename-header h4 {
 	margin: 0;
@@ -601,5 +648,17 @@ body:has(.o4-panel) .board-rename-popover.is-batch {
 	}
 	.board-rename-field input {
 		font-size: 16px;
+	}
+	.board-rename-drag-grip,
+	.board-rename-grip-icon {
+		display: none;
+	}
+	.board-rename-header {
+		cursor: default;
+		padding-left: 0;
+		margin: 0 0 12px;
+	}
+	.board-rename-header:hover {
+		background: transparent;
 	}
 }

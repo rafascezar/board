@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useEditor, useValue, type Editor, type TLShape, type TLShapeId } from 'tldraw'
-import { Check, ChevronDown, Minus, Plus, TextCursorInput, X } from 'lucide-react'
+import { Check, ChevronDown, GripHorizontal, Minus, Plus, TextCursorInput, X } from 'lucide-react'
 import { BoardSelect } from './components/BoardSelect'
 import { boardCameraAnimatingAtom } from './boardCamera'
 import { isAnimatedImage } from './BoardImageShape'
@@ -235,7 +235,180 @@ export function BoardNameLabels() {
 	)
 }
 
-/** Tab/F2 rename popover: compact anchor for a single item, sleek gallery panel for batch naming. */
+function clampBoxPosition(
+	left: number,
+	top: number,
+	width: number,
+	height: number,
+	screenW: number,
+	screenH: number,
+	safeTop = 62,
+	safeBottom = 74,
+	safeLeft = 14,
+	safeRight = 14,
+): { left: number; top: number } {
+	const maxLeft = Math.max(safeLeft, screenW - width - safeRight)
+	const maxTop = Math.max(safeTop, screenH - height - safeBottom)
+	return {
+		left: Math.round(Math.max(safeLeft, Math.min(maxLeft, left))),
+		top: Math.round(Math.max(safeTop, Math.min(maxTop, top))),
+	}
+}
+
+/** Pick the best position right near the selection without covering it or colliding with chrome. */
+function computeAnchoredPopoverPos(
+	editor: Editor,
+	card: HTMLElement,
+	multiple: boolean,
+	hasPlayableMedia: boolean,
+): { left: number; top: number } {
+	const containerRect = editor.getContainer().getBoundingClientRect()
+	const screen = { width: containerRect.width, height: containerRect.height }
+	const ox = containerRect.left
+	const oy = containerRect.top
+	const bounds = editor.getSelectionPageBounds()
+	const width = card.offsetWidth || (multiple ? 376 : 344)
+	const height = card.offsetHeight || (multiple ? 320 : 48)
+	const hasInspector = typeof document !== 'undefined' && Boolean(document.querySelector('.o4-panel'))
+	const safeTop = oy + 66
+	const safeBottom = window.innerHeight - (oy + screen.height) + 76
+	const safeLeft = ox + 14
+	const safeRight = window.innerWidth - (ox + screen.width) + (hasInspector ? 368 : 14)
+	const gap = 14
+
+	if (!bounds) {
+		return clampBoxPosition(
+			ox + (screen.width - width) / 2,
+			safeTop + 20,
+			width,
+			height,
+			window.innerWidth,
+			window.innerHeight,
+			safeTop,
+			safeBottom,
+			safeLeft,
+			safeRight,
+		)
+	}
+
+	const tlVP = editor.pageToViewport({ x: bounds.x, y: bounds.y })
+	const brVP = editor.pageToViewport({ x: bounds.maxX, y: bounds.maxY })
+	const tl = { x: ox + tlVP.x, y: oy + tlVP.y }
+	const br = { x: ox + brVP.x, y: oy + brVP.y }
+	const centerX = (tl.x + br.x) / 2
+	const centerY = (tl.y + br.y) / 2
+	const bottomGap = hasPlayableMedia ? 52 : gap
+
+	if (!multiple) {
+		const aboveY = tl.y - height - gap
+		const y = aboveY >= safeTop ? aboveY : br.y + bottomGap
+		return clampBoxPosition(
+			centerX - width / 2,
+			y,
+			width,
+			height,
+			window.innerWidth,
+			window.innerHeight,
+			safeTop,
+			safeBottom,
+			safeLeft,
+			safeRight,
+		)
+	}
+
+	const spaceRight = window.innerWidth - safeRight - br.x
+	const spaceLeft = tl.x - safeLeft
+	const spaceBelow = window.innerHeight - safeBottom - br.y
+	const spaceAbove = tl.y - safeTop
+
+	// Prefer the side right beside the selection when it fits cleanly without covering items.
+	if (spaceBelow >= height + bottomGap) {
+		return clampBoxPosition(
+			centerX - width / 2,
+			br.y + bottomGap,
+			width,
+			height,
+			window.innerWidth,
+			window.innerHeight,
+			safeTop,
+			safeBottom,
+			safeLeft,
+			safeRight,
+		)
+	}
+	if (spaceRight >= width + gap) {
+		return clampBoxPosition(
+			br.x + gap,
+			centerY - height / 2,
+			width,
+			height,
+			window.innerWidth,
+			window.innerHeight,
+			safeTop,
+			safeBottom,
+			safeLeft,
+			safeRight,
+		)
+	}
+	if (spaceLeft >= width + gap) {
+		return clampBoxPosition(
+			tl.x - width - gap,
+			centerY - height / 2,
+			width,
+			height,
+			window.innerWidth,
+			window.innerHeight,
+			safeTop,
+			safeBottom,
+			safeLeft,
+			safeRight,
+		)
+	}
+	if (spaceAbove >= height + gap) {
+		return clampBoxPosition(
+			centerX - width / 2,
+			tl.y - height - gap,
+			width,
+			height,
+			window.innerWidth,
+			window.innerHeight,
+			safeTop,
+			safeBottom,
+			safeLeft,
+			safeRight,
+		)
+	}
+
+	// Selection fills the viewport: anchor near whichever edge has the most breathing room.
+	if (spaceRight >= spaceLeft && spaceRight >= 180) {
+		return clampBoxPosition(
+			window.innerWidth - width - safeRight,
+			Math.max(safeTop, centerY - height / 2),
+			width,
+			height,
+			window.innerWidth,
+			window.innerHeight,
+			safeTop,
+			safeBottom,
+			safeLeft,
+			safeRight,
+		)
+	}
+	return clampBoxPosition(
+		centerX - width / 2,
+		br.y + bottomGap,
+		width,
+		height,
+		window.innerWidth,
+		window.innerHeight,
+		safeTop,
+		safeBottom,
+		safeLeft,
+		safeRight,
+	)
+}
+
+/** Tab/F2 rename popover: anchored close to the selection and draggable anywhere on the canvas. */
 export function BoardRenamePopover({
 	editor,
 	open,
@@ -256,14 +429,20 @@ export function BoardRenamePopover({
 	const [find, setFind] = useState('')
 	const [replacement, setReplacement] = useState('')
 	const [order, setOrder] = useState<'rows' | 'columns' | 'selected'>('rows')
-	const [pos, setPos] = useState({ left: 0, top: 0 })
+	const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
+	const [dragging, setDragging] = useState(false)
 	const cardRef = useRef<HTMLDivElement>(null)
 	const inputRef = useRef<HTMLInputElement>(null)
+	const wasOpenRef = useRef(false)
+	const draggedRef = useRef(false)
+	const dragStateRef = useRef<{ pointerId: number; offsetX: number; offsetY: number } | null>(null)
+	const onCloseRef = useRef(onClose)
+	onCloseRef.current = onClose
 
 	const multiple = targets.length > 1
 	const camera = useValue(
-		'board rename single camera',
-		() => (open && targets.length === 1 ? editor.getCamera() : null),
+		'board rename camera',
+		() => (open && targets.length > 0 && !draggedRef.current ? editor.getCamera() : null),
 		[editor, open, targets.length],
 	)
 
@@ -275,8 +454,15 @@ export function BoardRenamePopover({
 		}
 	}, [open, targets.length])
 
+	// Initialize session state strictly on the closed -> open transition so live sync ticks
+	// or naming config tweaks never erase what the user is typing.
 	useEffect(() => {
 		if (!open) {
+			wasOpenRef.current = false
+			draggedRef.current = false
+			dragStateRef.current = null
+			setDragging(false)
+			setPos(null)
 			setShowConfig(false)
 			setMode('pattern')
 			setFind('')
@@ -284,58 +470,100 @@ export function BoardRenamePopover({
 			setOrder('rows')
 			return
 		}
+		if (wasOpenRef.current) return
 		const found = getNamingTargets(editor)
 		if (!found.length) {
-			onClose()
+			onCloseRef.current()
 			return
 		}
+		wasOpenRef.current = true
+		draggedRef.current = false
+		setPos(null)
 		setTargets(found)
 		setDraft(inferInitialBaseName(editor, found))
-	}, [editor, open, onClose])
-
-	useLayoutEffect(() => {
-		if (!open || !targets.length) return
-		const focus = requestAnimationFrame(() => {
+		requestAnimationFrame(() => {
 			inputRef.current?.focus()
 			inputRef.current?.select()
 		})
-		if (targets.length > 1) {
-			return () => cancelAnimationFrame(focus)
-		}
+	}, [editor, open])
+
+	// Smartly anchor near the selection before the user drags, and keep within bounds when resized.
+	useLayoutEffect(() => {
+		if (!open || !targets.length) return
 		const card = cardRef.current
-		if (!card) return () => cancelAnimationFrame(focus)
+		if (!card) return
 		const hasPlayableMedia = targets.some(
 			(s) => s.type === 'video' || (s.type === 'image' && isAnimatedImage(editor, s)),
 		)
 		const updatePosition = () => {
-			const screen = editor.getViewportScreenBounds()
-			const bounds = editor.getSelectionPageBounds()
-			const halfWidth = card.offsetWidth / 2
-			const height = card.offsetHeight
-			const safeTop = 66
-			const safeBottom = 78
-			let x = screen.width / 2
-			let y = safeTop
-			if (bounds) {
-				const tl = editor.pageToViewport({ x: bounds.x, y: bounds.y })
-				const br = editor.pageToViewport({ x: bounds.maxX, y: bounds.maxY })
-				x = (tl.x + br.x) / 2
-				y = tl.y - height - 14
-				if (y < safeTop) y = br.y + (hasPlayableMedia ? 52 : 14)
+			if (window.matchMedia('(max-width: 740px)').matches) return
+			if (draggedRef.current) {
+				setPos((current) => {
+					if (!current) return current
+					const next = clampBoxPosition(
+						current.left,
+						current.top,
+						card.offsetWidth,
+						card.offsetHeight,
+						window.innerWidth,
+						window.innerHeight,
+						62,
+						14,
+						14,
+						14,
+					)
+					return next.left === current.left && next.top === current.top ? current : next
+				})
+				return
 			}
-			const left = Math.max(halfWidth + 14, Math.min(screen.width - halfWidth - 14, x))
-			const top = Math.max(safeTop, Math.min(screen.height - height - safeBottom, y))
-			setPos(current => current.left === left && current.top === top ? current : { left, top })
+			const next = computeAnchoredPopoverPos(editor, card, targets.length > 1, hasPlayableMedia)
+			setPos((current) => (current && current.left === next.left && current.top === next.top ? current : next))
 		}
 		updatePosition()
 		const resize = new ResizeObserver(updatePosition)
 		resize.observe(card)
 		resize.observe(editor.getContainer())
 		return () => {
-			cancelAnimationFrame(focus)
 			resize.disconnect()
 		}
-	}, [editor, open, targets, camera])
+	}, [editor, open, targets, camera, showConfig, mode])
+
+	// Dragging listeners (header handle for batch, grip icon/strip for single).
+	useEffect(() => {
+		if (!dragging) return
+		const onMove = (event: PointerEvent) => {
+			const drag = dragStateRef.current
+			const card = cardRef.current
+			if (!drag || !card || event.pointerId !== drag.pointerId) return
+			const next = clampBoxPosition(
+				event.clientX - drag.offsetX,
+				event.clientY - drag.offsetY,
+				card.offsetWidth,
+				card.offsetHeight,
+				window.innerWidth,
+				window.innerHeight,
+				62,
+				14,
+				14,
+				14,
+			)
+			setPos((current) => (current && current.left === next.left && current.top === next.top ? current : next))
+		}
+		const onUp = (event: PointerEvent) => {
+			const drag = dragStateRef.current
+			if (!drag || event.pointerId !== drag.pointerId) return
+			dragStateRef.current = null
+			setDragging(false)
+		}
+		window.addEventListener('pointermove', onMove)
+		window.addEventListener('pointerup', onUp)
+		window.addEventListener('pointercancel', onUp)
+		return () => {
+			window.removeEventListener('pointermove', onMove)
+			window.removeEventListener('pointerup', onUp)
+			window.removeEventListener('pointercancel', onUp)
+		}
+	}, [dragging, editor])
 
 	useEffect(() => {
 		if (!open) return
@@ -345,7 +573,7 @@ export function BoardRenamePopover({
 			if (cardRef.current?.contains(target)) return
 			// Keep the panel open when interacting with portaled dropdowns (e.g. Rename order).
 			if (target.closest('[data-radix-popper-content-wrapper], .board-select-menu, [role="menu"], [role="listbox"]')) return
-			onClose()
+			onCloseRef.current()
 			editor.focus()
 		}
 		const onKey = (event: KeyboardEvent) => {
@@ -354,7 +582,7 @@ export function BoardRenamePopover({
 				if (document.querySelector('.board-select-menu[data-state="open"]')) return
 				event.preventDefault()
 				event.stopPropagation()
-				onClose()
+				onCloseRef.current()
 				editor.focus()
 			}
 		}
@@ -364,24 +592,59 @@ export function BoardRenamePopover({
 			window.removeEventListener('pointerdown', onDown, true)
 			window.removeEventListener('keydown', onKey, true)
 		}
-	}, [editor, open, onClose])
+	}, [editor, open])
 
 	if (!open || !targets.length) return null
 
-	const hasExistingNames = targets.some((t) => Boolean(getShapeCustomName(t)))
+	const liveTargets = targets.flatMap((t) => {
+		const fresh = editor.getShape(t.id)
+		return fresh ? [fresh] : []
+	})
+	if (!liveTargets.length) return null
+
+	const startDrag = (event: React.PointerEvent) => {
+		if (event.button !== 0) return
+		if (window.matchMedia('(max-width: 740px)').matches) return
+		if ((event.target as HTMLElement | null)?.closest('button, input, [role="combobox"]')) return
+		const card = cardRef.current
+		if (!card) return
+		const rect = card.getBoundingClientRect()
+		event.preventDefault()
+		event.stopPropagation()
+		draggedRef.current = true
+		dragStateRef.current = {
+			pointerId: event.pointerId,
+			offsetX: event.clientX - rect.left,
+			offsetY: event.clientY - rect.top,
+		}
+		setPos({ left: Math.round(rect.left), top: Math.round(rect.top) })
+		setDragging(true)
+	}
+
+	const resetAnchor = () => {
+		const card = cardRef.current
+		if (!card || window.matchMedia('(max-width: 740px)').matches) return
+		draggedRef.current = false
+		const hasPlayableMedia = liveTargets.some(
+			(s) => s.type === 'video' || (s.type === 'image' && isAnimatedImage(editor, s)),
+		)
+		setPos(computeAnchoredPopoverPos(editor, card, liveTargets.length > 1, hasPlayableMedia))
+	}
+
+	const hasExistingNames = liveTargets.some((t) => Boolean(getShapeCustomName(t)))
 	const rank = new Map(editor.getSelectedShapeIds().map((id, index) => [id, index]))
 	const ordered = order === 'rows'
-		? targets
+		? liveTargets
 		: order === 'columns'
-			? sortShapesByColumns(editor, targets)
-			: [...targets].sort((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity))
+			? sortShapesByColumns(editor, liveTargets)
+			: [...liveTargets].sort((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity))
 
 	const allPreview = ordered.map((shape, index) => {
 		const before = getShapeDisplayName(editor, shape)?.name || shape.type
 		const matched = mode === 'replace' ? Boolean(find && before.includes(find)) : Boolean(draft.trim())
 		const after = mode === 'replace'
 			? (find ? before.split(find).join(replacement).trim() : before)
-			: buildPatternName(editor, shape, draft, index, targets.length, config)
+			: buildPatternName(editor, shape, draft, index, ordered.length, config)
 		const changed = mode === 'replace' ? matched && after !== before : Boolean(draft.trim())
 		return { id: shape.id, before, after, changed }
 	})
@@ -422,8 +685,8 @@ export function BoardRenamePopover({
 	}
 
 	const clearNames = () => {
-		applyNamesToTargets(editor, targets, '', config)
-		onClose()
+		applyNamesToTargets(editor, liveTargets, '', config)
+		onCloseRef.current()
 		editor.focus()
 	}
 
@@ -432,19 +695,29 @@ export function BoardRenamePopover({
 		onConfigChange({ start: clamped })
 	}
 
+	const anchoredStyle = pos ? { left: pos.left, top: pos.top } : undefined
+
 	if (!multiple) {
 		const single = ordered[0]
 		const before = getShapeDisplayName(editor, single)?.name || single.type
 		return (
 			<div
 				ref={cardRef}
-				className="board-rename-popover is-single"
+				className={`board-rename-popover is-single ${dragging ? 'is-dragging' : ''}`}
 				role="dialog"
 				aria-label="Name item"
-				style={{ left: pos.left, top: pos.top }}
+				style={anchoredStyle}
 				onPointerDown={(e) => e.stopPropagation()}
 			>
 				<form className="board-rename-single-form" onSubmit={submit}>
+					<div
+						className="board-rename-drag-grip"
+						title="Drag to move · Double-click to snap back"
+						onPointerDown={startDrag}
+						onDoubleClick={resetAnchor}
+					>
+						<GripHorizontal size={14} aria-hidden="true" />
+					</div>
 					<div className="board-rename-field">
 						<TextCursorInput size={14} className="board-rename-icon" aria-hidden="true" />
 						<input
@@ -470,7 +743,7 @@ export function BoardRenamePopover({
 						className="board-rename-close"
 						aria-label="Cancel"
 						title="Cancel (Esc)"
-						onClick={() => { onClose(); editor.focus() }}
+						onClick={() => { onCloseRef.current(); editor.focus() }}
 					>
 						<X size={14} />
 					</button>
@@ -482,19 +755,28 @@ export function BoardRenamePopover({
 	return (
 		<div
 			ref={cardRef}
-			className="board-rename-popover is-batch x4m-panel"
+			className={`board-rename-popover is-batch x4m-panel ${dragging ? 'is-dragging' : ''}`}
 			role="dialog"
-			aria-label={`Name ${targets.length} items`}
+			aria-label={`Name ${liveTargets.length} items`}
+			style={anchoredStyle}
 			onPointerDown={(e) => e.stopPropagation()}
 		>
-			<div className="board-rename-header">
-				<h4>Name {targets.length} items</h4>
+			<div
+				className="board-rename-header"
+				title="Drag to move · Double-click to snap back near selection"
+				onPointerDown={startDrag}
+				onDoubleClick={resetAnchor}
+			>
+				<div className="board-rename-title">
+					<GripHorizontal size={14} className="board-rename-grip-icon" aria-hidden="true" />
+					<h4>Name {liveTargets.length} items</h4>
+				</div>
 				<button
 					type="button"
 					className="board-rename-close"
 					aria-label="Cancel"
 					title="Close (Esc)"
-					onClick={() => { onClose(); editor.focus() }}
+					onClick={() => { onCloseRef.current(); editor.focus() }}
 				>
 					<X size={15} />
 				</button>
