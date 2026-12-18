@@ -174,3 +174,432 @@ html.is-dark-board .board-arrow-routes .x4-seg > button[aria-pressed=true] { bac
 	color: var(--x4-ink);
 	box-shadow: inset 0 0 0 1px var(--x4-line-2);
 }
+
+/* ---------- Rename & batch naming (BoardNameOverlay.tsx) ---------- */
+.board-canvas-controls .board-rename-popover button {
+	min-width: 0;
+	min-height: 0;
+	font-family: var(--ds-font);
+	letter-spacing: 0;
+}
+.board-rename-popover.is-batch {
+	position: fixed;
+	top: 76px;
+	right: 20px;
+	z-index: 1100;
+	width: min(376px, calc(100vw - 32px));
+	max-height: calc(100dvh - 100px);
+	overflow: auto;
+	box-sizing: border-box;
+	pointer-events: auto;
+}
+body:has(.o4-panel) .board-rename-popover.is-batch {
+	right: 368px;
+}
+.board-rename-popover.is-single {
+	position: absolute;
+	transform: translateX(-50%);
+	z-index: 1100;
+	width: min(344px, calc(100vw - 28px));
+	padding: 6px;
+	border-radius: 14px;
+	background: var(--x4-surface);
+	box-shadow: var(--x4-pop);
+	color: var(--x4-ink);
+	font-family: var(--ds-font);
+	pointer-events: auto;
+}
+.board-rename-single-form {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+.board-rename-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-bottom: 12px;
+}
+.board-rename-header h4 {
+	margin: 0;
+	font-size: 14px;
+	font-weight: 550;
+	letter-spacing: -.01em;
+	font-variant-numeric: tabular-nums;
+	color: var(--x4-ink);
+}
+.board-canvas-controls .board-rename-close {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	border: 0;
+	border-radius: 999px;
+	background: transparent;
+	color: var(--x4-ink-3);
+	cursor: pointer;
+	transition: background-color 140ms ease, color 140ms ease;
+}
+.board-canvas-controls .board-rename-close:hover {
+	background: var(--x4-fill);
+	color: var(--x4-ink);
+}
+.board-canvas-controls .board-rename-apply {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 30px;
+	height: 30px;
+	padding: 0;
+	border: 0;
+	border-radius: 999px;
+	background: var(--x4-ink);
+	color: var(--x4-on-ink);
+	cursor: pointer;
+	transition: opacity 140ms ease;
+}
+.board-canvas-controls .board-rename-apply:enabled:hover {
+	opacity: 0.86;
+}
+.board-canvas-controls .board-rename-apply:disabled {
+	opacity: 0.35;
+	cursor: default;
+}
+.board-rename-toolbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-bottom: 10px;
+}
+.board-rename-toolbar .x4m-seg > button {
+	padding: 0 10px;
+	font-size: 12px;
+}
+.board-canvas-controls .board-rename-order-trigger {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	width: auto;
+	height: 32px;
+	padding: 0 10px;
+	border: 0;
+	border-radius: 999px;
+	background: var(--x4-fill);
+	color: var(--x4-ink-2);
+	font-size: 12px;
+	font-weight: 500;
+	white-space: nowrap;
+	cursor: pointer;
+	transition: background-color 140ms ease, color 140ms ease;
+}
+.board-canvas-controls .board-rename-order-trigger:hover,
+.board-canvas-controls .board-rename-order-trigger[data-state='open'] {
+	background: var(--x4-fill-2);
+	color: var(--x4-ink);
+}
+.board-rename-form {
+	display: grid;
+	gap: 10px;
+}
+.board-rename-field {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex: 1;
+	min-width: 0;
+	height: 36px;
+	padding: 0 6px 0 10px;
+	border: 1px solid var(--x4-line-2);
+	border-radius: 10px;
+	background: var(--x4-surface-2);
+	transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+.board-rename-field:focus-within {
+	border-color: var(--x4-ink);
+	background: var(--x4-surface);
+	box-shadow: 0 0 0 1px var(--x4-ink);
+}
+.board-rename-field.is-labeled {
+	padding-left: 10px;
+}
+.board-rename-field-label {
+	flex: none;
+	width: 52px;
+	color: var(--x4-ink-3);
+	font-size: 11.5px;
+	font-weight: 500;
+	user-select: none;
+}
+.board-rename-icon {
+	flex: none;
+	color: var(--x4-ink-3);
+}
+.board-rename-field input {
+	flex: 1;
+	min-width: 0;
+	height: 100%;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--x4-ink);
+	font-family: var(--ds-font);
+	font-size: 13px;
+	font-weight: 500;
+	letter-spacing: 0;
+	outline: none;
+}
+.board-rename-field input::placeholder {
+	color: var(--x4-ink-3);
+	font-weight: 400;
+}
+.board-canvas-controls .board-rename-field-clear {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 22px;
+	height: 22px;
+	padding: 0;
+	border: 0;
+	border-radius: 999px;
+	background: transparent;
+	color: var(--x4-ink-3);
+	cursor: pointer;
+}
+.board-canvas-controls .board-rename-field-clear:hover {
+	background: var(--x4-fill);
+	color: var(--x4-ink);
+}
+.board-canvas-controls .board-rename-inline-clear {
+	flex: none;
+	height: 24px;
+	padding: 0 8px;
+	border: 0;
+	border-radius: 999px;
+	background: transparent;
+	color: var(--x4-ink-3);
+	font-size: 11.5px;
+	font-weight: 500;
+	cursor: pointer;
+}
+.board-canvas-controls .board-rename-inline-clear:hover {
+	background: var(--x4-fill);
+	color: var(--x4-ink);
+}
+.board-canvas-controls .board-rename-suffix-btn {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	width: auto;
+	height: 24px;
+	padding: 0 8px;
+	border: 1px solid var(--x4-line);
+	border-radius: 999px;
+	background: var(--x4-surface);
+	color: var(--x4-ink-2);
+	font-size: 11.5px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	cursor: pointer;
+	transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+.board-canvas-controls .board-rename-suffix-btn:hover,
+.board-canvas-controls .board-rename-suffix-btn.is-active {
+	background: var(--x4-ink);
+	border-color: var(--x4-ink);
+	color: var(--x4-on-ink);
+}
+.board-canvas-controls .board-rename-suffix-btn svg {
+	transition: transform 160ms ease;
+}
+.board-canvas-controls .board-rename-suffix-btn.is-active svg {
+	transform: rotate(180deg);
+}
+.board-rename-tokens {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+.board-canvas-controls .board-rename-tokens button {
+	display: inline-flex;
+	align-items: center;
+	width: auto;
+	height: 23px;
+	padding: 0 7px;
+	border: 1px solid var(--x4-line);
+	border-radius: 999px;
+	background: var(--x4-surface);
+	color: var(--x4-ink-2);
+	font-size: 10.5px;
+	font-weight: 500;
+	white-space: nowrap;
+	cursor: pointer;
+	transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+.board-canvas-controls .board-rename-tokens button:hover {
+	background: var(--x4-fill);
+	border-color: var(--x4-line-2);
+	color: var(--x4-ink);
+}
+.board-rename-config {
+	display: grid;
+	gap: 8px;
+	padding: 10px 11px;
+	border: 1px solid var(--x4-line);
+	border-radius: 12px;
+	background: var(--x4-surface-2);
+}
+.board-rename-config-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	font-size: 12px;
+	color: var(--x4-ink-3);
+}
+.board-rename-config-row .x4m-seg > button {
+	height: 24px;
+	padding: 0 9px;
+	font-size: 11.5px;
+	font-variant-numeric: tabular-nums;
+}
+.board-rename-config-row .x4m-stepper > input {
+	width: 40px;
+}
+.board-rename-replace-fields {
+	display: grid;
+	gap: 6px;
+}
+.board-rename-preview-card {
+	border: 1px solid var(--x4-line);
+	border-radius: 12px;
+	background: var(--x4-surface-2);
+	padding: 8px 10px;
+}
+.board-rename-preview-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-bottom: 6px;
+	font-size: 11px;
+	font-weight: 500;
+	color: var(--x4-ink-3);
+	font-variant-numeric: tabular-nums;
+}
+.board-rename-preview-badge {
+	padding: 2px 7px;
+	border-radius: 999px;
+	background: var(--x4-fill);
+	color: var(--x4-ink-2);
+	font-size: 10.5px;
+	font-weight: 550;
+}
+.board-rename-preview-badge.is-empty {
+	color: var(--ds-danger);
+}
+.board-rename-preview-list {
+	display: grid;
+	gap: 2px;
+	font-size: 11.5px;
+	line-height: 1.35;
+	font-variant-numeric: tabular-nums;
+}
+.board-rename-preview-list > div {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+	align-items: center;
+	gap: 8px;
+	padding: 3px 0;
+	color: var(--x4-ink-3);
+}
+.board-rename-preview-list > div.is-unchanged {
+	opacity: 0.42;
+}
+.board-rename-preview-list > div > span:first-child {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.board-rename-arrow {
+	color: var(--x4-ink-4);
+	font-size: 11px;
+}
+.board-rename-preview-list b {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--x4-ink);
+	font-weight: 600;
+}
+.board-rename-preview-list > div.is-unchanged b {
+	font-weight: 400;
+	color: var(--x4-ink-3);
+}
+.board-rename-preview-more {
+	margin-top: 4px;
+	padding-top: 5px;
+	border-top: 1px solid var(--x4-line);
+	color: var(--x4-ink-3);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+}
+.board-rename-footer {
+	margin-top: 2px;
+}
+.board-canvas-controls .board-rename-clear-btn {
+	margin-right: auto;
+	height: 28px;
+	padding: 0 8px;
+	border: 0;
+	border-radius: 999px;
+	background: transparent;
+	color: var(--x4-ink-3);
+	font-size: 12px;
+	font-weight: 500;
+	cursor: pointer;
+	transition: background-color 140ms ease, color 140ms ease;
+}
+.board-canvas-controls .board-rename-clear-btn:hover {
+	background: var(--x4-fill);
+	color: var(--ds-danger);
+}
+@media (max-width: 740px) {
+	body:has(.o4-panel) .board-rename-popover.is-batch,
+	.board-rename-popover.is-batch,
+	.board-rename-popover.is-single {
+		position: fixed;
+		top: auto !important;
+		left: 12px !important;
+		right: 12px;
+		bottom: calc(68px + env(safe-area-inset-bottom));
+		transform: none;
+		width: auto;
+		max-height: min(74dvh, calc(100dvh - 136px));
+		overflow: auto;
+		padding-bottom: 12px;
+	}
+	.board-rename-popover.is-batch .board-rename-preview-list {
+		max-height: 112px;
+		overflow-y: auto;
+	}
+	.board-rename-popover.is-batch .board-rename-footer {
+		position: sticky;
+		bottom: -12px;
+		margin: 4px -16px -12px;
+		padding: 10px 16px 12px;
+		background: var(--x4-surface);
+		border-top: 1px solid var(--x4-line);
+	}
+	.board-rename-field input {
+		font-size: 16px;
+	}
+}

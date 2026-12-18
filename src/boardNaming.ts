@@ -59,6 +59,9 @@ export function getBoardNamingConfig(settings: BoardMeta['settings']): NamingCon
 /** Reactive mirror of the open board's naming & label display settings. */
 export const boardNamingAtom = atom<NamingConfig>('board naming config', DEFAULT_NAMING_CONFIG)
 
+/** Reactive flag set while the Rename popover is open so spatial gutter overlays step aside. */
+export const boardRenameOpenAtom = atom<boolean>('board rename open', false)
+
 export function formatCounter(indexNumber: number, format: NameSuffixFormat): string {
 	const n = Math.max(0, Math.floor(indexNumber))
 	if (format === '01') return String(n).padStart(2, '0')
@@ -115,8 +118,12 @@ export function getShapeCustomName(shape: TLShape): string | null {
 	return null
 }
 
-/** Returns the shape's original file/source name when it hasn't been custom-named yet. */
+/** Returns the shape's original file/source name (or frame title) when it hasn't been custom-named yet. */
 export function getShapeOriginalName(editor: Editor, shape: TLShape): string | null {
+	if (shape.type === 'frame') {
+		const title = shape.props.name.trim()
+		return title || null
+	}
 	if (shape.type !== 'image' && shape.type !== 'video') return null
 	const meta = (shape.meta ?? {}) as Record<string, unknown>
 	if (typeof meta.boardFileName === 'string' && meta.boardFileName.trim()) {
@@ -177,6 +184,37 @@ export function getNamingTargets(editor: Editor): TLShape[] {
 	return ordered
 }
 
+/** Sorts target shapes in column reading order (left-to-right column bands, top-to-bottom within each column). */
+export function sortShapesByColumns(editor: Editor, shapes: TLShape[]): TLShape[] {
+	const measured = shapes
+		.map((shape) => ({ shape, bounds: editor.getShapePageBounds(shape) }))
+		.filter((item): item is { shape: TLShape; bounds: NonNullable<ReturnType<Editor['getShapePageBounds']>> } => Boolean(item.bounds))
+	if (measured.length <= 1) return measured.map((m) => m.shape)
+
+	const byLeft = [...measured].sort((a, b) => a.bounds.x - b.bounds.x || a.bounds.y - b.bounds.y)
+	const cols: Array<{ maxX: number; items: typeof measured }> = []
+	for (const item of byLeft) {
+		const last = cols[cols.length - 1]
+		if (last) {
+			const overlap = Math.min(last.maxX, item.bounds.maxX) - item.bounds.x
+			const minW = Math.min(item.bounds.w, last.maxX - last.items[0].bounds.x)
+			if (overlap > Math.max(1, minW * 0.35)) {
+				last.items.push(item)
+				last.maxX = Math.max(last.maxX, item.bounds.maxX)
+				continue
+			}
+		}
+		cols.push({ maxX: item.bounds.maxX, items: [item] })
+	}
+
+	const ordered: TLShape[] = []
+	for (const col of cols) {
+		col.items.sort((a, b) => a.bounds.y - b.bounds.y || a.bounds.x - b.bounds.x)
+		for (const item of col.items) ordered.push(item.shape)
+	}
+	return ordered
+}
+
 /** If selected items already share a common base prefix before a suffix (e.g. hero_01..hero_05), suggest "hero". */
 export function inferInitialBaseName(editor: Editor, targets: TLShape[]): string {
 	if (!targets.length) return ''
@@ -197,18 +235,20 @@ export function inferInitialBaseName(editor: Editor, targets: TLShape[]): string
 export function applyNamesToTargets(editor: Editor, targets: TLShape[], baseName: string, config: NamingConfig, replace?: { find: string; with: string }) {
 	if (!targets.length || editor.getIsReadonly()) return
 	const clean = baseName.trim()
-	editor.markHistoryStoppingPoint(clean ? (targets.length > 1 ? 'Batch name selection' : 'Name item') : 'Clear names')
 	const updates = targets.flatMap((shape, index) => {
 		const source = getShapeDisplayName(editor, shape)?.name || ''
 		if (replace && (!replace.find || !source.includes(replace.find))) return []
 		const nextName = replace?.find ? source.split(replace.find).join(replace.with).trim()
 			: clean ? buildPatternName(editor, shape, clean, index, targets.length, config) : ''
+		if (!replace && !clean && !getShapeCustomName(shape)) return []
 		const nextMeta = { ...(shape.meta ?? {}), boardName: nextName || null }
 		if (shape.type === 'frame' && nextName) {
 			return [{ id: shape.id, type: shape.type, meta: nextMeta, props: { name: nextName } }]
 		}
 		return [{ id: shape.id, type: shape.type, meta: nextMeta }]
 	})
+	if (!updates.length) return
+	editor.markHistoryStoppingPoint(replace ? 'Find and replace names' : clean ? (targets.length > 1 ? 'Batch name selection' : 'Name item') : 'Clear names')
 	editor.updateShapes(updates as never)
 }
 

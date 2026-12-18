@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useEditor, useValue, type Box, type Editor, type TLFrameShape, type TLShape } from 'tldraw'
 import { boardCameraAnimatingAtom } from './boardCamera'
 import { getFrameGrid } from './BoardFrameShape'
+import { boardRenameOpenAtom } from './boardNaming'
 import { getArrangeShapes } from './boardPowerTools'
 
 type Axis = 'horizontal' | 'vertical'
@@ -720,6 +721,7 @@ export function BoardGutterSpacing() {
 		'board gutter layouts',
 		() => {
 			if (editor.getIsReadonly() || !editor.isIn('select.idle') || editor.getEditingShapeId()) return null
+			if (boardRenameOpenAtom.get()) return null
 			if (typeof document !== 'undefined' && document.querySelector('.x4m-tidy')) return null
 			// A lone selected group or frame shows handles between its contents.
 			const selected = getArrangeShapes(editor).filter((s) => !editor.isShapeOrAncestorLocked(s))

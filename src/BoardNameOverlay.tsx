@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useEditor, useValue, type Editor, type TLShape, type TLShapeId } from 'tldraw'
-import { Check, ChevronDown, TextCursorInput, X } from 'lucide-react'
+import { Check, ChevronDown, Minus, Plus, TextCursorInput, X } from 'lucide-react'
 import { BoardSelect } from './components/BoardSelect'
 import { boardCameraAnimatingAtom } from './boardCamera'
 import { isAnimatedImage } from './BoardImageShape'
@@ -8,12 +8,14 @@ import { mediaLabelsAtom } from './boardMediaState'
 import {
 	applyNamesToTargets,
 	boardNamingAtom,
+	boardRenameOpenAtom,
 	buildPatternName,
 	formatSuffixSample,
 	getNamingTargets,
 	getShapeCustomName,
 	getShapeDisplayName,
 	inferInitialBaseName,
+	sortShapesByColumns,
 	stripFileExtension,
 	type NameSuffixFormat,
 	type NameSuffixSeparator,
@@ -32,6 +34,15 @@ const FORMATS: Array<{ value: NameSuffixFormat; label: string }> = [
 	{ value: '1', label: '1' },
 	{ value: 'A', label: 'A' },
 ]
+
+const PATTERN_TOKENS = [
+	['number', 'Number', 'Sequential counter (uses your suffix format)'],
+	['original', 'Original', 'Original file name without extension'],
+	['frame', 'Frame', 'Containing frame name'],
+	['section', 'Section', 'Containing section / frame name'],
+	['size', 'Size', 'Item dimensions (e.g. 320x180)'],
+	['date', 'Date', 'Today’s date (YYYY-MM-DD)'],
+] as const
 
 /** On-canvas name pills for explicitly named items (respects board's Names setting: hover / always / off). */
 export function BoardNameLabels() {
@@ -59,7 +70,8 @@ export function BoardNameLabels() {
 		'board named shapes',
 		() => {
 			if (labelMode === 'off') return [] as TLShape[]
-			return editor.getCurrentPageShapes().filter((s) => Boolean(getShapeDisplayName(editor, s)))
+			// Frames render their own title above top-left; skip them here to avoid duplicate titles.
+			return editor.getCurrentPageShapes().filter((s) => s.type !== 'frame' && Boolean(getShapeDisplayName(editor, s)))
 		},
 		[editor, labelMode],
 	)
@@ -132,8 +144,9 @@ export function BoardNameLabels() {
 		const height = br.y - tl.y
 		if (!isEditing && (width < 56 || height < 32)) continue
 		if (br.x < -40 || br.y < -40 || tl.x > screen.width + 40 || tl.y > screen.height + 40) continue
-		// Reserve space on top-right for VIDEO / GIF badges when visible so pills never collide.
-		const reserveRight = showMediaLabels && (shape.type === 'video' || shape.type === 'image') ? 62 : 16
+		// Reserve space on top-right only when a VIDEO or GIF badge is actually shown on this card.
+		const hasMediaBadge = showMediaLabels && (shape.type === 'video' || (shape.type === 'image' && isAnimatedImage(editor, shape)))
+		const reserveRight = hasMediaBadge ? 62 : 16
 		items.push({
 			shape,
 			id: shape.id,
@@ -222,7 +235,7 @@ export function BoardNameLabels() {
 	)
 }
 
-/** Compact floating Tab-triggered rename / batch-naming popover anchored cleanly above the selection. */
+/** Tab/F2 rename popover: compact anchor for a single item, sleek gallery panel for batch naming. */
 export function BoardRenamePopover({
 	editor,
 	open,
@@ -247,6 +260,21 @@ export function BoardRenamePopover({
 	const cardRef = useRef<HTMLDivElement>(null)
 	const inputRef = useRef<HTMLInputElement>(null)
 
+	const multiple = targets.length > 1
+	const camera = useValue(
+		'board rename single camera',
+		() => (open && targets.length === 1 ? editor.getCamera() : null),
+		[editor, open, targets.length],
+	)
+
+	useEffect(() => {
+		const active = Boolean(open && targets.length > 0)
+		boardRenameOpenAtom.set(active)
+		return () => {
+			boardRenameOpenAtom.set(false)
+		}
+	}, [open, targets.length])
+
 	useEffect(() => {
 		if (!open) {
 			setShowConfig(false)
@@ -267,8 +295,15 @@ export function BoardRenamePopover({
 
 	useLayoutEffect(() => {
 		if (!open || !targets.length) return
+		const focus = requestAnimationFrame(() => {
+			inputRef.current?.focus()
+			inputRef.current?.select()
+		})
+		if (targets.length > 1) {
+			return () => cancelAnimationFrame(focus)
+		}
 		const card = cardRef.current
-		if (!card) return
+		if (!card) return () => cancelAnimationFrame(focus)
 		const hasPlayableMedia = targets.some(
 			(s) => s.type === 'video' || (s.type === 'image' && isAnimatedImage(editor, s)),
 		)
@@ -278,6 +313,7 @@ export function BoardRenamePopover({
 			const halfWidth = card.offsetWidth / 2
 			const height = card.offsetHeight
 			const safeTop = 66
+			const safeBottom = 78
 			let x = screen.width / 2
 			let y = safeTop
 			if (bounds) {
@@ -288,33 +324,34 @@ export function BoardRenamePopover({
 				if (y < safeTop) y = br.y + (hasPlayableMedia ? 52 : 14)
 			}
 			const left = Math.max(halfWidth + 14, Math.min(screen.width - halfWidth - 14, x))
-			const top = Math.max(safeTop, Math.min(screen.height - height - 14, y))
+			const top = Math.max(safeTop, Math.min(screen.height - height - safeBottom, y))
 			setPos(current => current.left === left && current.top === top ? current : { left, top })
 		}
 		updatePosition()
 		const resize = new ResizeObserver(updatePosition)
 		resize.observe(card)
 		resize.observe(editor.getContainer())
-		const focus = requestAnimationFrame(() => {
-			inputRef.current?.focus()
-			inputRef.current?.select()
-		})
 		return () => {
 			cancelAnimationFrame(focus)
 			resize.disconnect()
 		}
-	}, [editor, open, targets])
+	}, [editor, open, targets, camera])
 
 	useEffect(() => {
 		if (!open) return
 		const onDown = (event: PointerEvent) => {
-			if (cardRef.current && !cardRef.current.contains(event.target as Node)) {
-				onClose()
-				editor.focus()
-			}
+			const target = event.target as HTMLElement | null
+			if (!target) return
+			if (cardRef.current?.contains(target)) return
+			// Keep the panel open when interacting with portaled dropdowns (e.g. Rename order).
+			if (target.closest('[data-radix-popper-content-wrapper], .board-select-menu, [role="menu"], [role="listbox"]')) return
+			onClose()
+			editor.focus()
 		}
 		const onKey = (event: KeyboardEvent) => {
 			if (event.key === 'Escape') {
+				// If a portaled dropdown (Rename order) is open, let Escape dismiss only the dropdown.
+				if (document.querySelector('.board-select-menu[data-state="open"]')) return
 				event.preventDefault()
 				event.stopPropagation()
 				onClose()
@@ -331,25 +368,54 @@ export function BoardRenamePopover({
 
 	if (!open || !targets.length) return null
 
-	const multiple = targets.length > 1
 	const hasExistingNames = targets.some((t) => Boolean(getShapeCustomName(t)))
 	const rank = new Map(editor.getSelectedShapeIds().map((id, index) => [id, index]))
-	const ordered = order === 'rows' ? targets : [...targets].sort((a, b) => {
-		if (order === 'selected') return (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity) || 0
-		const aa = editor.getShapePageBounds(a)
-		const bb = editor.getShapePageBounds(b)
-		return aa && bb ? aa.x - bb.x || aa.y - bb.y : 0
-	})
-	const preview = ordered.slice(0, 6).map((shape, index) => {
+	const ordered = order === 'rows'
+		? targets
+		: order === 'columns'
+			? sortShapesByColumns(editor, targets)
+			: [...targets].sort((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity))
+
+	const allPreview = ordered.map((shape, index) => {
 		const before = getShapeDisplayName(editor, shape)?.name || shape.type
-		const after = mode === 'replace' ? find ? before.split(find).join(replacement) : before
+		const matched = mode === 'replace' ? Boolean(find && before.includes(find)) : Boolean(draft.trim())
+		const after = mode === 'replace'
+			? (find ? before.split(find).join(replacement).trim() : before)
 			: buildPatternName(editor, shape, draft, index, targets.length, config)
-		return { id: shape.id, before, after }
+		const changed = mode === 'replace' ? matched && after !== before : Boolean(draft.trim())
+		return { id: shape.id, before, after, changed }
 	})
+	const preview = allPreview.slice(0, 6)
+	const hiddenCount = Math.max(0, allPreview.length - preview.length)
+	const matchCount = mode === 'replace' ? allPreview.filter((item) => item.changed).length : allPreview.length
+	const canApply = mode === 'replace' ? Boolean(find && matchCount > 0) : Boolean(draft.trim())
+
+	const switchMode = (next: 'pattern' | 'replace') => {
+		setMode(next)
+		if (next === 'replace') setShowConfig(false)
+		requestAnimationFrame(() => inputRef.current?.focus())
+	}
+
+	const insertToken = (token: string) => {
+		const el = inputRef.current
+		const start = el?.selectionStart ?? draft.length
+		const end = el?.selectionEnd ?? draft.length
+		const before = draft.slice(0, start)
+		const after = draft.slice(end)
+		const needsSep = before.length > 0 && !/[_\-\s/{]$/.test(before)
+		const piece = `${needsSep ? config.separator : ''}{${token}}`
+		const nextValue = `${before}${piece}${after}`
+		const caret = before.length + piece.length
+		setDraft(nextValue)
+		requestAnimationFrame(() => {
+			inputRef.current?.focus()
+			inputRef.current?.setSelectionRange(caret, caret)
+		})
+	}
 
 	const submit = (event: React.FormEvent) => {
 		event.preventDefault()
-		if (mode === 'replace' && !find) return
+		if (!canApply) return
 		applyNamesToTargets(editor, ordered, draft, config, mode === 'replace' ? { find, with: replacement } : undefined)
 		onClose()
 		editor.focus()
@@ -361,20 +427,88 @@ export function BoardRenamePopover({
 		editor.focus()
 	}
 
+	const setStart = (next: number) => {
+		const clamped = Math.max(0, Math.min(9999, Math.floor(Number.isFinite(next) ? next : 0)))
+		onConfigChange({ start: clamped })
+	}
+
+	if (!multiple) {
+		const single = ordered[0]
+		const before = getShapeDisplayName(editor, single)?.name || single.type
+		return (
+			<div
+				ref={cardRef}
+				className="board-rename-popover is-single"
+				role="dialog"
+				aria-label="Name item"
+				style={{ left: pos.left, top: pos.top }}
+				onPointerDown={(e) => e.stopPropagation()}
+			>
+				<form className="board-rename-single-form" onSubmit={submit}>
+					<div className="board-rename-field">
+						<TextCursorInput size={14} className="board-rename-icon" aria-hidden="true" />
+						<input
+							ref={inputRef}
+							type="text"
+							value={draft}
+							placeholder={before ? `Rename ${before}…` : 'Name item…'}
+							aria-label="Item name"
+							spellCheck={false}
+							onChange={(e) => setDraft(e.target.value)}
+						/>
+						{hasExistingNames && (
+							<button type="button" className="board-rename-inline-clear" onClick={clearNames} title="Clear custom name">
+								Clear
+							</button>
+						)}
+					</div>
+					<button type="submit" className="board-rename-apply" aria-label="Apply name" title="Apply (Enter)" disabled={!canApply}>
+						<Check size={14} />
+					</button>
+					<button
+						type="button"
+						className="board-rename-close"
+						aria-label="Cancel"
+						title="Cancel (Esc)"
+						onClick={() => { onClose(); editor.focus() }}
+					>
+						<X size={14} />
+					</button>
+				</form>
+			</div>
+		)
+	}
+
 	return (
 		<div
 			ref={cardRef}
-			className="board-rename-popover"
+			className="board-rename-popover is-batch x4m-panel"
 			role="dialog"
-			aria-label={multiple ? `Name ${targets.length} items` : 'Name item'}
-			style={{ left: pos.left, top: pos.top }}
+			aria-label={`Name ${targets.length} items`}
 			onPointerDown={(e) => e.stopPropagation()}
 		>
-			{multiple && <div className="board-rename-pattern-controls">
-				<button type="button" aria-pressed={mode === 'pattern'} onClick={() => setMode('pattern')}>Pattern</button>
-				<button type="button" aria-pressed={mode === 'replace'} onClick={() => setMode('replace')}>Find &amp; replace</button>
+			<div className="board-rename-header">
+				<h4>Name {targets.length} items</h4>
+				<button
+					type="button"
+					className="board-rename-close"
+					aria-label="Cancel"
+					title="Close (Esc)"
+					onClick={() => { onClose(); editor.focus() }}
+				>
+					<X size={15} />
+				</button>
+			</div>
+
+			<div className="board-rename-toolbar">
+				<div className="x4m-seg" role="group" aria-label="Rename mode">
+					<button type="button" aria-pressed={mode === 'pattern'} onClick={() => switchMode('pattern')}>Pattern</button>
+					<button type="button" aria-pressed={mode === 'replace'} onClick={() => switchMode('replace')}>Find &amp; replace</button>
+				</div>
 				<BoardSelect
 					ariaLabel="Rename order"
+					className="board-rename-order-trigger"
+					align="end"
 					value={order}
 					onChange={setOrder}
 					options={[
@@ -383,110 +517,172 @@ export function BoardRenamePopover({
 						{ value: 'selected', label: 'As selected' },
 					]}
 				/>
-			</div>}
-			<form className="board-rename-row" onSubmit={submit}>
-				<TextCursorInput size={14} className="board-rename-icon" />
-				<input
-					ref={inputRef}
-					type="text"
-					value={mode === 'replace' ? find : draft}
-					placeholder={mode === 'replace' ? 'Find text…' : multiple ? `Name ${targets.length} items…` : 'Name item…'}
-					aria-label={mode === 'replace' ? 'Find text' : multiple ? 'Base name for selection' : 'Item name'}
-					spellCheck={false}
-					onChange={(e) => mode === 'replace' ? setFind(e.target.value) : setDraft(e.target.value)}
-				/>
-				{mode === 'replace' && <input aria-label="Replace with" placeholder="Replace with…" value={replacement} onChange={event => setReplacement(event.target.value)} />}
-				{multiple && mode === 'pattern' && (
-					<button
-						type="button"
-						className={`board-rename-suffix-btn ${showConfig ? 'is-active' : ''}`}
-						title="Customize sequential suffix"
-						onClick={() => setShowConfig((v) => !v)}
-					>
-						<span>{formatSuffixSample(config)}</span>
-						<ChevronDown size={12} />
-					</button>
-				)}
-				<button type="submit" className="board-rename-apply" aria-label="Apply name" title="Apply (Enter)">
-					<Check size={14} />
-				</button>
-				<button
-					type="button"
-					className="board-rename-close"
-					aria-label="Cancel"
-					title="Cancel (Esc)"
-					onClick={() => { onClose(); editor.focus() }}
-				>
-					<X size={14} />
-				</button>
-			</form>
+			</div>
 
-			{multiple && mode === 'pattern' && <div className="board-rename-pattern-controls">
-				{([['frame', 'Frame'], ['section', 'Section'], ['number', 'Number'], ['original', 'Original name'], ['size', 'Size'], ['date', 'Date']] as const)
-					.map(([token, label]) => <button key={token} type="button" onClick={() => {
-						setDraft(value => value + `{${token}}`)
-						inputRef.current?.focus()
-					}}>+ {label}</button>)}
-			</div>}
-			{(draft.trim() || find || hasExistingNames) && (
-				<div className="board-rename-preview">
-					<div className="board-rename-preview-list">
-						{preview.map(({ id, before, after }) => <div key={id}><span title={before}>{before}</span><span aria-hidden="true">→</span><b title={after}>{after || 'Unnamed'}</b></div>)}
+			<form className="board-rename-form" onSubmit={submit}>
+				{mode === 'pattern' ? (
+					<>
+						<div className="board-rename-field">
+							<TextCursorInput size={14} className="board-rename-icon" aria-hidden="true" />
+							<input
+								ref={inputRef}
+								type="text"
+								value={draft}
+								placeholder={`Base name for ${targets.length} items…`}
+								aria-label="Base name for selection"
+								spellCheck={false}
+								onChange={(e) => setDraft(e.target.value)}
+							/>
+							<button
+								type="button"
+								className={`board-rename-suffix-btn ${showConfig ? 'is-active' : ''}`}
+								aria-expanded={showConfig}
+								title="Customize sequential suffix"
+								onClick={() => setShowConfig((v) => !v)}
+							>
+								<span>{formatSuffixSample(config)}</span>
+								<ChevronDown size={12} />
+							</button>
+						</div>
+
+						<div className="board-rename-tokens" role="group" aria-label="Insert pattern tokens">
+							{PATTERN_TOKENS.map(([token, label, tip]) => (
+								<button key={token} type="button" title={tip} onClick={() => insertToken(token)}>
+									+ {label}
+								</button>
+							))}
+						</div>
+
+						{showConfig && (
+							<div className="board-rename-config">
+								<div className="board-rename-config-row">
+									<span>Separator</span>
+									<div className="x4m-seg">
+										{SEPARATORS.map((opt) => (
+											<button
+												key={opt.value}
+												type="button"
+												aria-pressed={config.separator === opt.value}
+												onClick={() => onConfigChange({ separator: opt.value })}
+											>
+												{opt.label}
+											</button>
+										))}
+									</div>
+								</div>
+								<div className="board-rename-config-row">
+									<span>Counter</span>
+									<div className="x4m-seg">
+										{FORMATS.map((opt) => (
+											<button
+												key={opt.value}
+												type="button"
+												aria-pressed={config.format === opt.value}
+												onClick={() => onConfigChange({ format: opt.value })}
+											>
+												{opt.label}
+											</button>
+										))}
+									</div>
+								</div>
+								<div className="board-rename-config-row">
+									<span>Start at</span>
+									<div className="x4m-stepper">
+										<button type="button" aria-label="Decrease starting number" disabled={config.start <= 0} onClick={() => setStart(config.start - 1)}>
+											<Minus size={12} />
+										</button>
+										<input
+											type="number"
+											inputMode="numeric"
+											min={0}
+											max={9999}
+											value={config.start}
+											aria-label="Starting number"
+											onChange={(e) => setStart(e.target.valueAsNumber || 0)}
+										/>
+										<button type="button" aria-label="Increase starting number" disabled={config.start >= 9999} onClick={() => setStart(config.start + 1)}>
+											<Plus size={12} />
+										</button>
+									</div>
+								</div>
+							</div>
+						)}
+					</>
+				) : (
+					<div className="board-rename-replace-fields">
+						<label className="board-rename-field is-labeled">
+							<span className="board-rename-field-label">Find</span>
+							<input
+								ref={inputRef}
+								type="text"
+								value={find}
+								placeholder="Text to match…"
+								aria-label="Find text"
+								spellCheck={false}
+								onChange={(e) => setFind(e.target.value)}
+							/>
+							{find && (
+								<button type="button" className="board-rename-field-clear" aria-label="Clear find text" onClick={() => { setFind(''); inputRef.current?.focus() }}>
+									<X size={12} />
+								</button>
+							)}
+						</label>
+						<label className="board-rename-field is-labeled">
+							<span className="board-rename-field-label">Replace</span>
+							<input
+								type="text"
+								value={replacement}
+								placeholder="Replace with…"
+								aria-label="Replace with"
+								spellCheck={false}
+								onChange={(e) => setReplacement(e.target.value)}
+							/>
+							{replacement && (
+								<button type="button" className="board-rename-field-clear" aria-label="Clear replacement text" onClick={() => setReplacement('')}>
+									<X size={12} />
+								</button>
+							)}
+						</label>
 					</div>
-					{hasExistingNames && (
-						<button type="button" onClick={clearNames}>Clear</button>
+				)}
+
+				<div className="board-rename-preview-card">
+					<div className="board-rename-preview-head">
+						<span>Preview</span>
+						<span className={`board-rename-preview-badge ${mode === 'replace' && find && matchCount === 0 ? 'is-empty' : ''}`}>
+							{mode === 'replace'
+								? (find ? (matchCount === 0 ? 'No matches' : `${matchCount} of ${targets.length} match`) : `${targets.length} items`)
+								: (draft.trim() ? `${targets.length} items` : 'Type a name')}
+						</span>
+					</div>
+					<div className="board-rename-preview-list">
+						{preview.map(({ id, before, after, changed }) => (
+							<div key={id} className={mode === 'replace' && find && !changed ? 'is-unchanged' : changed ? 'is-changed' : ''}>
+								<span title={before}>{before}</span>
+								<span className="board-rename-arrow" aria-hidden="true">→</span>
+								<b title={after || before}>{after || (mode === 'replace' ? 'Original' : before)}</b>
+							</div>
+						))}
+					</div>
+					{hiddenCount > 0 && (
+						<div className="board-rename-preview-more">+ {hiddenCount} more {hiddenCount === 1 ? 'item' : 'items'}</div>
 					)}
 				</div>
-			)}
 
-			{multiple && showConfig && (
-				<div className="board-rename-config">
-					<div className="board-rename-config-row">
-						<span>Separator</span>
-						<div className="board-rename-pills">
-							{SEPARATORS.map((opt) => (
-								<button
-									key={opt.value}
-									type="button"
-									data-active={config.separator === opt.value}
-									onClick={() => onConfigChange({ separator: opt.value })}
-								>
-									{opt.label}
-								</button>
-							))}
-						</div>
-					</div>
-					<div className="board-rename-config-row">
-						<span>Counter</span>
-						<div className="board-rename-pills">
-							{FORMATS.map((opt) => (
-								<button
-									key={opt.value}
-									type="button"
-									data-active={config.format === opt.value}
-									onClick={() => onConfigChange({ format: opt.value })}
-								>
-									{opt.label}
-								</button>
-							))}
-						</div>
-					</div>
-					<div className="board-rename-config-row">
-						<span>Start at</span>
-						<input
-							type="number"
-							min={0}
-							max={9999}
-							value={config.start}
-							aria-label="Starting number"
-							onChange={(e) => {
-								const next = Math.max(0, Math.min(9999, Number(e.target.value) || 0))
-								onConfigChange({ start: next })
-							}}
-						/>
-					</div>
+				<div className="x4m-ft board-rename-footer">
+					{hasExistingNames ? (
+						<button type="button" className="board-rename-clear-btn" onClick={clearNames}>
+							Clear names
+						</button>
+					) : (
+						<small>Undo puts names back.</small>
+					)}
+					<button type="button" className="x4m-btn" onClick={() => { onClose(); editor.focus() }}>Cancel</button>
+					<button type="submit" className="x4m-btn is-primary" disabled={!canApply}>
+						Apply <kbd>↵</kbd>
+					</button>
 				</div>
-			)}
+			</form>
 		</div>
 	)
 }
