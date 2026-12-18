@@ -590,3 +590,27 @@ The desktop review above establishes coverage, not exact parity. Keep each pass 
 - Exposed arrow endpoints, dash, weights and colour on the selection bar. Checked straight, elbow and curved routing, dark selected-state contrast, endpoint toggles, styling and label persistence.
 - Framed three images, named the frame, enabled auto grid, fit to contents, removed the frame while retaining all images and restored it with undo.
 - Checked Cull picks, ratings and grid, four image comparison modes, swapping and advancing a round. Checked two-take wipe and offset, video notes, resolve/reopen and saving a drawing. Exported and decoded a two-frame 400 × 260 GIF. This short test does not cover long exports.
+
+## Cloud workspace everywhere · 2026-12-18
+
+**Goal:** Access and edit the same private Board workspace across Windows, Mac, phone browsers, and the Tauri desktop app on Rafael's own Cloudflare Worker + R2 + SQLite Durable Objects backend, preserving local-first speed and offline safety.
+
+### Milestone 1 — Own Cloudflare Worker, Auth & Cross-Device Sync
+- [x] Configure Cloudflare Worker (`cloudflare.config.ts`) with R2 bucket (`board-workspace`), SQLite Durable Object (`WorkspaceDO`), static assets, and observability (logs + traces), verified with `tsc -p tsconfig.worker.json` and `npm run worker:build` (`cf build`).
+- [x] Implement built-in single-user Worker auth (`worker/index.ts`, `worker/workspace-do.ts`, `worker/webauthn.ts`, `worker/crypto.ts`): password + WebAuthn Passkey login (`HttpOnly` session cookies) and browser-approved revocable device tokens (`src-tauri/src/auth_store.rs` OS keychain), verified locally via 10/10 live `cf dev` smoke checks (setup bootstrap guard, session cookies, encrypted license round-trip, Tauri pairing + replay protection, CORS, R2 board sync, and token revocation).
+- [x] Decouple `src/workspaceSync.ts` and `src/App.tsx` from the Site-only relative URL and `LOCAL_ONLY` desktop gate with `src/CloudAuthDialog.tsx`, verified with `npm run build` (`tsc && vite build && node server/package-site.mjs`).
+- [ ] Deploy the Worker and R2 bucket to `https://board.orafacezar.workers.dev` (with `BOARD_SYNC_ENCRYPTION_KEY` and `BOARD_BOOTSTRAP_SECRET` configured), verify Passkey registration/login on real browsers/phones, and verify the compiled Tauri desktop binary (`link.exe` not installed locally on Windows; covered by CI or when Build Tools are available).
+
+### Milestone 2 — Lazy Tiered Media & Unified Asset Store
+- [ ] Upload `sm` (`96px`) and `md` (`384px`) previews alongside SHA-256 originals in R2.
+- [ ] Switch board opens to preview-first hydration with on-demand original downloads (zoom, video playback, crop, export) and a per-board "Keep offline" option.
+- [ ] Unify Tauri desktop `asset:` resolution onto the disk media store to remove duplicate IndexedDB original storage.
+
+### Milestone 3 — Near-Realtime Live Sync (Durable Objects WebSockets)
+- [ ] Add `WorkspaceDO` (registry, auth/tokens, Trash, named version index) and `BoardRoomDO` (live WebSocket record-diff broadcast + R2 snapshot checkpoints).
+- [ ] Wire local-first IndexedDB mutation queue with live remote-diff application and automatic 3-way merge reconciliation on reconnect.
+
+### Milestone 4 — 30-Day Trash, Named Versions & Orphan Media GC
+- [ ] Sync named version snapshots across devices while keeping auto-snapshots device-local.
+- [ ] Add synced 30-day Trash UI and restore flow for deleted boards.
+- [ ] Add scheduled R2 garbage collection for expired Trash and unreferenced media blobs (preserving all blobs referenced by active boards, Trash, or named versions).

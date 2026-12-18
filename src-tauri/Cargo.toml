@@ -28,3 +28,4 @@ sha2 = "0.10"
 hex = "0.4"
 base64 = "0.22"
 ureq = "3"
+keyring = { version = "3", features = ["windows-native", "apple-native"] }

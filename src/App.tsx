@@ -6,7 +6,19 @@ import { createShapeId, getUserPreferences, Tldraw, useTldrawCurrentUser, type E
 import { importMiroItems, type MiroImportProgress, type MiroItem } from './miroImport'
 import { collectBoardBackup, exportBoardBackup, restoreBoardBackup, restoreBoardParts } from './boardBackup'
 import { BoardHomeScreen, BoardLogo, InlineName, saveItemCount, useBoardPresence, useMinuteClock } from './BoardHome'
-import { CloudRevisionConflict, getCloudLicense, saveCloudLicense, listCloudBoards, pullCloudBoard, pushCloudBoard, type CloudBoard } from './workspaceSync'
+import {
+	CloudAuthError,
+	CloudRevisionConflict,
+	getCloudLicense,
+	isRemoteTokenClient,
+	listCloudBoards,
+	loadDeviceToken,
+	pullCloudBoard,
+	pushCloudBoard,
+	saveCloudLicense,
+	type CloudBoard,
+} from './workspaceSync'
+import { CloudAuthDialog } from './CloudAuthDialog'
 import { BOARD_NAME } from './version'
 import { boardStorageKey, createBoardMeta, loadBoards, saveBoards, type BoardMeta } from './boards'
 import { BoardBackground } from './gpuImageLayer'
@@ -55,8 +67,9 @@ const LOCAL_DEV_LICENSE = 'local-dev'
 // The Tauri desktop shell also runs without the Site backend for now,
 // but production desktop builds still require a runtime tldraw license key.
 const IS_DESKTOP = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
-const LOCAL_ONLY = import.meta.env.DEV || IS_DESKTOP
+const USE_DEV_LICENSE = import.meta.env.DEV && !IS_DESKTOP
 const DESKTOP_PRODUCTION = IS_DESKTOP && !import.meta.env.DEV
+const INITIAL_PAIR_CODE = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('pair')?.trim() || null : null
 const ACTIVE_BOARD_STORAGE_KEY = boardStorageKey('board.active-board.v1')
 // View overrides for side-by-side previews (e.g. several browser frames on one origin):
 // ?home shows the boards list, ?board=<id> opens that board, ?dark=1|0 forces Light/Dark for this view only.
@@ -177,7 +190,8 @@ function App() {
 	const [thumbnails, setThumbnails] = useState<Record<string, { url: string; background: string }>>({})
 	const [thumbnailRevision, setThumbnailRevision] = useState(0)
 	const [editor, setEditor] = useState<Editor | null>(null)
-	const [showCloud, setShowCloud] = useState(false)
+	const [showCloud, setShowCloud] = useState(() => Boolean(INITIAL_PAIR_CODE))
+	const [pairCode, setPairCode] = useState<string | null>(INITIAL_PAIR_CODE)
 	const [cloudReady, setCloudReady] = useState(false)
 	const [licenseLoading, setLicenseLoading] = useState(true)
 	const [licenseError, setLicenseError] = useState('')
@@ -188,7 +202,7 @@ function App() {
 	const cloudBusyRef = useRef(false)
 	const syncWorkspaceRef = useRef<() => Promise<void>>(async () => {})
 	const syncTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-	const [licenseKey, setLicenseKey] = useState(() => localStorage.getItem(LICENSE_STORAGE_KEY) ?? (import.meta.env.DEV ? LOCAL_DEV_LICENSE : ''))
+	const [licenseKey, setLicenseKey] = useState(() => localStorage.getItem(LICENSE_STORAGE_KEY) ?? (USE_DEV_LICENSE ? LOCAL_DEV_LICENSE : ''))
 	const [licenseDraft, setLicenseDraft] = useState('')
 	const [editingLicense, setEditingLicense] = useState(false)
 	const [showBackup, setShowBackup] = useState(false)
@@ -245,34 +259,53 @@ function App() {
 		setBoards(next)
 	}
 
-	useEffect(() => {
-		if (LOCAL_ONLY) {
-			setLicenseLoading(false)
-			return
+	const clearPairCode = () => {
+		setPairCode(null)
+		if (typeof window !== 'undefined' && window.location.search.includes('pair=')) {
+			const nextUrl = new URL(window.location.href)
+			nextUrl.searchParams.delete('pair')
+			window.history.replaceState(null, '', nextUrl.toString())
 		}
-		let active = true
-		void (async () => {
-			try {
-				const saved = await getCloudLicense()
-				const local = localStorage.getItem(LICENSE_STORAGE_KEY)
-				const key = saved ?? (local ? await saveCloudLicense(local) : '')
-				if (!active) return
-				if (key) {
-					localStorage.setItem(LICENSE_STORAGE_KEY, key)
-					setLicenseKey(key)
-				}
-				setCloudReady(true)
-			} catch (error) {
-				if (active) {
-					const message = error instanceof Error ? error.message : 'Could not load the Board account.'
-					setLicenseError(message)
-					setCloudStatus(message)
-				}
-			} finally {
-				if (active) setLicenseLoading(false)
+	}
+
+	const bootstrapCloud = async () => {
+		if (isRemoteTokenClient()) {
+			const token = await loadDeviceToken()
+			if (!token) {
+				setCloudReady(false)
+				setCloudStatus('')
+				setLicenseLoading(false)
+				return
 			}
-		})()
-		return () => { active = false }
+		}
+		try {
+			const saved = await getCloudLicense()
+			const local = localStorage.getItem(LICENSE_STORAGE_KEY)
+			const key = saved ?? (local && local !== LOCAL_DEV_LICENSE ? await saveCloudLicense(local) : '')
+			if (key) {
+				localStorage.setItem(LICENSE_STORAGE_KEY, key)
+				setLicenseKey(key)
+			}
+			setLicenseError('')
+			setCloudStatus('')
+			setCloudReady(true)
+		} catch (error) {
+			if (error instanceof CloudAuthError) {
+				setCloudReady(false)
+				setCloudStatus('')
+				if (INITIAL_PAIR_CODE) setShowCloud(true)
+			} else {
+				const message = error instanceof Error ? error.message : 'Could not load the Board account.'
+				setLicenseError(message)
+				setCloudStatus(message)
+			}
+		} finally {
+			setLicenseLoading(false)
+		}
+	}
+
+	useEffect(() => {
+		void bootstrapCloud()
 	}, [])
 
 	const runCloud = async (work: () => Promise<void>) => {
@@ -450,17 +483,26 @@ function App() {
 			Retry sync
 		</button>
 	</div>
-	const cloudLabel = cloudReady ? (cloudBusy ? 'Syncing…' : cloudStatus === 'Synced' ? 'Synced' : 'Cloud') : 'Cloud'
-	const cloudDialog = <Dialog open={showCloud} onOpenChange={setShowCloud}><DialogContent className="x4-dialog is-compact">
-		<div className="x4-dlg-hd"><DialogTitle>Cloud sync</DialogTitle></div>
-		<DialogDescription className="x4-dlg-sub">Boards and media sync across devices signed into this Board account.</DialogDescription>
-		<div className="x4-dlg-ft">
-			<small className="x4-dlg-note" role="status">{cloudBusy
-				? cloudProgress || 'Checking the cloud workspace…'
-				: <>{cloudStatus === 'Synced' && <i className="x4-dot" />}{cloudStatus || 'Not synced yet'}</>}</small>
-			<button className="x4-btn is-sm is-primary" type="button" disabled={cloudBusy || !cloudReady} onClick={() => void syncWorkspaceRef.current()}>{cloudBusy ? 'Syncing…' : 'Sync now'}</button>
-		</div>
-	</DialogContent></Dialog>
+	const cloudLabel = cloudReady ? (cloudBusy ? 'Syncing…' : cloudStatus === 'Synced' ? 'Synced' : 'Cloud') : 'Sign in'
+	const cloudDialog = (
+		<CloudAuthDialog
+			open={showCloud}
+			onOpenChange={setShowCloud}
+			cloudReady={cloudReady}
+			cloudBusy={cloudBusy}
+			cloudStatus={cloudStatus}
+			cloudProgress={cloudProgress}
+			pairCode={pairCode}
+			onClearPairCode={clearPairCode}
+			onAuthenticated={bootstrapCloud}
+			onSignedOut={() => {
+				setCloudReady(false)
+				setCloudBoards([])
+				setCloudStatus('')
+			}}
+			onSyncNow={() => void syncWorkspaceRef.current()}
+		/>
+	)
 
 	const openBoard = (id: string) => {
 		if (backupBusy) return
@@ -910,7 +952,7 @@ function App() {
 	const saveLicense = async () => {
 		const value = licenseDraft.trim()
 		if (!value) return
-		if (LOCAL_ONLY) {
+		if (!cloudReady) {
 			localStorage.setItem(LICENSE_STORAGE_KEY, value)
 			setLicenseKey(value)
 			setLicenseDraft('')
@@ -1012,23 +1054,26 @@ function App() {
 		<textarea className="x4-input is-area is-mono" value={licenseDraft} onChange={(event) => setLicenseDraft(event.target.value)} autoFocus={autoFocus} autoComplete="off" spellCheck={false} placeholder="Paste the key here, never in chat" />
 	</label>
 	if (!licenseKey || editingLicense) return (
-		<main className="license-screen x4-license"><section className="license-card" aria-labelledby="license-title">
+		<main className="license-screen x4-license">
+			{cloudDialog}
+			<section className="license-card" aria-labelledby="license-title">
 			<BoardLogo name="Board" />
 			<h1 id="license-title">{licenseKey ? 'Update your license' : 'Activate Board'}</h1>
 			{DESKTOP_PRODUCTION ? (
 				<>
-					<p>Paste your tldraw license key to activate Board on this computer. It stays on this device.</p>
+					<p>Sign in to pull your workspace license automatically, or paste your tldraw license key for local-only use on this computer.</p>
 					{licenseError && <p className="x4-license-error" role="alert">{licenseError}</p>}
 					{licenseField(true)}
 					<div className="x4-license-ft">
 						<small className="x4-mono">{BOARD_NAME}</small>
+						{!cloudReady && <button className="x4-btn" type="button" onClick={() => setShowCloud(true)}>Sign in to Cloud</button>}
 						{licenseKey && <button className="x4-btn" type="button" onClick={() => { setEditingLicense(false); setLicenseDraft(''); setLicenseError('') }}>Cancel</button>}
 						<button className="x4-btn is-primary" type="button" onClick={saveLicense} disabled={!licenseDraft.trim()}>Save license</button>
 					</div>
 				</>
 			) : (
 				<>
-					<p>If this account is new, add your tldraw license once. To move an existing license, open Board on the computer where it is already saved.</p>
+					<p>Sign in to Board Cloud to pull your synced license and boards, or paste a tldraw license key below for a new workspace.</p>
 					{licenseError && <p className="x4-license-error" role="alert">{licenseError}</p>}
 					<details className="x4-license-details"><summary>Set up a new workspace license</summary>
 						{licenseField(false)}
@@ -1036,7 +1081,8 @@ function App() {
 					</details>
 					<div className="x4-license-ft">
 						<small className="x4-mono">{BOARD_NAME}</small>
-						<button className="x4-btn" type="button" onClick={() => window.location.reload()}>Check account again</button>
+						{!cloudReady && <button className="x4-btn is-primary" type="button" onClick={() => setShowCloud(true)}>Sign in to Cloud</button>}
+						<button className="x4-btn" type="button" onClick={() => void bootstrapCloud()}>Check account again</button>
 					</div>
 				</>
 			)}
@@ -1064,7 +1110,7 @@ function App() {
 				busy={backupBusy}
 				cloudBusy={cloudBusy}
 				now={homeNow}
-				cloudLabel={LOCAL_ONLY ? null : cloudLabel}
+				cloudLabel={cloudLabel}
 				onCloud={() => setShowCloud(true)}
 				onLicense={DESKTOP_PRODUCTION ? () => { setLicenseDraft(''); setLicenseError(''); setEditingLicense(true) } : undefined}
 				notices={<>
@@ -1115,9 +1161,9 @@ function App() {
 					{editor && <BoardPages editor={editor} />}
 				</div>
 				<div className="board-header-actions">
-						{!LOCAL_ONLY && <Button className="whiteboard-sync" variant="ghost" size="sm" type="button" onClick={() => setShowCloud(true)} aria-label="Cloud sync" title={cloudLabel} data-synced={cloudLabel === 'Synced'}>
+						<Button className="whiteboard-sync" variant="ghost" size="sm" type="button" onClick={() => setShowCloud(true)} aria-label="Cloud sync" title={cloudLabel} data-synced={cloudLabel === 'Synced'}>
 						{cloudLabel === 'Synced' ? <Check size={15} /> : <Cloud size={15} />}<span>{cloudLabel}</span>
-					</Button>}
+					</Button>
 					<div className="whiteboard-canvas-actions">
 						<Button variant="ghost" size="icon" type="button" aria-label="Search and tags" title="Search & tags (Ctrl+K)" onClick={() => setSidePanelTab((t) => (t === 'search' ? null : 'search'))}><Search size={16} /></Button>
 						<Button variant="ghost" size="icon" type="button" aria-label="Layers panel" title="Layers & Similar" onClick={() => setSidePanelTab((t) => (t === 'layers' ? null : 'layers'))}><Layers size={16} /></Button>

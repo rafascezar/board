@@ -1,3 +1,4 @@
+mod auth_store;
 mod clipboard_files;
 mod link_meta;
 mod media_store;
@@ -11,6 +12,10 @@ pub fn run() {
       media_store::list_media_stats,
       link_meta::fetch_link_metadata,
       clipboard_files::copy_files_to_clipboard,
+      auth_store::save_cloud_token,
+      auth_store::load_cloud_token,
+      auth_store::delete_cloud_token,
+      auth_store::open_external_url,
     ])
     .setup(|app| {
       if cfg!(debug_assertions) {

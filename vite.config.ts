@@ -1,3 +1,4 @@
+import { cloudflare } from '@cloudflare/vite-plugin'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 
@@ -25,8 +26,11 @@ function capTldrawPatternZoom(): Plugin {
 
 // https://vitejs.dev/config/
 // STRESS=1 adds the dev-only canvas stress page (stress.html) to a production build.
+const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env
+const ENABLE_CLOUDFLARE = Boolean(env?.CF_WORKER)
+
 export default defineConfig({
-	plugins: [react(), capTldrawPatternZoom()],
+	plugins: ENABLE_CLOUDFLARE ? [react(), capTldrawPatternZoom(), cloudflare()] : [react(), capTldrawPatternZoom()],
 	// The dev server pre-bundles tldraw, so the same rewrite has to run there too.
 	optimizeDeps: { rolldownOptions: { plugins: [capTldrawPatternZoom()] } },
 	server: {
@@ -34,5 +38,5 @@ export default defineConfig({
 			ignored: ['**/src-tauri/**'],
 		},
 	},
-	build: (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.STRESS ? { rollupOptions: { input: { main: 'index.html', stress: 'stress.html' } } } : undefined,
+	build: env?.STRESS ? { rollupOptions: { input: { main: 'index.html', stress: 'stress.html' } } } : undefined,
 })

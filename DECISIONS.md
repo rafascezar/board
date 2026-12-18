@@ -147,3 +147,12 @@ Keep the newest 50 document versions per board in local IndexedDB. Save the curr
 - Board remains a private, single-user canvas. The design uses monochrome chrome with a bottom tool dock and solid, joined Layers selections.
 - Viewpoints derive from top-level frames in spatial reading order. Pick and Reject flags and video review data belong to existing shape metadata so they travel with the document. Opening video review is temporary interface state.
 - Auto grid is opt-in per frame. Review drawings store normalized frame coordinates, and ratings stay on the reviewed shape. Comparing a saved version reads its records without restoring it.
+
+## Cloud workspace & everywhere access · 2026-12-18
+
+- Board's multi-device sync moves to Rafael's own Cloudflare Worker, R2 bucket, and SQLite Durable Objects on a custom domain, serving web browsers (Windows, Mac, phone) and the Tauri desktop app from one private single-user workspace while starting on Cloudflare's Free tier (10 GB R2, zero egress fees, SQLite DOs; paid \$5/mo Workers plan allowed later if usage grows).
+- Authentication is built into the Worker: Passkey (WebAuthn, bound to the custom domain) and password login issue `HttpOnly` session cookies for web/phone, and browser-approved revocable device tokens are stored in the OS keychain for Tauri desktop. Legacy Site `oai-authenticated-user-id` auth remains supported while transitioning.
+- Media syncs lazily in tiers from day one: `sm` (`96px`) and `md` (`384px`) previews upload alongside SHA-256 content-addressed originals so boards open quickly on phones and new machines, fetching original bytes on demand (with an explicit per-board offline option). Desktop media resolves through one content-addressed disk store instead of duplicating originals in IndexedDB.
+- Sync remains local-first: edits always commit immediately to IndexedDB/local storage. When online, a per-board Durable Object WebSocket streams record-level diffs within ~1s; offline edits reconcile on reconnect using 3-way record merge (`merge-board.mjs`) with non-destructive `(local copy)` conflict fallback.
+- Synced workspace state covers boards, canvas settings, media, synced deletes (30-day Trash), named version snapshots, and the encrypted tldraw license. Auto-snapshots, camera/viewport state, and Home card thumbnails remain device-local.
+- Deleted boards move to a 30-day Trash before permanent removal; automatic R2 orphan media garbage collection preserves any blob still referenced by active boards, Trash, or named versions.

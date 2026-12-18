@@ -6,3 +6,9 @@ dist/
 # Tauri build output
 src-tauri/target/
 src-tauri/gen/schemas/
+
+# Cloudflare local state and secrets
+.cloudflare/
+.wrangler/
+.dev.vars
+.dev.vars.*
