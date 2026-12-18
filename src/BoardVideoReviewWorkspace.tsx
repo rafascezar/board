@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { Camera, Check, ChevronLeft, ChevronRight, MessageSquarePlus, Pause, Pencil, Play, Repeat, Trash2, Undo2 } from 'lucide-react'
+import { Camera, Check, ChevronLeft, ChevronRight, Film, MessageSquarePlus, Pause, Pencil, Play, Repeat, Trash2, Undo2 } from 'lucide-react'
 import { useValue, type Editor, type TLVideoShape } from 'tldraw'
 import { BoardReviewDrawing } from './BoardReviewDrawing'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './components/ui/dialog'
 import { getShapeSearchLabel } from './boardDelight'
+import { sanitizeDownloadFileName, stripFileExtension } from './boardNaming'
 import { getSavedVideoTime, persistVideoTime, reviewingVideoAtom } from './boardMediaState'
 import { grabVideoStillToCanvas } from './boardPowerTools'
 import { addNote, clearRange, deleteNote, formatTimecode, getReview, setRangePoint, toggleNoteDone, type ReviewStroke } from './boardVideoReview'
@@ -52,6 +53,9 @@ export function BoardVideoReviewWorkspace({ editor }: { editor: Editor }) {
 
 function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape }) {
 	const video = useRef<HTMLVideoElement>(null)
+	const gifExport = useRef<AbortController | null>(null)
+	const [exporting, setExporting] = useState(false)
+	useEffect(() => () => gifExport.current?.abort(), [])
 	const timeRef = useRef(getSavedVideoTime(shape))
 	const fpsRef = useRef(30)
 	const [url, setUrl] = useState<string | null>(null)
@@ -111,6 +115,31 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 	const pct = (value: number) => duration ? Math.min(100, Math.max(0, 100 * value / duration)) : 0
 	const notes = onlyOpen ? review.notes.filter(note => !note.done) : review.notes
 	const timecode = formatTimecode(time, fpsRef.current)
+
+	const exportGif = async () => {
+		if (!url || review.in === null || review.out === null || review.out <= review.in || gifExport.current) return
+		const controller = new AbortController()
+		gifExport.current = controller
+		setExporting(true)
+		setStatus('Exporting GIF…')
+		try {
+			const { encodeVideoClip } = await import('./boardGifExport')
+			const blob = await encodeVideoClip(url, review.in, review.out, controller.signal)
+			if (controller.signal.aborted) return
+			const downloadUrl = URL.createObjectURL(blob)
+			const link = document.createElement('a')
+			link.href = downloadUrl
+			link.download = `${sanitizeDownloadFileName(stripFileExtension(getShapeSearchLabel(editor, shape))) || 'Clip'}.gif`
+			link.click()
+			window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 60_000)
+			setStatus('GIF ready')
+		} catch {
+			if (!controller.signal.aborted) setStatus('Could not export this clip as a GIF')
+		} finally {
+			gifExport.current = null
+			if (!controller.signal.aborted) setExporting(false)
+		}
+	}
 
 	useEffect(() => {
 		const clip = video.current
@@ -209,6 +238,8 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 							if (video.current) void grabVideoStillToCanvas(editor, shape, video.current, fpsRef.current)
 								.then(ok => setStatus(ok ? 'Still added to the board' : 'Could not capture frame'))
 						}}><Camera size={16} /></button>
+						<button type="button" disabled={exporting || !url || review.in === null || review.out === null || review.out <= review.in}
+							title="Set an In and Out point to export" onClick={() => void exportGif()}><Film size={16} /> {exporting ? 'Exporting…' : 'Clip as GIF'}</button>
 					</div>
 				</div>
 				<div className="board-video-review-timeline">

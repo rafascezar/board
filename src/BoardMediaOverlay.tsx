@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useEditor, useValue, type Editor, type TLImageShape, type TLShapeId, type TLVideoShape } from 'tldraw'
 import { Camera, Check, Maximize2, MessageSquarePlus, Pause, Pencil, Play, Repeat, SkipBack, SkipForward, Trash2, Undo2, Volume2, VolumeX, X } from 'lucide-react'
 import { BoardReviewDrawing } from './BoardReviewDrawing'
+import { useFilmstrip } from './BoardVideoReviewWorkspace'
 import { isAnimatedImage } from './BoardImageShape'
 import { getGifController, subscribeGifRegistry } from './gifDecoder'
 import { grabGifStillToCanvas, grabVideoStillToCanvas } from './boardPowerTools'
@@ -292,6 +293,10 @@ function VideoControl({
 	const playing = shape.props.playing
 	const [barInteracting, setBarInteracting] = useState(false)
 	const [barHovered, setBarHovered] = useState(false)
+	const [previewSource, setPreviewSource] = useState<string | null>(null)
+	const [previewPosition, setPreviewPosition] = useState<number | null>(null)
+	const previewActive = previewPosition !== null && !playing && !barInteracting
+	const previewFrames = useFilmstrip(previewSource, duration)
 	const fpsRef = useRef(30)
 	const seekingRef = useRef(false)
 	const pendingSeekRef = useRef<number | null>(null)
@@ -299,6 +304,17 @@ function VideoControl({
 	const scrubbingRef = useRef(false)
 	const resumeAfterScrubRef = useRef(false)
 	const vfcActiveRef = useRef(false)
+
+	useEffect(() => {
+		if (!previewActive) {
+			setPreviewSource(null)
+			return
+		}
+		const delay = window.setTimeout(() => {
+			setPreviewSource(getVideoElement(editor, shape)?.currentSrc || null)
+		}, 200)
+		return () => window.clearTimeout(delay)
+	}, [previewActive, editor, shape.id])
 
 	const beginBarInteraction = () => {
 		setBarInteracting(true)
@@ -731,7 +747,18 @@ function VideoControl({
 								onClick={() => setRangePoint(editor, shape, 'out', pauseHere())}>Out</button>
 						</>
 					)}
-					<div className="board-media-track">
+					<div className="board-media-track"
+						onPointerMove={event => {
+							if (event.pointerType !== 'mouse' || event.buttons || !duration || playing) return
+							const bounds = event.currentTarget.getBoundingClientRect()
+							setPreviewPosition(Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width)))
+						}}
+						onPointerLeave={() => setPreviewPosition(null)}>
+						{previewPosition !== null && previewFrames.length > 0 && !barInteracting && !playing &&
+							<div className="board-media-peek" style={{ left: `${previewPosition * 100}%` }} aria-hidden="true">
+								<img src={previewFrames[Math.min(previewFrames.length - 1, Math.floor(previewPosition * previewFrames.length))]} alt="" />
+								<span>{formatTimecode(previewPosition * duration, fpsRef.current)}</span>
+							</div>}
 						{(review.in !== null || review.out !== null) && duration > 0 && (
 							<span className="board-media-range" style={{ left: pct(review.in ?? 0), right: `calc(100% - ${pct(review.out ?? duration)})` }} />
 						)}
