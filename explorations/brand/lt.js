@@ -45,7 +45,8 @@ const squares=[
 ]
 const q=new URLSearchParams(location.search)
 const framed=q.has('frame'),trace=!framed&&q.has('trace'),list=framed?squares:trace?traces:frames,idx=Number(q.get('id'))-1
-const url='lt.html?'+(framed?'frame&':trace?'trace&':'')
+const logos=trace&&q.has('logos')
+const url='lt.html?'+(framed?'frame&':trace?'trace&':'')+(logos?'logos&':'')
 const main=document.querySelector('main'),s=list[idx]
 document.body.classList.toggle('trace',trace)
 document.body.classList.toggle('framed',framed)
@@ -57,6 +58,13 @@ function icon(v,download=false){
 }
 const lock=v=>'<div class="signature">'+icon(v)+'Lighttable</div>'
 document.querySelector('header').innerHTML=`<h1>${s?'<a href="'+url+'">← '+family+'</a>':'Lighttable'}</h1><span>${s?'0'+(idx+1)+' &nbsp; / &nbsp; '+s[0]:family+' &nbsp; / &nbsp; LT monograms'} <span class="key"> &nbsp; · &nbsp; <b>L</b> + <i>T</i></span></span><nav>${s?'<a href="'+url+'id='+((idx+5)%6+1)+'">←</a><a href="'+url+'id='+((idx+1)%6+1)+'">Next →</a>':'<a href="lt.html'+(trace?'':'?trace')+'">'+(trace?'Slide mount':'Trace')+' ↗</a>'}<button aria-pressed="false">Reveal LT</button></nav>`
+if(logos&&!s){
+ document.title='Lighttable / Trace logos'
+ document.querySelector('header>span').firstChild.textContent='Trace  /  Full logos '
+ const link=document.querySelector('nav a')
+ link.href='lt.html?trace'
+ link.textContent='Monograms ↗'
+}
 if(framed&&!s){
  const link=document.querySelector('nav a')
  link.href='lt.html?id=1'
@@ -68,7 +76,8 @@ button.onclick=()=>{
  button.setAttribute('aria-pressed',String(on));button.textContent=on?'Hide letters':'Reveal LT'
 }
 if(!s){
- main.innerHTML=list.map((v,i)=>`<a class="study" href="${url}id=${i+1}"><div class="row"><span><small>0${i+1}</small>${v[0]}</span><b>↗</b></div>${icon(v)}<footer>${lock(v)}<div class="sizes5">${icon(v)}${icon(v)}</div></footer></a>`).join('')
+ main.classList.toggle('logos',logos)
+ main.innerHTML=list.map((v,i)=>`<a class="study" href="${url}id=${i+1}"><div class="row"><span><small>0${i+1}</small>${v[0]}</span><b>↗</b></div>${logos?lock(v):icon(v)}<footer>${logos?icon(v):lock(v)}<div class="sizes5">${icon(v)}${icon(v)}</div></footer></a>`).join('')
 }else{
  main.className='focus5'
  main.innerHTML=`<section class="big">${icon(s)}</section><section class="reverse5">${icon(s)}${lock(s)}</section><footer><span>${s[1]}</span><a download="Lighttable-${s[0]}.svg" href="data:image/svg+xml;charset=utf-8,${encodeURIComponent(icon(s,true))}">Download SVG ↓</a></footer>`
