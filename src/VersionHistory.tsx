@@ -76,15 +76,15 @@ function rowText(version: BoardVersionSummary) {
 export function VersionHistoryPanel(props: {
 	editor: Editor | null; boardId: string; open: boolean; onOpenChange: (open: boolean) => void
 	shapeUtils: ComponentProps<typeof Tldraw>['shapeUtils']; licenseKey?: string; background: string
-	cloudBoardId?: string; persistenceKey?: string
+	cloudBoardId?: string; persistenceKey?: string; onRestored?: () => void
 }) {
 	return props.open ? <HistoryOverlay key={props.boardId} {...props} /> : null
 }
 
-function HistoryOverlay({ editor, boardId, onOpenChange, shapeUtils, licenseKey, background, cloudBoardId, persistenceKey }: {
+function HistoryOverlay({ editor, boardId, onOpenChange, shapeUtils, licenseKey, background, cloudBoardId, persistenceKey, onRestored }: {
 	editor: Editor | null; boardId: string; onOpenChange: (open: boolean) => void
 	shapeUtils: ComponentProps<typeof Tldraw>['shapeUtils']; licenseKey?: string; background: string
-	cloudBoardId?: string; persistenceKey?: string
+	cloudBoardId?: string; persistenceKey?: string; onRestored?: () => void
 }) {
 	const [versions, setVersions] = useState<BoardVersionSummary[] | null>(null)
 	const [busy, setBusy] = useState<string | null>(null)
@@ -209,6 +209,7 @@ function HistoryOverlay({ editor, boardId, onOpenChange, shapeUtils, licenseKey,
 		setBusy(version.id)
 		try {
 			await restoreVersion(editor, boardId, version.id)
+			onRestored?.()
 			setSelected(null)
 			setCompare(null)
 			setMessage(`Restored ${formatWhen(version.createdAt)}. The board as it was is saved as “Before a restore”.`)

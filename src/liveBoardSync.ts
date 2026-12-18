@@ -58,6 +58,8 @@ export function connectLiveBoardSync(params: {
 	let reconnectTimer: ReturnType<typeof setTimeout> | null = null
 	let pingTimer: ReturnType<typeof setInterval> | null = null
 	let flushTimer: ReturnType<typeof setTimeout> | null = null
+	let assetPullTimer: ReturnType<typeof setTimeout> | null = null
+	let lastPongAt = 0
 	let backoffMs = 1000
 	let peers = 0
 
@@ -166,14 +168,19 @@ export function connectLiveBoardSync(params: {
 		socket.onopen = () => {
 			if (disposed || ws !== socket) return
 			backoffMs = 1000
+			lastPongAt = Date.now()
 			onStatus?.('live', peers)
 			pingTimer = setInterval(() => {
-				if (socket.readyState === WebSocket.OPEN) {
-					try {
-						socket.send(JSON.stringify({ type: 'ping' }))
-					} catch {
-						// Ignore ping send errors.
-					}
+				if (socket.readyState !== WebSocket.OPEN) return
+				// Detect half-open sockets after iPhone sleep / network drop when no pong came back.
+				if (Date.now() - lastPongAt > 55_000) {
+					try { socket.close(4000, 'Ping timeout') } catch { /* ignore */ }
+					return
+				}
+				try {
+					socket.send(JSON.stringify({ type: 'ping' }))
+				} catch {
+					// Ignore ping send errors.
 				}
 			}, 25_000)
 			if (pendingAdded.size || pendingUpdated.size || pendingRemoved.size) {
@@ -183,12 +190,15 @@ export function connectLiveBoardSync(params: {
 
 		socket.onmessage = (event) => {
 			if (disposed || typeof event.data !== 'string') return
+			lastPongAt = Date.now()
 			let msg: IncomingMessage
 			try {
 				msg = JSON.parse(event.data) as IncomingMessage
 			} catch {
 				return
 			}
+
+			if (msg.type === 'pong') return
 
 			if (msg.type === 'connected') {
 				peers = msg.peers ?? 0
@@ -198,6 +208,10 @@ export function connectLiveBoardSync(params: {
 			}
 
 			if (msg.type === 'rev' && msg.rev && msg.clientId !== CLOUD_CLIENT_ID) {
+				if (assetPullTimer) {
+					clearTimeout(assetPullTimer)
+					assetPullTimer = null
+				}
 				onRemoteRevision?.(msg.rev)
 				return
 			}
@@ -226,9 +240,12 @@ export function connectLiveBoardSync(params: {
 					})
 				}
 
-				// If another device pasted/dropped a brand-new image or video, trigger a delta pull to fetch its preview/media bytes.
-				if (introducedExternalAsset) {
-					onNeedDeltaPull?.()
+				// Fallback delta pull if another device dropped new media and `rev` hasn't arrived yet.
+				if (introducedExternalAsset && !assetPullTimer) {
+					assetPullTimer = setTimeout(() => {
+						assetPullTimer = null
+						if (!disposed) onNeedDeltaPull?.()
+					}, 3200)
 				}
 			}
 		}
@@ -257,16 +274,34 @@ export function connectLiveBoardSync(params: {
 			void openSocket()
 		}
 	}
+	const onVisibility = () => {
+		if (disposed || document.visibilityState !== 'visible') return
+		// iPhone Safari & laptop sleep can suspend sockets without firing onclose; verify & catch up immediately.
+		if (!ws || ws.readyState !== WebSocket.OPEN || Date.now() - lastPongAt > 35_000) {
+			backoffMs = 1000
+			if (reconnectTimer) {
+				clearTimeout(reconnectTimer)
+				reconnectTimer = null
+			}
+			void openSocket()
+		} else {
+			try { ws.send(JSON.stringify({ type: 'ping' })) } catch { void openSocket() }
+		}
+		onNeedDeltaPull?.()
+	}
 	window.addEventListener('online', onOnline)
+	document.addEventListener('visibilitychange', onVisibility)
 
 	void openSocket()
 
 	return () => {
 		disposed = true
 		window.removeEventListener('online', onOnline)
+		document.removeEventListener('visibilitychange', onVisibility)
 		unsubscribeStore()
 		if (reconnectTimer) clearTimeout(reconnectTimer)
 		if (flushTimer) clearTimeout(flushTimer)
+		if (assetPullTimer) clearTimeout(assetPullTimer)
 		cleanupSocket()
 		onStatus?.('disconnected', 0)
 	}

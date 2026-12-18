@@ -1,7 +1,7 @@
 import type { Editor } from 'tldraw'
 import { collectBoardBackup, listLocalMediaIds, restoreBoardParts, writeLocalMediaFiles, type BackupManifest } from './boardBackup'
 import type { BoardMeta } from './boards'
-import { getLazyAssetMap, setLazyAssetMap, upsertLazyAssetEntries, type LazyAssetEntry } from './lazyMedia'
+import { getLazyAssetMap, registerHydratedAssetFile, setLazyAssetMap, upsertLazyAssetEntries, type LazyAssetEntry } from './lazyMedia'
 import { buildPreviewTiers } from './previewTiers'
 import { getBoardThumbnail, saveBoardThumbnail } from './boardThumbnails'
 
@@ -886,7 +886,7 @@ export async function pullCloudBoardDelta(
 	remote: CloudBoard,
 	board: BoardMeta,
 	onMediaProgress?: (completed: number, total: number) => void,
-): Promise<{ rev: string; manifest: BackupManifest }> {
+): Promise<{ rev: string; manifest: BackupManifest; downloadedAssetIds: string[] }> {
 	const response = await requireSuccess(await cloudFetch(boardPath(remote.id)))
 	const rev = response.headers.get('Board-Revision')
 		|| response.headers.get('ETag')?.replace(/^(?:W\/)?"/, '').replace(/"$/, '')
@@ -902,6 +902,7 @@ export async function pullCloudBoardDelta(
 		if (!existing.has(manifest.media[i].id)) missingIndexes.push(i)
 	}
 
+	const downloadedAssetIds: string[] = []
 	if (missingIndexes.length > 0) {
 		const downloaded = new Map<string, File>()
 		const newLazyEntries: Record<string, LazyAssetEntry> = {}
@@ -924,7 +925,8 @@ export async function pullCloudBoardDelta(
 					if (PREVIEWABLE_IMAGE_MIMES.has(entry.type.toLowerCase())) {
 						const preview = await fetchCloudPreviewMd(hash)
 						if (preview) {
-							downloaded.set(entry.id, new File([preview], fileName, { type: 'image/jpeg' }))
+							const file = new File([preview], fileName, { type: 'image/jpeg' })
+							downloaded.set(entry.id, file)
 							newLazyEntries[entry.id] = { hash, size: entry.size, type: entry.type, name: fileName, previewOnly: true }
 							onMediaProgress?.(++completed, missingIndexes.length)
 							continue
@@ -932,7 +934,8 @@ export async function pullCloudBoardDelta(
 					}
 
 					const media = await fetchCloudMediaOriginal(hash, entry.size, entry.type)
-					downloaded.set(entry.id, new File([media], fileName, { type: entry.type }))
+					const file = new File([media], fileName, { type: entry.type })
+					downloaded.set(entry.id, file)
 					newLazyEntries[entry.id] = { hash, size: entry.size, type: entry.type, name: fileName, previewOnly: false }
 					void ensureCloudPreviews(hash, media, entry.type)
 					onMediaProgress?.(++completed, missingIndexes.length)
@@ -946,7 +949,11 @@ export async function pullCloudBoardDelta(
 		if (failure) throw failure
 		await writeLocalMediaFiles(board.persistenceKey, downloaded)
 		upsertLazyAssetEntries(board.persistenceKey, newLazyEntries)
+		for (const [assetId, file] of downloaded) {
+			registerHydratedAssetFile(board.persistenceKey, assetId, file)
+			downloadedAssetIds.push(assetId)
+		}
 	}
 
-	return { rev, manifest }
+	return { rev, manifest, downloadedAssetIds }
 }

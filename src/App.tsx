@@ -30,6 +30,7 @@ import {
 import { CloudAuthDialog } from './CloudAuthDialog'
 import { connectLiveBoardSync, type LiveSyncStatus } from './liveBoardSync'
 import {
+	clearLazyAssetMap,
 	getLazyAssetMap,
 	getPendingLazyAssetIds,
 	hydrateLazyAssetBatch,
@@ -75,6 +76,7 @@ import { getVersionAssetIds, saveVersion } from './boardVersions'
 import { VersionHistoryPanel, useAutoVersions } from './VersionHistory'
 import {
 	createThumbnailScheduler,
+	deleteBoardThumbnail,
 	getBoardThumbnail,
 	loadBoardThumbnails,
 	renderCoverFromCloudManifest,
@@ -345,7 +347,13 @@ function App() {
 		try {
 			await work()
 		} catch (error) {
-			setCloudStatus(error instanceof Error ? error.message : 'Cloud sync failed.')
+			if (error instanceof CloudAuthError) {
+				setCloudReady(false)
+				setLiveStatus('disconnected')
+				setCloudStatus('')
+			} else {
+				setCloudStatus(error instanceof Error ? error.message : 'Cloud sync failed.')
+			}
 		} finally {
 			cloudBusyRef.current = false
 			setCloudBusy(false)
@@ -364,7 +372,21 @@ function App() {
 				remote = listing.boards
 				trashedIds = listing.trashedIds
 			} catch (error) {
+				if (error instanceof CloudAuthError) throw error
 				failures.push(error instanceof Error ? error.message : 'Could not list Cloud boards.')
+			}
+			// On a fresh device with synced cloud boards, remove the untouched empty default 'primary' placeholder
+			// so Home doesn't show a duplicate blank "Form OS" card beside the real cloud boards.
+			if (remote.length > 0) {
+				const currentLocal = loadBoards()
+				const openIdNow = localStorage.getItem(ACTIVE_BOARD_STORAGE_KEY)
+				const primary = currentLocal.find((item) => item.id === 'primary' && !item.cloud && !item.cloudDirty && item.id !== openIdNow)
+				if (primary && indexedDB.databases) {
+					const hasDb = (await indexedDB.databases().catch(() => [])).some(({ name }) => name === 'TLDRAW_DOCUMENT_v2' + primary.persistenceKey)
+					if (!hasDb) {
+						commitBoards(currentLocal.filter((item) => item.id !== 'primary'))
+					}
+				}
 			}
 			// Apply synced 30-day Trash removals from other devices (never discarding conflicted/dirty local work).
 			if (trashedIds.length > 0) {
@@ -464,10 +486,16 @@ function App() {
 							const toRemove = currentDocRecords
 								.filter((record) => !nextById.has(record.id))
 								.map((record) => record.id)
+							const downloadedSet = new Set(delta.downloadedAssetIds)
+							const hydratedNow = Date.now()
 							const toPut: TLRecord[] = []
 							for (const nextRecord of nextRecords) {
 								const existing = mountedEditor.store.get(nextRecord.id)
-								if (!existing || JSON.stringify(existing) !== JSON.stringify(nextRecord)) {
+								const needsHydrateStamp = nextRecord.typeName === 'asset' && downloadedSet.has(nextRecord.id)
+								if (needsHydrateStamp) {
+									const prevMeta = ((nextRecord as { meta?: Record<string, unknown> }).meta ?? {})
+									toPut.push({ ...nextRecord, meta: { ...prevMeta, boardHydratedAt: hydratedNow } } as TLRecord)
+								} else if (!existing || JSON.stringify(existing) !== JSON.stringify(nextRecord)) {
 									toPut.push(nextRecord)
 								}
 							}
@@ -990,8 +1018,11 @@ function App() {
 		if (!activeBoard) return
 		commitBoards(loadBoards().map((b) => b.id === activeBoard.id ? {
 			...b,
+			updatedAt: new Date().toISOString(),
+			cloudDirty: crypto.randomUUID(),
 			settings: { background: b.settings?.background ?? '#f6f6f4', gridEnabled: b.settings?.gridEnabled ?? false, gridSize: b.settings?.gridSize ?? 20, ...b.settings, ...patch },
 		} : b))
+		if (cloudReady) scheduleSync()
 	}
 
 	useAutoVersions(editor, activeBoard?.id)
@@ -1369,6 +1400,27 @@ function App() {
 		setBackupMessage('')
 		setToastBoardId(null)
 		try {
+			// Hydrate any preview-only or empty lazy media first so the copy has all verified originals.
+			if (cloudReady) {
+				const lazyMap = getLazyAssetMap(board.persistenceKey)
+				const pendingSet = new Set(getPendingLazyAssetIds(board.persistenceKey))
+				const emptyIds = await listEmptyLocalMediaIds(board.persistenceKey).catch(() => [] as string[])
+				const forceIds = new Set<string>()
+				for (const id of emptyIds) {
+					if (lazyMap[id]) { pendingSet.add(id); forceIds.add(id) }
+				}
+				const pending = [...pendingSet]
+				if (pending.length > 0) {
+					setBackupMessage(`Downloading ${pending.length} original files…`)
+					await hydrateLazyAssetBatch(
+						board.persistenceKey,
+						pending,
+						(entry) => fetchCloudMediaOriginal(entry.hash, entry.size, entry.type),
+						null,
+						{ concurrency: 4, forceIds },
+					)
+				}
+			}
 			// A duplicate is a backup restored straight away: same document and media, new id and storage.
 			const { manifest, parts } = await collectBoardBackup(null, board)
 			const copy = await restoreBoardParts({ ...manifest, name: `${board.name} copy` }, async (_entry, index) => parts[index])
@@ -1398,8 +1450,11 @@ function App() {
 
 	const commitDeleteBoard = (board: BoardMeta) => {
 		commitBoards(loadBoards().filter((item) => item.id !== board.id))
+		clearLazyAssetMap(board.persistenceKey)
+		void deleteBoardThumbnail(board.id)
 		const cloudId = board.cloud?.id ?? board.cloudId
 		if (cloudReady && cloudId) {
+			void deleteBoardThumbnail(`cloud:${cloudId}`)
 			void trashCloudBoard(cloudId, board.name)
 				.then(() => {
 					setCloudBoards((prev) => prev.filter((item) => item.id !== cloudId))
@@ -1588,7 +1643,7 @@ function App() {
 			<BoardHomeScreen
 				appName={BOARD_NAME}
 				boards={boards}
-				cloudBoards={cloudBoards.filter((remote) => !boards.some((board) => board.cloud?.id === remote.id && (board.cloud.rev === remote.rev || board.cloudDirty === null)))}
+				cloudBoards={cloudBoards.filter((remote) => !boards.some((board) => board.cloud?.id === remote.id && !board.cloudConflict))}
 				thumbnails={thumbnails}
 				busy={backupBusy}
 				cloudBusy={cloudBusy}
@@ -1658,6 +1713,7 @@ function App() {
 						<Dropdown.Root modal={false}>
 							<Dropdown.Trigger asChild><Button variant="ghost" size="icon" type="button" aria-label="More board actions" title="More board actions"><Ellipsis size={17} /></Button></Dropdown.Trigger>
 							<Dropdown.Portal><Dropdown.Content className="board-control-menu" align="end" sideOffset={8}>
+								<Dropdown.Item onSelect={() => setShowCloud(true)}><Cloud size={15} /> Cloud sync · {cloudLabel}</Dropdown.Item>
 								<Dropdown.Item onSelect={() => setShowMiroImport(true)}><CloudDownload size={15} /> Import from Miro</Dropdown.Item>
 								<Dropdown.Item onSelect={() => { setBackupMessage(''); setShowBackup(true) }}><Download size={15} /> Board backup</Dropdown.Item>
 								{!USE_DEV_LICENSE && <Dropdown.Item onSelect={() => { setLicenseDraft(''); setLicenseError(''); setEditingLicense(true) }}><Sparkles size={15} /> tldraw license</Dropdown.Item>}
@@ -1727,7 +1783,13 @@ function App() {
 				shapeUtils={BOARD_SHAPE_UTILS} licenseKey={licenseKey === LOCAL_DEV_LICENSE ? undefined : licenseKey}
 				background={getBoardBackground(activeBoard.settings, darkBoard)}
 				cloudBoardId={cloudReady ? activeCloudBoardId : undefined}
-				persistenceKey={activeBoard.persistenceKey} />
+				persistenceKey={activeBoard.persistenceKey}
+				onRestored={() => {
+					commitBoards(loadBoards().map((item) => item.id === activeBoard.id
+						? { ...item, updatedAt: new Date().toISOString(), cloudDirty: crypto.randomUUID() } : item))
+					thumbnailsRef.current?.schedule()
+					if (cloudReady) scheduleSync()
+				}} />
 			<Dialog open={showBackup} onOpenChange={(open) => {
 				if (!backupBusy) {
 					setShowBackup(open)

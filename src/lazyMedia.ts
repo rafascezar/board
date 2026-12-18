@@ -88,7 +88,7 @@ export function getHydratedAssetUrl(persistenceKey: string, assetId: string): st
 	return hydratedObjectUrls.get(hydratedUrlKey(persistenceKey, assetId)) ?? null
 }
 
-function setHydratedAssetUrl(persistenceKey: string, assetId: string, blob: Blob): string {
+export function registerHydratedAssetFile(persistenceKey: string, assetId: string, blob: Blob): string {
 	const key = hydratedUrlKey(persistenceKey, assetId)
 	const previous = hydratedObjectUrls.get(key)
 	const next = URL.createObjectURL(blob)
@@ -161,7 +161,7 @@ export function hydrateLazyAsset(
 		const file = new File([blob], entry.name || assetId, { type: entry.type || blob.type })
 		await writeLocalMediaFiles(persistenceKey, new Map([[assetId, file]]))
 		markLazyAssetHydrated(persistenceKey, assetId)
-		setHydratedAssetUrl(persistenceKey, assetId, file)
+		registerHydratedAssetFile(persistenceKey, assetId, file)
 
 		if (editor) {
 			const record = editor.store.get(assetId as TLAssetId)
