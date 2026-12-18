@@ -3,6 +3,7 @@ import { collectBoardBackup, listLocalMediaIds, restoreBoardParts, writeLocalMed
 import type { BoardMeta } from './boards'
 import { getLazyAssetMap, setLazyAssetMap, upsertLazyAssetEntries, type LazyAssetEntry } from './lazyMedia'
 import { buildPreviewTiers } from './previewTiers'
+import { getBoardThumbnail, saveBoardThumbnail } from './boardThumbnails'
 
 export const CLOUD_CLIENT_ID = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
 	? crypto.randomUUID()
@@ -17,7 +18,7 @@ const blockSize = 4 * 1024 * 1024
 const confirmedMedia = new Map<string, Promise<void>>()
 const mediaConcurrency = 3
 
-export type CloudBoard = { id: string; rev: string; name: string }
+export type CloudBoard = { id: string; rev: string; name: string; coverRev?: string; coverBackground?: string }
 export type CloudTrashBoard = { id: string; name: string; deletedAt: string; expiresAt: number }
 export type CloudNamedVersionSummary = {
 	id: string
@@ -553,6 +554,76 @@ async function fetchCloudPreviewMd(hash: string): Promise<Blob | null> {
 	}
 }
 
+export async function fetchCloudCoverImageBlob(hash: string, type: string, size: number): Promise<Blob | null> {
+	const mime = type.toLowerCase()
+	if (!PREVIEWABLE_IMAGE_MIMES.has(mime)) return null
+	try {
+		const sm = await cloudFetch(previewPath(hash, 'sm'))
+		if (sm.ok) return await sm.blob()
+		const md = await cloudFetch(previewPath(hash, 'md'))
+		if (md.ok) return await md.blob()
+		// Pre-Milestone 2 images have no preview yet; fall back to originals <= 3 MB and backfill previews.
+		if (size > 0 && size <= 3 * 1024 * 1024) {
+			const original = await fetchCloudMediaOriginal(hash, size, type)
+			void ensureCloudPreviews(hash, original, type)
+			return original
+		}
+		return null
+	} catch {
+		return null
+	}
+}
+
+export async function uploadCloudBoardCover(cloudBoardId: string, blob: Blob, background: string): Promise<string | null> {
+	const response = await cloudFetch(`${boardPath(cloudBoardId)}/cover`, {
+		method: 'PUT',
+		headers: {
+			'Content-Type': blob.type || 'image/webp',
+			'X-Board-Background': background || '#f6f6f4',
+		},
+		body: blob,
+	})
+	if (!response.ok) return null
+	const data = await response.json().catch(() => ({})) as { rev?: string }
+	return typeof data.rev === 'string' && data.rev ? data.rev : null
+}
+
+export async function deleteCloudBoardCover(cloudBoardId: string): Promise<void> {
+	await cloudFetch(`${boardPath(cloudBoardId)}/cover`, { method: 'DELETE' }).catch(() => undefined)
+}
+
+export async function fetchCloudBoardCover(
+	cloudBoardId: string,
+	cacheBustRev?: string,
+): Promise<{ blob: Blob; background: string; rev: string } | null> {
+	const suffix = cacheBustRev ? `?v=${encodeURIComponent(cacheBustRev)}` : ''
+	const response = await cloudFetch(`${boardPath(cloudBoardId)}/cover${suffix}`)
+	if (response.status === 404 || !response.ok) return null
+	const blob = await response.blob()
+	if (!blob.size) return null
+	const background = response.headers.get('X-Board-Background')?.trim() || '#f6f6f4'
+	const rev = response.headers.get('Board-Revision')
+		|| response.headers.get('ETag')?.replace(/^(?:W\/)?"/, '').replace(/"$/, '')
+		|| cacheBustRev
+		|| ''
+	return { blob, background, rev }
+}
+
+export async function fetchCloudBoardPayload(
+	cloudBoardId: string,
+): Promise<{ manifest: BackupManifest; hashes: string[]; rev: string } | null> {
+	const response = await cloudFetch(boardPath(cloudBoardId))
+	if (!response.ok) return null
+	const rev = response.headers.get('Board-Revision')
+		|| response.headers.get('ETag')?.replace(/^(?:W\/)?"/, '').replace(/"$/, '')
+		|| ''
+	const { manifest, hashes } = await response.json() as { manifest?: BackupManifest; hashes?: string[] }
+	if (!manifest || !Array.isArray(hashes) || !Array.isArray(manifest.media) || hashes.length !== manifest.media.length) {
+		return null
+	}
+	return { manifest, hashes, rev }
+}
+
 export async function getCloudLicense(): Promise<string | null> {
 	const response = await requireSuccess(await cloudFetch(`${workspaceBase}license`))
 	return (await response.json()).license
@@ -797,6 +868,11 @@ export async function pullCloudBoard(
 
 	const local = await restoreBoardParts(manifest, async (_entry, index) => blobs[index], () => true, { allowLazySizes: true })
 	setLazyAssetMap(local.persistenceKey, lazyEntries)
+	// Reuse the already-cached cloud cover immediately so Home & header avatar never flash blank.
+	const cachedCover = await getBoardThumbnail(`cloud:${remote.id}`).catch(() => null)
+	if (cachedCover) {
+		await saveBoardThumbnail(local.id, cachedCover).catch(() => undefined)
+	}
 	return { ...local, cloudDirty: null, cloud: { id: remote.id, rev } }
 }
 

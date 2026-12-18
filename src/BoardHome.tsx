@@ -320,16 +320,28 @@ export function BoardHomeScreen({
 		</article>
 	}
 
-	const remoteCard = (remote: CloudBoard) => <article className="x4-card" key={`cloud-${remote.id}`}>
-		<button className="x4-card-open" type="button" disabled={cloudBusy} aria-label={`Open ${remote.name} from the cloud`} onClick={() => onOpenRemote(remote)}>
-			<span className="x4-thumb"><span className="x4-thumb-empty"><Cloud size={15} /> In the cloud</span></span>
-		</button>
-		<div className="x4-card-caption"><div className="x4-card-copy"><b>{remote.name}</b><small>Cloud · not on this device yet</small></div>
-			{view === 'list' && <><span className="x4-list-cell">—</span><span className="x4-list-cell">—</span><span className="x4-list-cell">—</span></>}
-		</div>
-	</article>
+	const remoteCard = (remote: CloudBoard) => {
+		const thumb = thumbnails[`cloud:${remote.id}`]
+		return <article className="x4-card" key={`cloud-${remote.id}`}>
+			<button className="x4-card-open" type="button" disabled={cloudBusy} aria-label={`Open ${remote.name} from the cloud`} onClick={() => onOpenRemote(remote)}>
+				<span className="x4-thumb" style={thumb ? { background: thumb.background } : remote.coverBackground ? { background: remote.coverBackground } : undefined}>
+					{thumb
+						? <>
+							<img src={thumb.url} alt="" draggable={false} />
+							{view === 'grid' && <span className="x4-cloud-badge"><Cloud size={12} />Cloud</span>}
+						</>
+						: <span className="x4-thumb-empty"><Cloud size={15} /> In the cloud</span>}
+				</span>
+			</button>
+			<div className="x4-card-caption"><div className="x4-card-copy"><b title={remote.name}>{remote.name}</b><small>Cloud · not on this device yet</small></div>
+				{view === 'list' && <><span className="x4-list-cell">—</span><span className="x4-list-cell">—</span><span className="x4-list-cell">—</span></>}
+			</div>
+		</article>
+	}
 
 	const searching = needle.length > 0
+	const totalBoards = boards.length + cloudBoards.length
+	const shownTotal = shown.length + remotes.length
 	return <main className="home-shell x4-home">
 		<header className="x4-appbar">
 			<BoardLogo name="Board" />
@@ -367,7 +379,7 @@ export function BoardHomeScreen({
 			<div className="x4-home-head">
 				<h1 className="x4-h1">Boards</h1>
 				<span className="x4-sub">
-					{searching ? `${shown.length} of ${boards.length} boards` : `${boards.length.toLocaleString()} ${boards.length === 1 ? 'board' : 'boards'}`}
+					{searching ? `${shownTotal} of ${totalBoards} ${totalBoards === 1 ? 'board' : 'boards'}` : `${totalBoards.toLocaleString()} ${totalBoards === 1 ? 'board' : 'boards'}`}
 					{!searching && anyCount ? ` · ${totalItems.toLocaleString()} ${totalItems === 1 ? 'item' : 'items'}` : ''}
 				</span>
 				<div className="x4-home-right">

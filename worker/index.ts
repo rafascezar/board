@@ -49,9 +49,9 @@ function corsHeadersFor(request: Request, url: URL): Headers {
 	if (origin && (origin === url.origin || ALLOWED_CROSS_ORIGINS.has(origin))) {
 		headers.set('Access-Control-Allow-Origin', origin)
 		headers.set('Vary', 'Origin')
-		headers.set('Access-Control-Allow-Headers', 'Authorization, Content-Type, Board-Base-Revision, If-Match, X-Board-Client-Id')
+		headers.set('Access-Control-Allow-Headers', 'Authorization, Content-Type, Board-Base-Revision, If-Match, X-Board-Client-Id, X-Board-Background')
 		headers.set('Access-Control-Allow-Methods', 'GET, HEAD, POST, PUT, DELETE, OPTIONS')
-		headers.set('Access-Control-Expose-Headers', 'Board-Revision, ETag')
+		headers.set('Access-Control-Expose-Headers', 'Board-Revision, ETag, X-Board-Background')
 		if (origin === url.origin) {
 			headers.set('Access-Control-Allow-Credentials', 'true')
 		}
@@ -623,6 +623,7 @@ async function deleteR2Prefix(bucket: R2Bucket, prefix: string): Promise<number>
 
 async function purgeBoardData(bucket: R2Bucket, root: string, boardId: string): Promise<void> {
 	await bucket.delete(`${root}boards/${boardId}`)
+	await bucket.delete(`${root}covers/${boardId}`)
 	await deleteR2Prefix(bucket, `${root}boards/${boardId}/revisions/`)
 	await deleteR2Prefix(bucket, `${root}versions/${boardId}/`)
 }
@@ -817,6 +818,46 @@ async function handleWorkspace(
 		return jsonResponse(result, 200, cors)
 	}
 
+	// --- Board cover thumbnail: /api/workspace/boards/<id>/cover ---
+	if (kind === 'boards' && id && BOARD_ID.test(id) && sub === 'cover' && !subId) {
+		const coverKey = `${root}covers/${id}`
+		if (request.method === 'GET' || request.method === 'HEAD') {
+			const object = request.method === 'HEAD' ? await env.BUCKET.head(coverKey) : await env.BUCKET.get(coverKey)
+			const headers = new Headers(cors)
+			headers.set('ETag', object?.httpEtag ?? '')
+			headers.set('Board-Revision', object?.etag ?? '')
+			headers.set('Cache-Control', 'private, no-cache')
+			headers.set('Content-Type', object?.httpMetadata?.contentType || 'image/webp')
+			if (object?.customMetadata?.background) {
+				headers.set('X-Board-Background', object.customMetadata.background)
+			}
+			const body = request.method === 'HEAD' ? null : (object as R2ObjectBody | null)?.body ?? null
+			return new Response(body, { status: object ? 200 : 404, headers })
+		}
+		if (request.method === 'PUT') {
+			const contentType = (request.headers.get('Content-Type') || 'image/webp').split(';')[0].trim().toLowerCase()
+			if (contentType !== 'image/webp' && contentType !== 'image/jpeg' && contentType !== 'image/png') {
+				return jsonResponse({ error: 'Unsupported cover image type.' }, 415, cors)
+			}
+			const rawBytes = await request.arrayBuffer()
+			if (rawBytes.byteLength === 0 || rawBytes.byteLength > 512 * 1024) {
+				return jsonResponse({ error: 'Cover image must be between 1 byte and 512 KB.' }, 400, cors)
+			}
+			const rawBg = (request.headers.get('X-Board-Background') || '#f6f6f4').trim()
+			const background = /^#[0-9a-fA-F]{3,8}$/.test(rawBg) ? rawBg : '#f6f6f4'
+			const stored = await env.BUCKET.put(coverKey, rawBytes, {
+				httpMetadata: { contentType },
+				customMetadata: { background },
+			})
+			return jsonResponse({ saved: true, rev: stored?.etag ?? '' }, 200, cors)
+		}
+		if (request.method === 'DELETE') {
+			await env.BUCKET.delete(coverKey)
+			return jsonResponse({ deleted: true }, 200, cors)
+		}
+		return jsonResponse({ error: 'Method not allowed.' }, 405, cors)
+	}
+
 	// --- Named version snapshots (Milestone 4): /api/workspace/boards/<id>/versions[/<versionId>] ---
 	if (kind === 'boards' && id && BOARD_ID.test(id) && sub === 'versions') {
 		const versionPrefix = `${root}versions/${id}/`
@@ -915,11 +956,32 @@ async function handleWorkspace(
 		return jsonResponse({ error: 'Unknown version route.' }, 404, cors)
 	}
 
-	// --- Board listing (excludes 30-day trashed boards, returns trashedIds for cross-device sync) ---
+	// --- Board listing (excludes 30-day trashed boards, returns trashedIds and cover metadata) ---
 	if (kind === 'boards' && !id && request.method === 'GET') {
-		const trashed = await workspace.listTrashedBoards()
+		const [trashed, covers] = await Promise.all([
+			workspace.listTrashedBoards(),
+			(async () => {
+				const map = new Map<string, { rev: string; background?: string }>()
+				let c: string | undefined
+				do {
+					const page = await env.BUCKET.list({
+						prefix: `${root}covers/`,
+						include: ['customMetadata'],
+						cursor: c,
+					})
+					for (const item of page.objects) {
+						const boardId = item.key.slice(`${root}covers/`.length)
+						if (BOARD_ID.test(boardId)) {
+							map.set(boardId, { rev: item.etag, background: item.customMetadata?.background })
+						}
+					}
+					c = page.truncated ? page.cursor : undefined
+				} while (c)
+				return map
+			})(),
+		])
 		const trashedSet = new Set(trashed.map((t) => t.id))
-		const boards: Array<{ id: string; rev: string; name: string }> = []
+		const boards: Array<{ id: string; rev: string; name: string; coverRev?: string; coverBackground?: string }> = []
 		let cursor: string | undefined
 		do {
 			const page = await env.BUCKET.list({
@@ -930,7 +992,13 @@ async function handleWorkspace(
 			for (const item of page.objects) {
 				const boardId = item.key.slice(`${root}boards/`.length)
 				if (BOARD_ID.test(boardId) && item.customMetadata?.name && !trashedSet.has(boardId)) {
-					boards.push({ id: boardId, rev: item.etag, name: item.customMetadata.name })
+					const cover = covers.get(boardId)
+					boards.push({
+						id: boardId,
+						rev: item.etag,
+						name: item.customMetadata.name,
+						...(cover ? { coverRev: cover.rev, coverBackground: cover.background } : {}),
+					})
 				}
 			}
 			cursor = page.truncated ? page.cursor : undefined

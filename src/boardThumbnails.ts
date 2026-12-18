@@ -8,6 +8,7 @@
 import type { Editor, TLAssetId, TLShape } from 'tldraw'
 import { boardThemes } from './BoardGuides'
 import { getAssetMediaHash, getCachedPreviewBlob } from './desktopMedia'
+import type { BackupManifest } from './boardBackup'
 
 const DB_NAME = 'board.thumbnails.v1'
 const STORE = 'thumbs'
@@ -51,7 +52,20 @@ async function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) =>
 }
 
 /** A stored thumbnail plus the board colour behind it, so Home can letterbox it seamlessly. */
-export type BoardThumbnail = { blob: Blob; background: string }
+export type BoardThumbnail = { blob: Blob; background: string; coverRev?: string }
+
+export async function getBoardThumbnail(id: string): Promise<BoardThumbnail | null> {
+	const entry = await run<BoardThumbnail | undefined>('readonly', (store) => store.get(id)).catch(() => undefined)
+	return entry?.blob instanceof Blob ? entry : null
+}
+
+export async function saveBoardThumbnail(id: string, entry: BoardThumbnail): Promise<void> {
+	await run('readwrite', (store) => store.put(entry, id))
+}
+
+export async function deleteBoardThumbnail(id: string): Promise<void> {
+	await run('readwrite', (store) => store.delete(id)).catch(() => undefined)
+}
 
 export async function loadBoardThumbnails(ids: string[]): Promise<Map<string, BoardThumbnail>> {
 	const found = new Map<string, BoardThumbnail>()
@@ -60,6 +74,34 @@ export async function loadBoardThumbnails(ids: string[]): Promise<Map<string, Bo
 		if (entry?.blob instanceof Blob) found.set(id, entry)
 	}))
 	return found
+}
+
+async function decodeThumbBitmap(blob: Blob, max: number): Promise<ImageBitmap> {
+	const probe = await createImageBitmap(blob)
+	const ratio = Math.min(1, max / Math.max(probe.width, probe.height))
+	if (ratio < 1) {
+		try {
+			const resized = await createImageBitmap(probe, {
+				resizeWidth: Math.max(1, Math.round(probe.width * ratio)),
+				resizeHeight: Math.max(1, Math.round(probe.height * ratio)),
+				resizeQuality: 'medium',
+			})
+			probe.close()
+			return resized
+		} catch {
+			// Safari/WebKit builds that reject resize options on ImageBitmap can draw the full bitmap directly.
+			return probe
+		}
+	}
+	return probe
+}
+
+async function encodeThumbnailBlob(canvas: HTMLCanvasElement): Promise<Blob | null> {
+	const webp = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.86))
+	if (webp && webp.type === 'image/webp') return webp
+	// Safari/iOS WebKit falls back to large PNG when asked for WebP; use compact JPEG instead.
+	const jpeg = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.84))
+	return jpeg ?? webp
 }
 
 // ---- Capture ---------------------------------------------------------------------------
@@ -151,15 +193,7 @@ async function loadImages(editor: Editor, items: Item[]) {
 				}
 				if (!blob) continue
 				const max = source.tier === 'sm' ? 96 : 384
-				const probe = await createImageBitmap(blob)
-				const ratio = Math.min(1, max / Math.max(probe.width, probe.height))
-				if (ratio < 1) {
-					const resized = await createImageBitmap(probe, { resizeWidth: Math.max(1, Math.round(probe.width * ratio)), resizeHeight: Math.max(1, Math.round(probe.height * ratio)), resizeQuality: 'medium' })
-					probe.close()
-					bitmaps.set(source.assetId + source.tier, resized)
-				} else {
-					bitmaps.set(source.assetId + source.tier, probe)
-				}
+				bitmaps.set(source.assetId + source.tier, await decodeThumbBitmap(blob, max))
 			} catch {
 				// An image that can't be read is drawn as a tonal block instead.
 			}
@@ -246,21 +280,231 @@ function draw(items: Item[], bitmaps: Map<string, ImageBitmap>, background: stri
 }
 
 /** Renders and stores a thumbnail for the editor's current page. Empty boards have none. */
-export async function captureBoardThumbnail(editor: Editor, boardId: string, dark: boolean): Promise<boolean> {
+export async function captureBoardThumbnail(
+	editor: Editor,
+	boardId: string,
+	dark: boolean,
+): Promise<{ changed: boolean; entry: BoardThumbnail | null }> {
 	const plan = planThumbnail(editor, dark)
 	if (!plan) {
 		await run('readwrite', (store) => store.delete(boardId)).catch(() => undefined)
-		return true
+		return { changed: true, entry: null }
 	}
 	const bitmaps = await loadImages(editor, plan.items)
 	try {
 		const canvas = draw(plan.items, bitmaps, plan.background, plan.dark)
-		if (!canvas) return false
-		const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.86))
-		if (!blob) return false
+		if (!canvas) return { changed: false, entry: null }
+		const blob = await encodeThumbnailBlob(canvas)
+		if (!blob) return { changed: false, entry: null }
 		const entry: BoardThumbnail = { blob, background: plan.background }
 		await run('readwrite', (store) => store.put(entry, boardId))
-		return true
+		return { changed: true, entry }
+	} finally {
+		for (const bitmap of bitmaps.values()) bitmap.close()
+	}
+}
+
+type ManifestRecord = {
+	id: string
+	typeName?: string
+	type?: string
+	parentId?: string
+	index?: string
+	x?: number
+	y?: number
+	rotation?: number
+	props?: Record<string, unknown>
+}
+
+function mulMatrix(p: Matrix, c: Matrix): Matrix {
+	return {
+		a: p.a * c.a + p.c * c.b,
+		b: p.b * c.a + p.d * c.b,
+		c: p.a * c.c + p.c * c.d,
+		d: p.b * c.c + p.d * c.d,
+		e: p.a * c.e + p.c * c.f + p.e,
+		f: p.b * c.e + p.d * c.f + p.f,
+	}
+}
+
+function localMatrix(x: number, y: number, rotation: number): Matrix {
+	const cos = Math.cos(rotation)
+	const sin = Math.sin(rotation)
+	return { a: cos, b: sin, c: -sin, d: cos, e: x, f: y }
+}
+
+/**
+ * Generates a schematic 640×320 cover directly from a cloud board manifest (without opening tldraw)
+ * so pre-existing cloud boards without an uploaded R2 cover still show real covers on first load.
+ */
+export async function renderCoverFromCloudManifest(
+	manifest: BackupManifest,
+	hashes: string[],
+	fetchImageBlob: (hash: string, type: string, size: number) => Promise<Blob | null>,
+): Promise<BoardThumbnail | null> {
+	const store = manifest.document?.store as Record<string, ManifestRecord> | undefined
+	if (!store) return null
+	const records = Object.values(store)
+	const pages = records
+		.filter((rec) => rec.typeName === 'page')
+		.sort((a, b) => String(a.index ?? '').localeCompare(String(b.index ?? '')))
+	const firstPage = pages[0]
+	if (!firstPage) return null
+
+	const byId = new Map<string, ManifestRecord>()
+	for (const rec of records) byId.set(rec.id, rec)
+
+	const worldCache = new Map<string, Matrix>()
+	const onFirstPage = (rec: ManifestRecord): boolean => {
+		let cur: ManifestRecord | undefined = rec
+		let depth = 0
+		while (cur && depth < 16) {
+			if (cur.parentId === firstPage.id) return true
+			if (!cur.parentId || cur.parentId.startsWith('page:')) return false
+			cur = byId.get(cur.parentId)
+			depth++
+		}
+		return false
+	}
+	const getWorld = (rec: ManifestRecord): Matrix => {
+		const cached = worldCache.get(rec.id)
+		if (cached) return cached
+		const own = localMatrix(Number(rec.x) || 0, Number(rec.y) || 0, Number(rec.rotation) || 0)
+		const parent = rec.parentId && !rec.parentId.startsWith('page:') ? byId.get(rec.parentId) : undefined
+		const m = parent ? mulMatrix(getWorld(parent), own) : own
+		worldCache.set(rec.id, m)
+		return m
+	}
+
+	const shapeRecords = records
+		.filter((rec) => rec.typeName === 'shape' && rec.type !== 'group' && onFirstPage(rec))
+		.sort((a, b) => String(a.index ?? '').localeCompare(String(b.index ?? '')))
+	if (!shapeRecords.length) return null
+
+	const mediaByAssetId = new Map<string, { hash: string; type: string; size: number }>()
+	if (Array.isArray(manifest.media)) {
+		for (let i = 0; i < manifest.media.length; i++) {
+			const entry = manifest.media[i]
+			const hash = hashes[i]
+			if (entry?.id && hash) mediaByAssetId.set(entry.id, { hash, type: entry.type, size: entry.size })
+		}
+	}
+
+	const measured = shapeRecords.map((rec) => {
+		const props = rec.props ?? {}
+		const defaultSize = rec.type === 'note' ? 200 : rec.type === 'text' ? 180 : 120
+		const w = Math.max(1, Number(props.w) || defaultSize)
+		const h = Math.max(1, Number(props.h) || (rec.type === 'text' ? 40 : defaultSize))
+		const m = getWorld(rec)
+		const corners = [
+			[m.e, m.f],
+			[m.a * w + m.e, m.b * w + m.f],
+			[m.c * h + m.e, m.d * h + m.f],
+			[m.a * w + m.c * h + m.e, m.b * w + m.d * h + m.f],
+		]
+		let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+		for (const [cx, cy] of corners) {
+			if (cx < minX) minX = cx
+			if (cy < minY) minY = cy
+			if (cx > maxX) maxX = cx
+			if (cy > maxY) maxY = cy
+		}
+		return { rec, props, w, h, m, area: w * h, minX, minY, maxX, maxY }
+	})
+
+	let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+	for (const entry of measured) {
+		if (entry.minX < minX) minX = entry.minX
+		if (entry.minY < minY) minY = entry.minY
+		if (entry.maxX > maxX) maxX = entry.maxX
+		if (entry.maxY > maxY) maxY = entry.maxY
+	}
+	const boundsW = maxX - minX
+	const boundsH = maxY - minY
+	if (!Number.isFinite(boundsW) || !Number.isFinite(boundsH) || boundsW <= 0 || boundsH <= 0) return null
+
+	const usableW = WIDTH * (1 - PADDING * 2)
+	const usableH = HEIGHT * (1 - PADDING * 2)
+	const scale = Math.min(usableW / boundsW, usableH / boundsH)
+	const offsetX = (WIDTH - boundsW * scale) / 2 - minX * scale
+	const offsetY = (HEIGHT - boundsH * scale) / 2 - minY * scale
+	const colors = boardThemes.default.colors.light as unknown as Record<string, { noteFill?: string } | undefined>
+
+	const keep = new Set(
+		[...measured]
+			.sort((a, b) => b.area - a.area)
+			.slice(0, MAX_ITEMS)
+			.map((entry) => entry.rec.id),
+	)
+
+	const items: Item[] = []
+	const neededImages = new Map<string, { assetId: TLAssetId; hash: string; type: string; size: number; tier: 'sm' | 'md' }>()
+	for (const entry of measured) {
+		if (!keep.has(entry.rec.id)) continue
+		const m = entry.m
+		const transform: Matrix = {
+			a: m.a * scale, b: m.b * scale, c: m.c * scale, d: m.d * scale,
+			e: m.e * scale + offsetX, f: m.f * scale + offsetY,
+		}
+		const base = { transform, w: entry.w, h: entry.h }
+		const drawnSize = Math.max(entry.w, entry.h) * scale
+		switch (entry.rec.type) {
+			case 'image': {
+				const assetId = entry.props.assetId as TLAssetId | null
+				const media = assetId ? mediaByAssetId.get(assetId) : undefined
+				const crop = entry.props.crop as { topLeft: { x: number; y: number }; bottomRight: { x: number; y: number } } | null
+				if (!assetId || !media) { items.push({ ...base, kind: 'other' }); break }
+				const tier: 'sm' | 'md' = drawnSize <= 96 ? 'sm' : 'md'
+				neededImages.set(assetId + tier, { assetId, hash: media.hash, type: media.type, size: media.size, tier })
+				items.push({
+					...base,
+					kind: 'image',
+					image: { assetId, hash: media.hash, tier },
+					crop: crop ? {
+						x: crop.topLeft.x,
+						y: crop.topLeft.y,
+						w: crop.bottomRight.x - crop.topLeft.x,
+						h: crop.bottomRight.y - crop.topLeft.y,
+					} : undefined,
+				})
+				break
+			}
+			case 'video': items.push({ ...base, kind: 'video' }); break
+			case 'note': items.push({ ...base, kind: 'note', fill: colors[String(entry.props.color)]?.noteFill ?? '#fde68a' }); break
+			case 'frame': items.push({ ...base, kind: 'frame' }); break
+			case 'text': items.push({ ...base, kind: 'text' }); break
+			case 'geo': items.push({ ...base, kind: 'geo' }); break
+			case 'board-link': items.push({ ...base, kind: 'link' }); break
+			default: items.push({ ...base, kind: 'other' }); break
+		}
+	}
+
+	const sources = [...neededImages.values()]
+	const bitmaps = new Map<string, ImageBitmap>()
+	const deadline = Date.now() + IMAGE_BUDGET_MS
+	let next = 0
+	const worker = async () => {
+		while (next < sources.length && Date.now() < deadline) {
+			const source = sources[next++]
+			try {
+				let blob = await getCachedPreviewBlob(source.hash, source.tier)
+				if (!blob) blob = await fetchImageBlob(source.hash, source.type, source.size)
+				if (!blob) continue
+				bitmaps.set(source.assetId + source.tier, await decodeThumbBitmap(blob, source.tier === 'sm' ? 96 : 384))
+			} catch {
+				// Fall back to tonal block if an image cannot be decoded.
+			}
+		}
+	}
+	await Promise.all(Array.from({ length: Math.min(IMAGE_CONCURRENCY, sources.length) }, worker))
+
+	const background = '#f6f6f4'
+	try {
+		const canvas = draw(items, bitmaps, background, false)
+		if (!canvas) return null
+		const blob = await encodeThumbnailBlob(canvas)
+		if (!blob) return null
+		return { blob, background }
 	} finally {
 		for (const bitmap of bitmaps.values()) bitmap.close()
 	}
@@ -270,14 +514,20 @@ export async function captureBoardThumbnail(editor: Editor, boardId: string, dar
  * Keeps a board's thumbnail current: once shortly after opening, then after edits settle.
  * `flush` runs a pending capture right away (used when leaving the board).
  */
-export function createThumbnailScheduler(editor: Editor, boardId: string, isDark: () => boolean, onSaved?: () => void, delay = 2000) {
+export function createThumbnailScheduler(
+	editor: Editor,
+	boardId: string,
+	isDark: () => boolean,
+	onSaved?: (entry: BoardThumbnail | null) => void,
+	delay = 2000,
+) {
 	let timer: ReturnType<typeof setTimeout> | undefined
 	let running: Promise<void> | null = null
 	const capture = () => {
 		timer = undefined
 		if (running) return running
 		running = captureBoardThumbnail(editor, boardId, isDark())
-			.then((saved) => { if (saved) onSaved?.() })
+			.then(({ changed, entry }) => { if (changed) onSaved?.(entry) })
 			.catch((error: unknown) => console.warn('Could not save the board thumbnail:', error))
 			.finally(() => { running = null })
 		return running

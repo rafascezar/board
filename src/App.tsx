@@ -9,6 +9,10 @@ import { BoardHomeScreen, BoardLogo, InlineName, saveItemCount, useBoardPresence
 import {
 	CloudAuthError,
 	CloudRevisionConflict,
+	deleteCloudBoardCover,
+	fetchCloudBoardCover,
+	fetchCloudBoardPayload,
+	fetchCloudCoverImageBlob,
 	fetchCloudMediaOriginal,
 	getCloudLicense,
 	isRemoteTokenClient,
@@ -20,6 +24,7 @@ import {
 	pushCloudBoard,
 	saveCloudLicense,
 	trashCloudBoard,
+	uploadCloudBoardCover,
 	type CloudBoard,
 } from './workspaceSync'
 import { CloudAuthDialog } from './CloudAuthDialog'
@@ -62,7 +67,13 @@ import {
 import { UnfinishedImportBar } from './UnfinishedImportBar'
 import { getVersionAssetIds, saveVersion } from './boardVersions'
 import { VersionHistoryPanel, useAutoVersions } from './VersionHistory'
-import { createThumbnailScheduler, loadBoardThumbnails } from './boardThumbnails'
+import {
+	createThumbnailScheduler,
+	getBoardThumbnail,
+	loadBoardThumbnails,
+	renderCoverFromCloudManifest,
+	saveBoardThumbnail,
+} from './boardThumbnails'
 import { Button } from './components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './components/ui/dialog'
 import { BoardConfirmDialog } from './components/BoardActionDialog'
@@ -194,6 +205,8 @@ function getMiroBoardId(value: string) {
 function App() {
 	const editorRef = useRef<Editor | null>(null)
 	const thumbnailsRef = useRef<ReturnType<typeof createThumbnailScheduler> | null>(null)
+	const coverSyncInFlightRef = useRef<Set<string>>(new Set())
+	const coverManifestTriedRef = useRef<Set<string>>(new Set())
 	const [thumbnails, setThumbnails] = useState<Record<string, { url: string; background: string }>>({})
 	const [thumbnailRevision, setThumbnailRevision] = useState(0)
 	const [editor, setEditor] = useState<Editor | null>(null)
@@ -380,12 +393,29 @@ function App() {
 						setCloudProgress(completed < total ? `${board.name} · Media ${completed}/${total}` : `Saving ${board.name}…`)
 					})
 					const index = remote.findIndex((item) => item.id === link.id)
-					const summary = { id: link.id, rev: link.rev, name: link.name }
+					const existingRemote = index >= 0 ? remote[index] : undefined
+					const summary: CloudBoard = {
+						id: link.id,
+						rev: link.rev,
+						name: link.name,
+						...(existingRemote?.coverRev ? { coverRev: existingRemote.coverRev, coverBackground: existingRemote.coverBackground } : {}),
+					}
 					if (index < 0) remote.push(summary)
 					else remote[index] = summary
 					commitBoards(loadBoards().map((item) => item.id === board.id ? {
 						...item, cloud: { id: link.id, rev: link.localRev ?? link.rev }, cloudConflict: false, cloudDirty: item.cloudDirty === board.cloudDirty ? null : item.cloudDirty,
 					} : item))
+					// Ensure a freshly pushed board uploads its cover to R2 so other devices see it right away.
+					void getBoardThumbnail(board.id).then(async (localThumb) => {
+						if (!localThumb) return
+						if (existingRemote?.coverRev && localThumb.coverRev === existingRemote.coverRev) return
+						const coverRev = await uploadCloudBoardCover(link.id, localThumb.blob, localThumb.background)
+						if (coverRev) {
+							const stamped = { ...localThumb, coverRev }
+							await saveBoardThumbnail(board.id, stamped).catch(() => undefined)
+							await saveBoardThumbnail(`cloud:${link.id}`, stamped).catch(() => undefined)
+						}
+					}).catch(() => undefined)
 				} catch (error) {
 					if (error instanceof CloudRevisionConflict || (error instanceof Error && error.message === 'Invalid workspace revision.')) {
 						commitBoards(loadBoards().map((item) => item.id === board.id ? { ...item, cloudConflict: 1 } : item))
@@ -440,6 +470,7 @@ function App() {
 									if (toPut.length > 0) mountedEditor.store.put(toPut)
 									if (toRemove.length > 0) mountedEditor.store.remove(toRemove)
 								})
+								thumbnailsRef.current?.schedule()
 							}
 							commitBoards(loadBoards().map((item) => item.id === openId ? {
 								...item,
@@ -915,11 +946,28 @@ function App() {
 
 	useAutoVersions(editor, activeBoard?.id)
 
-	// Home thumbnails: capture shortly after opening, after edits settle, and when leaving.
+	// Home thumbnails: capture shortly after opening, after edits settle, and when leaving,
+	// and sync the cover to Cloudflare R2 so Web, iPhone, and Desktop show it on first load.
 	useEffect(() => {
 		if (!editor || !activeBoardId) return
 		const thumbnails = createThumbnailScheduler(editor, activeBoardId, () => editor.user.getIsDarkMode(),
-			() => setThumbnailRevision((n) => n + 1))
+			(entry) => {
+				setThumbnailRevision((n) => n + 1)
+				if (!cloudReady) return
+				const current = loadBoards().find((b) => b.id === activeBoardId)
+				const cloudId = current?.cloud?.id
+				if (!cloudId) return
+				if (!entry) {
+					void deleteCloudBoardCover(cloudId)
+					return
+				}
+				void uploadCloudBoardCover(cloudId, entry.blob, entry.background).then(async (coverRev) => {
+					if (!coverRev) return
+					const stamped = { ...entry, coverRev }
+					await saveBoardThumbnail(activeBoardId, stamped).catch(() => undefined)
+					await saveBoardThumbnail(`cloud:${cloudId}`, stamped).catch(() => undefined)
+				}).catch(() => undefined)
+			})
 		thumbnailsRef.current = thumbnails
 		thumbnails.schedule()
 		const stop = editor.store.listen(() => thumbnails.schedule(), { scope: 'document', source: 'user' })
@@ -929,7 +977,7 @@ function App() {
 			thumbnails.dispose()
 			if (thumbnailsRef.current === thumbnails) thumbnailsRef.current = null
 		}
-	}, [editor, activeBoardId])
+	}, [editor, activeBoardId, cloudReady])
 	useEffect(() => { thumbnailsRef.current?.schedule() }, [darkBoard])
 
 	// Home shows each board's item count and marks boards open in another window.
@@ -948,18 +996,34 @@ function App() {
 		return () => { stop(); if (timer !== undefined) { clearTimeout(timer); count() } }
 	}, [editor, activeBoardId])
 
-	// Load stored thumbnails whenever Home is showing.
+	// Load stored thumbnails for both local and cloud boards (kept alive for Home cards and board header avatar).
 	useEffect(() => {
-		if (activeBoardId) return
 		let cancelled = false
 		const urls: string[] = []
-		void loadBoardThumbnails(boards.map((board) => board.id)).then((found) => {
+		const keys = new Set<string>(boards.map((board) => board.id))
+		for (const remote of cloudBoards) keys.add(`cloud:${remote.id}`)
+		for (const board of boards) {
+			if (board.cloud?.id) keys.add(`cloud:${board.cloud.id}`)
+		}
+		void loadBoardThumbnails([...keys]).then((found) => {
 			if (cancelled) return
 			const next: Record<string, { url: string; background: string }> = {}
-			for (const [id, { blob, background }] of found) {
-				const url = URL.createObjectURL(blob)
+			const urlFor = (key: string) => {
+				const entry = found.get(key)
+				if (!entry) return null
+				const url = URL.createObjectURL(entry.blob)
 				urls.push(url)
-				next[id] = { url, background }
+				return { url, background: entry.background }
+			}
+			for (const key of found.keys()) {
+				const item = urlFor(key)
+				if (item) next[key] = item
+			}
+			// If a local board has a cloud link but no local cover yet, show its synced cloud cover right away.
+			for (const board of boards) {
+				if (!next[board.id] && board.cloud?.id && next[`cloud:${board.cloud.id}`]) {
+					next[board.id] = next[`cloud:${board.cloud.id}`]
+				}
 			}
 			setThumbnails(next)
 		})
@@ -967,7 +1031,92 @@ function App() {
 			cancelled = true
 			for (const url of urls) URL.revokeObjectURL(url)
 		}
-	}, [activeBoardId, boards, thumbnailRevision])
+	}, [boards, cloudBoards, thumbnailRevision])
+
+	// Sync cloud board covers in the background so Web, iPhone, and Desktop show covers on first load
+	// even for remote boards not yet pulled or pre-existing boards without an uploaded R2 cover yet.
+	useEffect(() => {
+		if (!cloudReady || cloudBoards.length === 0) return
+		let cancelled = false
+		const run = async () => {
+			const queue = [...cloudBoards]
+			let idx = 0
+			const worker = async () => {
+				while (idx < queue.length && !cancelled) {
+					const remote = queue[idx++]
+					const flightKey = `${remote.id}:${remote.coverRev ?? remote.rev}`
+					if (coverSyncInFlightRef.current.has(flightKey)) continue
+					coverSyncInFlightRef.current.add(flightKey)
+					try {
+						const localBoard = loadBoards().find((b) => b.cloud?.id === remote.id)
+						const cloudKey = `cloud:${remote.id}`
+						const [cachedCloud, cachedLocal] = await Promise.all([
+							getBoardThumbnail(cloudKey),
+							localBoard ? getBoardThumbnail(localBoard.id) : Promise.resolve(null),
+						])
+						if (cancelled) return
+
+						if (remote.coverRev) {
+							const hasLatestCloud = cachedCloud?.coverRev === remote.coverRev
+							const hasLatestLocal = !localBoard || cachedLocal?.coverRev === remote.coverRev
+							if (hasLatestCloud && hasLatestLocal) continue
+							if (hasLatestCloud && localBoard && !cachedLocal) {
+								await saveBoardThumbnail(localBoard.id, cachedCloud).catch(() => undefined)
+								if (!cancelled) setThumbnailRevision((n) => n + 1)
+								continue
+							}
+							const downloaded = await fetchCloudBoardCover(remote.id, remote.coverRev)
+							if (!downloaded || cancelled) continue
+							const entry = { blob: downloaded.blob, background: downloaded.background, coverRev: downloaded.rev || remote.coverRev }
+							await saveBoardThumbnail(cloudKey, entry).catch(() => undefined)
+							if (localBoard && (!cachedLocal || !localBoard.cloudDirty)) {
+								await saveBoardThumbnail(localBoard.id, entry).catch(() => undefined)
+							}
+							if (!cancelled) setThumbnailRevision((n) => n + 1)
+							continue
+						}
+
+						// No R2 cover uploaded yet for this board: backfill from local thumbnail if present.
+						if (cachedLocal) {
+							const rev = await uploadCloudBoardCover(remote.id, cachedLocal.blob, cachedLocal.background)
+							const stamped = rev ? { ...cachedLocal, coverRev: rev } : cachedLocal
+							await saveBoardThumbnail(cloudKey, stamped).catch(() => undefined)
+							if (localBoard && rev) await saveBoardThumbnail(localBoard.id, stamped).catch(() => undefined)
+							if (!cancelled) setThumbnailRevision((n) => n + 1)
+							continue
+						}
+
+						// Fresh device + pre-existing cloud board with no R2 cover yet:
+						// synthesize a schematic cover from the lightweight board manifest + small previews,
+						// cache locally, display immediately, and upload to R2 for all devices.
+						const attemptKey = `${remote.id}:${remote.rev}`
+						if (cachedCloud || coverManifestTriedRef.current.has(attemptKey)) continue
+						coverManifestTriedRef.current.add(attemptKey)
+						const payload = await fetchCloudBoardPayload(remote.id)
+						if (!payload || cancelled) continue
+						const generated = await renderCoverFromCloudManifest(payload.manifest, payload.hashes, fetchCloudCoverImageBlob)
+						if (!generated || cancelled) continue
+						await saveBoardThumbnail(cloudKey, generated).catch(() => undefined)
+						if (localBoard) await saveBoardThumbnail(localBoard.id, generated).catch(() => undefined)
+						if (!cancelled) setThumbnailRevision((n) => n + 1)
+						const rev = await uploadCloudBoardCover(remote.id, generated.blob, generated.background)
+						if (rev) {
+							const stamped = { ...generated, coverRev: rev }
+							await saveBoardThumbnail(cloudKey, stamped).catch(() => undefined)
+							if (localBoard) await saveBoardThumbnail(localBoard.id, stamped).catch(() => undefined)
+						}
+					} catch {
+						// Cover sync is best-effort; never interrupt Home or board editing.
+					} finally {
+						coverSyncInFlightRef.current.delete(flightKey)
+					}
+				}
+			}
+			await Promise.all(Array.from({ length: Math.min(3, queue.length) }, worker))
+		}
+		void run()
+		return () => { cancelled = true }
+	}, [cloudReady, cloudBoards, boards])
 
 	useEffect(() => {
 		if (!editor || focusShapeId) return
