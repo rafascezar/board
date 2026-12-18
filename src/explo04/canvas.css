@@ -68,3 +68,10 @@
 .x4-crop-grid { position: fixed; pointer-events: none; z-index: 350; outline: 1px solid white; box-shadow: 0 0 0 200vmax rgb(255 255 255 / 58%); background: linear-gradient(90deg,transparent calc(100% - 1px),#ffffff99 0) 0 0 / 33.333% 100%, linear-gradient(transparent calc(100% - 1px),#ffffff99 0) 0 0 / 100% 33.333%; }
 .is-dark-board .x4-crop-grid { box-shadow: 0 0 0 200vmax rgb(0 0 0 / 60%); }
 .x4-crop-bar { position: fixed; z-index: 1200; left: 50%; transform: translateX(-50%); bottom: 86px; display: flex; align-items: center; gap: 8px; padding: 8px; background: var(--x4-surface); color: var(--x4-ink); border-radius: 18px; box-shadow: var(--x4-pop); max-width: calc(100vw - 32px); overflow-x: auto; pointer-events: auto; }
+
+/* Studio dock and header glyphs keep their own size inside the hit area. */
+.board-tool-rail .board-tool > svg { width: 18px; height: 18px; }
+.board-header-left .home-button > svg,
+.whiteboard-canvas-actions .ui-button-icon > svg { width: 17px; height: 17px; }
+.board-view .board-header-left .x4-page-trigger { font-size: 13px; font-weight: 500; padding-inline: 12px; }
+.board-view .board-header-left .x4-page-trigger svg:last-child { width: 12px; height: 12px; }

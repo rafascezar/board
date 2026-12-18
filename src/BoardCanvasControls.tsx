@@ -126,7 +126,7 @@ export function BoardPages({ editor }: { editor: Editor }) {
 		</Dropdown.Trigger>
 		<Dropdown.Portal>
 			<Dropdown.Content className="board-control-menu board-page-shelf x4-page-menu" sideOffset={8} align="start" collisionPadding={10}>
-				<Dropdown.Label>Pages</Dropdown.Label>
+				<Dropdown.Label className="x4m-msec">Pages</Dropdown.Label>
 				{pages.map((page, index) => page.id === current.id && !readOnly
 					? <Dropdown.Sub key={page.id}>
 						<Dropdown.SubTrigger className="board-page-row" data-current="true" title="Page actions" {...rowDrag(page, index)}>

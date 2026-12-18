@@ -341,7 +341,8 @@ html.is-dark-board {
 }
 
 /* Page navigation and canvas preferences */
-.board-control-menu:is(.x4-page-menu,.x4-page-actions,.x4-canvas-panel,.x4m-menu) { background: var(--x4-surface); color: var(--x4-ink); border: 0; border-radius: 16px; box-shadow: var(--x4-pop); padding: 6px; max-height: var(--radix-dropdown-menu-content-available-height); overflow-y: auto; }
+.board-control-menu:is(.x4-page-menu,.x4-page-actions,.x4-canvas-panel,.x4m-menu) { background: var(--x4-surface); color: var(--x4-ink); border: 0; border-radius: 14px; box-shadow: var(--x4-pop); padding: 5px; max-height: var(--radix-dropdown-menu-content-available-height); overflow-y: auto; }
+.board-control-menu.x4-page-menu { width: min(260px, calc(100vw - 20px)); }
 .x4-page-menu .board-page-row > span:first-of-type, .x4-menu-text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .x4-page-menu .board-page-row[data-current=true] { background: var(--x4-fill-2); font-weight: 550; }
 .x4-grip, .x4-chev { color: var(--x4-ink-3); }

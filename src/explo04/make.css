@@ -122,19 +122,21 @@ button.x4m-wt i { display: block; width: 16px; border-radius: 9px; background: v
 
 /* Arrangement and the live Tidy preview */
 .x4m-tidy { top: 76px; right: 20px; width: min(340px, calc(100vw - 32px)); max-height: calc(100dvh - 100px); overflow: auto; box-sizing: border-box; }
+.x4m-tidy h4 { font-size: 14px; letter-spacing: -.01em; }
 .x4m-tidy h4 span, .x4m-msec { font-size: 12px; font-weight: 450; color: var(--x4-ink-3); }
 .x4m-tidy-ghosts { position: fixed; inset: 0; pointer-events: none; z-index: 300; }
 .x4m-tidy-ghosts i { position: absolute; background: var(--x4-fill); outline: 1px dashed var(--x4-ink-4); }
 .x4m-lays { display: grid; grid-template-columns: repeat(4,1fr); gap: 6px; margin-bottom: 6px; }
 .x4m-lays button, .x4m-sel { display: flex; align-items: center; justify-content: center; gap: 7px; border: 0; background: var(--x4-fill); color: var(--x4-ink-2); cursor: pointer; font: inherit; font-size: 12px; }
-.x4m-lays button { height: 68px; border-radius: 12px; flex-direction: column; }
+.x4m-lays button { padding: 0; height: 68px; border-radius: 12px; flex-direction: column; }
 .x4m-lays svg { width: 26px; height: 20px; }
 .x4m-lays button:hover, .x4m-sel:hover { background: var(--x4-fill-2); }
 .x4m-lays button[aria-pressed=true] { background: var(--x4-ink); color: var(--x4-on-ink); }
 .x4m-sel { height: 32px; padding: 0 12px; border-radius: 99px; }
 .x4m-sel-sw { display: flex; }
 .x4m-sel-sw i { width: 5px; height: 12px; }
-.x4m-msec { display: block; padding: 8px 10px 4px; }
+.x4m-msec { display: block; padding: 8px 9px 4px; line-height: 1.4; }
+.x4m-mrow.is-last { padding-bottom: 4px; }
 .x4m-mrow { display: flex; gap: 2px; align-items: center; padding: 2px 4px; }
-.board-control-menu .x4m-mrow [role=menuitem] { flex: 1; min-width: 0; height: 30px; padding: 0; justify-content: center; border-radius: 8px; }
+.board-control-menu .x4m-mrow [role=menuitem] { flex: 0 1 34px; min-width: 0; min-height: 30px; height: 30px; padding: 0; justify-content: center; border-radius: 8px; }
 .x4m-menu-r, .x4m-sub-arrow, .x4-page-more, .x4-search-keys { margin-left: auto; }
