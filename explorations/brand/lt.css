@@ -1,0 +1,43 @@
+@import './swiss.css';
+.trace .symbol5{fill:none}
+.framed .symbol5{shape-rendering:geometricPrecision}
+.framed .study:hover{background:#ffffff80}
+.framed .big{background:radial-gradient(#15284f25 .8px,transparent 1px) 0 0/18px 18px,#fff}
+body{--mark:#2854ee;--paper:#e7eeff;--ink:#15284f;--second:#ba3b17;--face:sw4;background:var(--paper);color:var(--ink)}
+body.trace{--mark:#087550;--paper:#f7f8f4;--ink:#132d27;--second:#bc421b;--face:space}
+@font-face{font-family:space;src:url(fonts/space-grotesk.woff2);font-weight:100 900}
+header{grid-template-columns:1fr 1fr 1fr}
+nav{gap:16px}
+button{font:inherit;letter-spacing:inherit;color:inherit;border:1px solid currentColor;border-radius:30px;padding:9px 16px}
+button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+.study{border-bottom-color:color-mix(in srgb,var(--ink) 31%,transparent)}
+.study:not(:nth-child(3n)){border-right-color:color-mix(in srgb,var(--ink) 20%,transparent)}
+.study:hover{background:#ffffff60}
+.row small{color:inherit;opacity:.62}
+.symbol5{display:block;width:1em;height:1em;color:var(--mark);overflow:visible}
+.study>.symbol5{margin:auto;font-size:clamp(105px,15vh,180px)}
+.signature{display:flex;align-items:center;gap:.2em;font:680 23px/1 var(--face);letter-spacing:-.065em}
+.signature svg{font-size:1.05em}
+.sizes5{display:flex;align-items:center;gap:16px}
+.sizes5 svg{font-size:16px}
+.sizes5 svg:last-child{font-size:24px}
+.reveal .tee{color:var(--second)}
+.reveal .extra{opacity:.13}
+.reveal .signature,.reveal .sizes5{opacity:.45}
+.reveal .row small{opacity:1}
+.key{display:none}
+.reveal .key{display:inline}
+.key i{font-style:normal;color:var(--second)}
+.key b{color:var(--mark)}
+.focus5{grid-template-columns:1fr 1fr;gap:14px;padding-top:14px;grid-template-rows:1fr auto}
+.big,.reverse5{display:grid;place-items:center;background:white}
+.big svg{font-size:min(29vw,43vh)}
+.reverse5{background:var(--ink);color:var(--paper);grid-template-rows:1fr auto;padding:3vw}
+.reverse5>.symbol5{font-size:min(21vw,32vh)}
+.reverse5 svg{color:var(--paper)}
+.reverse5 .signature{font-size:5vw}
+.reveal .reverse5 .tee{color:#f7a583}
+.focus5 footer{grid-column:1/-1;padding:20px 0;font-size:15px}
+.focus5 footer a{text-decoration:underline;text-underline-offset:4px}
+@media(max-width:850px){header{grid-template-columns:1fr auto}header>span{display:none}.focus5{display:grid;grid-template-columns:1fr;grid-template-rows:1fr 1fr auto}.focus5 footer{flex-wrap:wrap}.study>.symbol5{font-size:120px}}
+@media(max-width:560px){h1{font-size:22px}nav{gap:8px;font-size:12px}button{padding:7px 9px}.focus5 footer{font-size:13px}}
