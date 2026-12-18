@@ -18,6 +18,9 @@ button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
 .study>.symbol5{margin:auto;font-size:clamp(105px,15vh,180px)}
 .signature{display:flex;align-items:center;gap:.2em;font:680 23px/1 var(--face);letter-spacing:-.065em}
 .signature svg{font-size:1.05em}
+.logos .study{container-type:inline-size}
+.logos .study>.signature{margin:auto;font-size:16.5cqw;opacity:1}
+.logos .study footer>.symbol5{font-size:42px}
 .sizes5{display:flex;align-items:center;gap:16px}
 .sizes5 svg{font-size:16px}
 .sizes5 svg:last-child{font-size:24px}
