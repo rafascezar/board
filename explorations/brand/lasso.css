@@ -1,0 +1,14 @@
+@import './lettering.css';
+body{color:#182a44}
+.study .word{width:94%}
+.icons .study>svg{width:145px;height:145px;margin:auto;color:var(--mark)}
+.icons footer .word{width:136px;margin:0}
+.icons footer .badge{display:none}
+.info4{z-index:6;top:auto;bottom:6%;padding:20px}
+.info4 label{display:flex;align-items:center;gap:12px;margin-top:16px}
+.info4 input{flex:1;min-width:0;accent-color:var(--mark)}
+.info4 output{width:36px;text-align:right;font-variant-numeric:tabular-nums}
+.info4 button{font:inherit;text-decoration:underline;text-underline-offset:3px;padding:0}
+.tile4{width:min(22%,34vh)}
+.sheet4 .word{width:85%}
+@media(max-width:800px){.info4{top:48%;bottom:auto;padding:12px}.info4 label{gap:5px;font-size:12px}.info4 output{width:26px}.tile4{width:27%}.icons footer .word{width:100px}}

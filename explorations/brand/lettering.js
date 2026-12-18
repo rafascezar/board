@@ -2,7 +2,7 @@
 const line=(d,w=5,cap='round',join='round')=>`<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="${cap}" stroke-linejoin="${join}"/>`
 const dot=(x,y,r)=>`<circle cx="${x}" cy="${y}" r="${r}"/>`
 const sans=(text,x,y,size,weight=540,font='sw3')=>`<text x="${x}" y="${y}" style="font:${weight} ${size}px ${font};fill:currentColor">${text}</text>`
-const studies=[
+const studies=window.lassoStudies?.(line,dot,sans) ?? [
  ['Cutline','Chisel lettering','#181815','#db3a1a','#f5e8d8',
  'A marker turns a corner and folds back into an arrow. The same sharp turns connect the letters, like a path between objects.',
  '0 0 407 126',
