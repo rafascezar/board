@@ -192,9 +192,9 @@ export function buildPenCursorCss(tool: PenToolId, hex: string): string {
 		hotX = 5
 		hotY = 22
 		svg = `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28">` +
-			`<path d="M17.5 4.5 12.5 9.5 18.5 15.5 23.5 10.5" fill="#ffffff" stroke="#111111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>` +
-			`<path d="M11.5 8.5 19.5 16.5 16 20 8 12z" fill="#ffffff" stroke="#111111" stroke-width="1.8" stroke-linejoin="round"/>` +
-			`<path d="M9 13 5.5 21h5l4.5-2z" fill="${color}" stroke="#111111" stroke-width="1.6" stroke-linejoin="round"/>` +
+			`<path d="M17.5 5.5 23.5 11.5 16.5 18.5 10.5 12.5z" fill="#ffffff" stroke="#111111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>` +
+			`<path d="M10.5 12.5 9 17 12 20 16.5 18.5z" fill="#ffffff" stroke="#111111" stroke-width="1.8" stroke-linejoin="round"/>` +
+			`<path d="M9 17 4.5 21.5h6L12 20z" fill="${color}" stroke="#111111" stroke-width="1.6" stroke-linejoin="round"/>` +
 			`</svg>`
 	} else {
 		hotX = 6
