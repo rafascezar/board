@@ -536,3 +536,8 @@ Rechecked the annotated Arrange reference against Live App Review. The developme
 - In the live review workspaces, verified image wipe, Cull grid navigation, two populated take filmstrips, one-frame video stepping, the notes rail, and read-only display of a saved version. Opened the dark Canvas menu at a 430 px viewport and checked for horizontal overflow.
 - Video review exports the marked In/Out range as a GIF. The on-canvas scrubber shows a thumbnail and timecode on pointer hover while paused. In Windows Chromium, decoded a six-frame GIF made from a 0.6-second range and checked that the live scrubber loaded a thumbnail.
 - The branch includes the resumed Home, inspector, selection, frame and history work alongside the Make, Canvas and Review updates. The production web build passed. Physical phone and native desktop checks remain open.
+
+### Explo_04 · Desktop review verification
+
+- At `0b315e3`, the Windows Tauri WebView2 running the development frontend showed the paused scrub thumbnail and timecode on a generated MP4. In Video Review, the marked In/Out range downloaded to disk and decoded as a seven-frame, 320 × 180 GIF. Fit Board could place the scrub track behind the bottom tool dock. At 100% zoom the track was accessible.
+- The packaged Windows binary launched. The tldraw license requirement blanked the canvas in the isolated profile, so the review workflow was verified with the development frontend in the native shell. The Windows installers and Intel Mac DMG built successfully in Actions run `50207901206`. Mac runtime testing and a licensed Windows packaged workflow check remain open.
