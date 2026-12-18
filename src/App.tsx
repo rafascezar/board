@@ -466,10 +466,15 @@ function App() {
 								}
 							}
 							if (toPut.length > 0 || toRemove.length > 0) {
+								const hadShapes = mountedEditor.getCurrentPageShapeIds().size > 0
 								mountedEditor.store.mergeRemoteChanges(() => {
 									if (toPut.length > 0) mountedEditor.store.put(toPut)
 									if (toRemove.length > 0) mountedEditor.store.remove(toRemove)
 								})
+								if (!hadShapes && mountedEditor.getCurrentPageShapeIds().size > 0) {
+									const visible = mountedEditor.getShapeIdsInsideBounds(mountedEditor.getViewportPageBounds())
+									if (visible.size === 0) mountedEditor.zoomToFit({ animation: { duration: 0 } })
+								}
 								thumbnailsRef.current?.schedule()
 							}
 							commitBoards(loadBoards().map((item) => item.id === openId ? {
@@ -549,8 +554,8 @@ function App() {
 
 		const abort = new AbortController()
 		const visibleAssetIds = new Set<string>()
-		for (const shape of editor.getRenderingShapes()) {
-			const rec = editor.getShape(shape.id)
+		for (const shapeId of editor.getShapeIdsInsideBounds(editor.getViewportPageBounds())) {
+			const rec = editor.getShape(shapeId)
 			const assetId = (rec?.props as { assetId?: string } | undefined)?.assetId
 			if (assetId) visibleAssetIds.add(assetId)
 		}
@@ -822,15 +827,23 @@ function App() {
 		}
 		editor.user.updateUserPreferences({ colorScheme: darkBoard ? 'dark' : 'light' })
 		// Freshly pulled cloud boards / restored backups start with default camera (0, 0, z=1)
-		// which can land on empty space; fit the board automatically when no shapes are in view.
+		// which can land on empty space; fit the board automatically when no shapes intersect the viewport.
 		const fitIfBlank = () => {
 			if (editorRef.current !== editor) return
-			if (editor.getCurrentPageShapes().length > 0 && editor.getRenderingShapes().length === 0) {
+			if (editor.getCurrentPageShapeIds().size === 0) return
+			editor.updateViewportScreenBounds(editor.getContainer())
+			const screen = editor.getViewportScreenBounds()
+			if (screen.w <= 0 || screen.h <= 0) return
+			const visible = editor.getShapeIdsInsideBounds(editor.getViewportPageBounds())
+			if (visible.size === 0) {
 				editor.zoomToFit({ animation: { duration: 0 } })
 			}
 		}
 		fitIfBlank()
-		requestAnimationFrame(fitIfBlank)
+		requestAnimationFrame(() => {
+			fitIfBlank()
+			requestAnimationFrame(fitIfBlank)
+		})
 		setEditor(editor)
 	}
 
