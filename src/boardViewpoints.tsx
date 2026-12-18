@@ -1,9 +1,10 @@
 import { useMemo } from 'react'
-import * as Dropdown from '@radix-ui/react-dropdown-menu'
-import { Check, ChevronDown } from 'lucide-react'
+import { Maximize, Plus } from 'lucide-react'
 import { useValue, type Editor, type TLFrameShape, type TLShapeId } from 'tldraw'
 import { smoothZoomToBounds, smoothZoomToFit } from './boardCamera'
-import { clearAllFlags, flagFilterAtom, selectFlagged, useFlaggedShapes, type FlagFilter } from './boardFlags'
+import { BoardAltLasso } from './BoardLasso'
+import { frameSelection, getFrameableSelection } from './boardFrameSelection'
+import { useOrganiseKeys } from './boardSelect'
 
 /**
  * Viewpoints: the page's top-level frames, in reading order, are the board's sections.
@@ -55,17 +56,9 @@ export function goToViewpointNumber(editor: Editor, n: number) {
 	return true
 }
 
-const filters: [FlagFilter, string][] = [['all', 'All'], ['picks', 'Picks'], ['unflagged', 'Unflagged'], ['rejects', 'Rejects']]
-
-/** Top-centre capsule: Overview · 1 Mood · 2 Product …, plus the flag filter once anything is flagged. */
-export function BoardViewpoints({ editor }: { editor: Editor }) {
-	const ids = useViewpointIds(editor)
-	const names = useValue('board viewpoint names', () => ids.map(id => {
-		const frame = editor.getShape<TLFrameShape>(id)
-		return frame?.props.name?.trim() || 'Frame'
-	}), [editor, ids])
-	// The viewpoint that fills most of the screen, or Overview when every frame is in view.
-	const active = useValue('board active viewpoint', () => {
+/** The viewpoint that fills most of the screen, or Overview when every frame is in view. */
+export function useActiveViewpoint(editor: Editor, ids: TLShapeId[]) {
+	return useValue('board active viewpoint', () => {
 		if (!ids.length) return null
 		const view = editor.getViewportPageBounds()
 		let best: TLShapeId | null = null
@@ -82,50 +75,48 @@ export function BoardViewpoints({ editor }: { editor: Editor }) {
 		}
 		return allInView && ids.length > 1 ? 'overview' : best
 	}, [editor, ids])
-	const { picks, rejects } = useFlaggedShapes(editor)
-	const filter = useValue('board flag filter', () => flagFilterAtom.get(), [])
-	const hasFlags = picks.length + rejects.length > 0
-	if (!ids.length && !hasFlags && filter === 'all') return null
+}
 
-	return <div className="board-viewpoints" role="toolbar" aria-label="Viewpoints">
-		{ids.length > 0 && <>
-			<button type="button" className="board-viewpoint" aria-pressed={active === 'overview'} title="Fit board (Shift+1)"
-				onClick={() => { goToViewpoint(editor, 'overview'); editor.focus() }}>Overview</button>
-			{ids.map((id, i) => (
-				<button key={id} type="button" className="board-viewpoint" aria-pressed={active === id} title={`${names[i]} (${i + 1})`}
-					onClick={() => { goToViewpoint(editor, id); editor.focus() }}>
-					<kbd>{i + 1}</kbd><span>{names[i]}</span>
-				</button>
-			))}
-		</>}
-		{(hasFlags || filter !== 'all') && <>
-			{ids.length > 0 && <span className="board-viewpoint-divider" aria-hidden="true" />}
-			<Dropdown.Root modal={false}>
-				<Dropdown.Trigger className="board-viewpoint board-flag-filter" data-filtered={filter !== 'all'}>
-					<span className="board-flag-count" title="Picks">✓ {picks.length}</span>
-					<span className="board-flag-count is-reject" title="Rejects">✕ {rejects.length}</span>
-					{filter !== 'all' && <span>· {filters.find(f => f[0] === filter)![1]}</span>}
-					<ChevronDown size={13} />
-				</Dropdown.Trigger>
-				<Dropdown.Portal>
-					<Dropdown.Content className="board-control-menu" align="center" sideOffset={10} collisionPadding={10}
-						onCloseAutoFocus={event => { event.preventDefault(); editor.focus() }}>
-						<Dropdown.Label>Show</Dropdown.Label>
-						{filters.map(([value, label]) => (
-							<Dropdown.Item key={value} onSelect={() => flagFilterAtom.set(value)}>
-								{label}{filter === value && <Check size={15} aria-label="Current" />}
-							</Dropdown.Item>
-						))}
-						<Dropdown.Separator />
-						<Dropdown.Item disabled={!picks.length} onSelect={() => selectFlagged(editor, 'pick')}>Select picks</Dropdown.Item>
-						<Dropdown.Item disabled={!rejects.length} onSelect={() => selectFlagged(editor, 'reject')}>Select rejects</Dropdown.Item>
-						<Dropdown.Separator />
-						<Dropdown.Item disabled={!hasFlags || editor.getIsReadonly()} onSelect={() => { clearAllFlags(editor); flagFilterAtom.set('all') }}>Clear all flags</Dropdown.Item>
-						<Dropdown.Separator />
-						<Dropdown.Label className="board-flag-keys">P pick · X reject · U clear</Dropdown.Label>
-					</Dropdown.Content>
-				</Dropdown.Portal>
-			</Dropdown.Root>
-		</>}
+export { useViewpointIds }
+
+/**
+ * Top-centre capsule (sb-board `.cap.vpts`): Overview · 1 Mood · 2 Product … · +.
+ * Also mounts the organise behaviours that need no chrome of their own: Alt+drag lasso and the
+ * organise shortcuts. The flags "Show" filter is its own capsule (boardFlags.tsx), not part of this one.
+ */
+export function BoardViewpoints({ editor }: { editor: Editor }) {
+	useOrganiseKeys(editor)
+	return <>
+		<BoardAltLasso editor={editor} />
+		<ViewpointsPill editor={editor} />
+	</>
+}
+
+function ViewpointsPill({ editor }: { editor: Editor }) {
+	const ids = useViewpointIds(editor)
+	const names = useValue('board viewpoint names', () => ids.map(id => {
+		const frame = editor.getShape<TLFrameShape>(id)
+		return frame?.props.name?.trim() || 'Frame'
+	}), [editor, ids])
+	const active = useActiveViewpoint(editor, ids)
+	const readOnly = useValue('board viewpoints read only', () => editor.getIsReadonly(), [editor])
+	if (!ids.length) return null
+
+	return <div className="board-viewpoints o4-vpts" role="toolbar" aria-label="Viewpoints">
+		<button type="button" className="board-viewpoint" aria-pressed={active === 'overview'} title="Overview (0)"
+			onClick={() => { goToViewpoint(editor, 'overview'); editor.focus() }}><Maximize size={15} />Overview</button>
+		<span className="board-viewpoint-divider" aria-hidden="true" />
+		{ids.map((id, i) => (
+			<button key={id} type="button" className="board-viewpoint" aria-pressed={active === id} title={`${names[i]} (${i + 1})`}
+				onClick={() => { goToViewpoint(editor, id); editor.focus() }}>
+				<kbd>{i + 1}</kbd><span>{names[i]}</span>
+			</button>
+		))}
+		{!readOnly && <button type="button" className="o4-vpts-add" aria-label="New viewpoint"
+			title={getFrameableSelection(editor) ? 'Frame the selection as a new viewpoint (Shift+F)' : 'Draw a frame for a new viewpoint (F)'}
+			onClick={() => {
+				if (getFrameableSelection(editor)) frameSelection(editor)
+				else { editor.setCurrentTool('frame'); editor.focus() }
+			}}><Plus size={17} /></button>}
 	</div>
 }

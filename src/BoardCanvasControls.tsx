@@ -610,7 +610,8 @@ export function BoardCanvasControls({
 	const activeTool = useValue('active Board tool', () => editor.getCurrentToolId(), [editor])
 	const drawSize = useValue('drawing size', () => editor.getStyleForNextShape(DefaultSizeStyle), [editor])
 	const strokeColor = useValue('drawing colour', () => editor.getStyleForNextShape(DefaultColorStyle), [editor])
-	const activeDockTool = activeTool === 'draw' && drawSize === 'l' ? 'marker' : activeTool
+	const [drawingTool, setDrawingTool] = useState<'draw' | 'marker'>('draw')
+	const activeDockTool = activeTool === 'draw' ? drawingTool : activeTool
 	const readOnly = useValue('Board read only', () => editor.getIsReadonly(), [editor])
 	const hasSelection = useValue('Board has selection', () => editor.getSelectedShapeIds().length > 0, [editor])
 	const emptyPage = useValue('Empty canvas', () => editor.getCurrentPageShapeIds().size === 0, [editor])
@@ -633,6 +634,7 @@ export function BoardCanvasControls({
 	onMediaLabelsChangeRef.current = onMediaLabelsChange
 	const selectTool = (id: string) => {
 		setLasso(false)
+		if (id === 'draw' || id === 'marker') setDrawingTool(id)
 		if (id === 'draw' || id === 'marker' || id === 'highlight') {
 			editor.setStyleForNextShapes(DefaultSizeStyle, id === 'draw' ? 's' : id === 'marker' ? 'l' : 'xl')
 		}
@@ -882,12 +884,21 @@ export function BoardCanvasControls({
 			{([['draw', 'Pen', Pencil], ['marker', 'Marker', PenLine], ['highlight', 'Highlighter', Highlighter], ['eraser', 'Eraser', Eraser]] as const)
 				.map(([id, label, Icon]) => <button type="button" key={id} title={label} aria-label={label + ' tool'} aria-pressed={activeDockTool === id}
 					onClick={() => selectTool(id)}><Icon size={15} /></button>)}
-			{([['black', '#222'], ['grey', '#777'], ['red', '#a73733'], ['orange', '#bb6b2c'], ['green', '#507354']] as const)
+			<div className="board-stroke-colours" role="group" aria-label="Stroke colour">
+			{([['black', '#111'], ['white', '#fff'], ['red', '#e5484d'], ['orange', '#f76b15'], ['yellow', '#ffc53d'], ['green', '#30a46c'], ['violet', '#8e4ec6']] as const)
 				.map(([color, hex]) => <button key={color} type="button" aria-label={`Stroke colour: ${color}`} aria-pressed={strokeColor === color}
 					onClick={() => { editor.setStyleForNextShapes(DefaultColorStyle, color); editor.focus() }}>
 					<span style={{ background: hex }} />
 				</button>)}
-			{activeTool === 'draw' && <span><kbd>Shift</kbd> Straight stroke</span>}
+			</div>
+			{activeTool !== 'eraser' && <div className="board-stroke-weights" role="group" aria-label="Stroke weight">
+				{([['s', 'Thin', 2], ['m', 'Medium', 4], ['l', 'Thick', 7], ['xl', 'Extra thick', 9]] as const)
+					.map(([size, label, pixels]) => <button key={size} type="button" aria-label={`${label} stroke`} title={label}
+						aria-pressed={drawSize === size} onClick={() => { editor.setStyleForNextShapes(DefaultSizeStyle, size); editor.focus() }}>
+						<i style={{ height: pixels }} />
+					</button>)}
+			</div>}
+			{activeTool === 'draw' && <span className="board-straight-hint"><kbd>Shift</kbd> Straight stroke</span>}
 		</div>}
 		<div className="board-tool-rail" role="toolbar" aria-label="Tools">
 			{dockTools.map(({ id, label, shortcut, icon: Icon, group }, i) => <Fragment key={id}>

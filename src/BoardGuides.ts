@@ -25,14 +25,26 @@ export const boardThemes = {
 		},
 		colors: {
 			...theme.colors,
+			// Explo_04: selection is ink, never tldraw blue. Outline and handle rings are ink, handles
+			// are surface-filled squares, the marquee is a faint ink wash with an ink hairline.
 			light: {
 				...theme.colors.light,
 				snap: pink,
+				selectionStroke: '#111111',
+				selectionFill: '#ffffff',
+				selectedContrast: '#ffffff',
+				brushFill: 'rgb(17 17 17 / 4%)',
+				brushStroke: 'rgb(17 17 17 / 45%)',
 				...(studyStyle && { selectionStroke: studyLightStroke, selectionFill: 'rgb(29 29 26 / 12%)' }),
 			},
 			dark: {
 				...theme.colors.dark,
 				snap: '#ff70b5',
+				selectionStroke: '#f3f3f1',
+				selectionFill: '#1a1a1c',
+				selectedContrast: '#1a1a1c',
+				brushFill: 'rgb(255 255 255 / 5%)',
+				brushStroke: 'rgb(255 255 255 / 45%)',
 				...(studyStyle && { selectionStroke: studyDarkStroke, selectionFill: 'rgb(248 248 241 / 12%)' }),
 			},
 		},

@@ -242,7 +242,7 @@ export function BoardRenamePopover({
 	const [find, setFind] = useState('')
 	const [replacement, setReplacement] = useState('')
 	const [order, setOrder] = useState<'rows' | 'columns' | 'selected'>('rows')
-	const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
+	const [pos, setPos] = useState({ left: 0, top: 0 })
 	const cardRef = useRef<HTMLDivElement>(null)
 	const inputRef = useRef<HTMLInputElement>(null)
 
@@ -266,29 +266,42 @@ export function BoardRenamePopover({
 
 	useLayoutEffect(() => {
 		if (!open || !targets.length) return
-		const screen = editor.getViewportScreenBounds()
-		const bounds = editor.getSelectionPageBounds()
-		let x = screen.width / 2
-		let y = 78
-		if (bounds) {
-			const tl = editor.pageToViewport({ x: bounds.x, y: bounds.y })
-			const br = editor.pageToViewport({ x: bounds.maxX, y: bounds.maxY })
-			x = (tl.x + br.x) / 2
-			// Sit cleanly above the selection (or underneath the media player if near top chrome).
-			const hasPlayableMedia = targets.some(
-				(s) => s.type === 'video' || (s.type === 'image' && isAnimatedImage(editor, s)),
-			)
-			y = tl.y - 78
-			if (y < 68) y = Math.min(screen.height - 130, br.y + (hasPlayableMedia ? 52 : 14))
+		const card = cardRef.current
+		if (!card) return
+		const hasPlayableMedia = targets.some(
+			(s) => s.type === 'video' || (s.type === 'image' && isAnimatedImage(editor, s)),
+		)
+		const updatePosition = () => {
+			const screen = editor.getViewportScreenBounds()
+			const bounds = editor.getSelectionPageBounds()
+			const halfWidth = card.offsetWidth / 2
+			const height = card.offsetHeight
+			const safeTop = 66
+			let x = screen.width / 2
+			let y = safeTop
+			if (bounds) {
+				const tl = editor.pageToViewport({ x: bounds.x, y: bounds.y })
+				const br = editor.pageToViewport({ x: bounds.maxX, y: bounds.maxY })
+				x = (tl.x + br.x) / 2
+				y = tl.y - height - 14
+				if (y < safeTop) y = br.y + (hasPlayableMedia ? 52 : 14)
+			}
+			const left = Math.max(halfWidth + 14, Math.min(screen.width - halfWidth - 14, x))
+			const top = Math.max(safeTop, Math.min(screen.height - height - 14, y))
+			setPos(current => current.left === left && current.top === top ? current : { left, top })
 		}
-		const halfW = 185
-		const clampedX = Math.max(halfW + 14, Math.min(screen.width - halfW - 14, x))
-		const clampedY = Math.max(66, Math.min(screen.height - 130, y))
-		setPos({ left: clampedX, top: clampedY })
-		requestAnimationFrame(() => {
+		updatePosition()
+		const resize = new ResizeObserver(updatePosition)
+		resize.observe(card)
+		resize.observe(editor.getContainer())
+		const focus = requestAnimationFrame(() => {
 			inputRef.current?.focus()
 			inputRef.current?.select()
 		})
+		return () => {
+			cancelAnimationFrame(focus)
+			resize.disconnect()
+		}
 	}, [editor, open, targets])
 
 	useEffect(() => {
@@ -315,7 +328,7 @@ export function BoardRenamePopover({
 		}
 	}, [editor, open, onClose])
 
-	if (!open || !targets.length || !pos) return null
+	if (!open || !targets.length) return null
 
 	const multiple = targets.length > 1
 	const hasExistingNames = targets.some((t) => Boolean(getShapeCustomName(t)))

@@ -1,2 +1,64 @@
 /* Explo_04 · Make — selection bar, arrange & tidy, drawing, arrows, rename, image tools, pages menu.
    Loaded after designSystem.css; overrides it where Explo_04 differs. */
+
+.board-stroke-options {
+	min-height: 44px;
+	gap: 4px;
+	padding: 5px 8px;
+	border-radius: 16px;
+}
+.board-stroke-options button {
+	width: 32px;
+	height: 32px;
+	border-radius: 10px;
+}
+.board-stroke-options button > span {
+	width: 22px;
+	height: 22px;
+	box-shadow: inset 0 0 0 1px rgb(0 0 0 / 12%);
+}
+.board-stroke-options button[aria-pressed='true'] {
+	outline: none;
+	background: var(--ds-surface-muted);
+}
+.board-stroke-options button[aria-pressed='true'] > span {
+	box-shadow: 0 0 0 2px var(--ds-surface), 0 0 0 3.5px var(--ds-ink);
+}
+.board-stroke-options > span {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	padding-inline: 4px;
+	color: var(--ds-ink-muted);
+}
+.board-stroke-colours, .board-stroke-weights {
+	display: flex;
+	gap: 2px;
+	padding-inline: 4px;
+	border-inline-start: 1px solid var(--ds-border);
+}
+.board-stroke-weights button i {
+	display: block;
+	width: 16px;
+	border-radius: 9px;
+	background: currentColor;
+}
+.board-arrow-routes { gap: 2px; }
+.board-tidy-panel.ui-dialog-content {
+	width: min(340px, calc(100vw - 28px));
+	max-height: calc(100dvh - clamp(72px, 15vh, 150px) - 14px);
+	animation: none;
+	overflow: auto;
+}
+.board-view .board-rename-popover {
+	max-height: calc(100dvh - 80px);
+	overflow: auto;
+}
+@media (max-width: 740px) {
+	.board-stroke-options {
+		max-width: calc(100vw - 24px);
+		flex-wrap: wrap;
+		justify-content: center;
+	}
+	.board-stroke-options .board-straight-hint { display: none; }
+}

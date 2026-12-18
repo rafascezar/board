@@ -9,6 +9,8 @@ import { useFilmstrip } from './BoardVideoReviewWorkspace'
 
 export type CompareItem = TLImageShape | TLVideoShape
 export type MediaReview = { kind: 'compare' | 'cull'; items: CompareItem[] }
+const cullLayouts = ['One at a time', 'Side by side', 'Grid'] as const
+type CullLayout = (typeof cullLayouts)[number]
 type Layout = 'Side by side' | 'Wipe' | 'Overlay' | 'Difference'
 
 function useMediaSource(editor: Editor, item: CompareItem | undefined, original = true) {
@@ -33,7 +35,7 @@ function CullThumb({ editor, item, active, onSelect, index }: {
 	const url = useMediaSource(editor, item.type === 'image' ? item : undefined, false)
 	const current = editor.getShape(item.id)
 	const flag = getFlag(current)
-	return <button type="button" aria-label={`Review item ${index + 1}`} aria-current={active}
+	return <button type="button" aria-label={`Review item ${index + 1}`} aria-current={active} data-flag={flag ?? undefined}
 		onClick={onSelect}>
 		{url ? <img src={url} alt="" /> : <Film size={16} />}
 		{flag === 'pick' && <Check size={12} className="board-cull-thumb-flag" aria-label="Picked" />}
@@ -45,6 +47,7 @@ export function BoardCompare({ editor, review, onClose }: { editor: Editor; revi
 	const cull = review.kind === 'cull'
 	const [index, setIndex] = useState(0)
 	const [challenger, setChallenger] = useState(1)
+	const [cullLayout, setCullLayout] = useState<CullLayout>('One at a time')
 	const [layout, setLayout] = useState<Layout>('Side by side')
 	const [amount, setAmount] = useState(50)
 	const [offset, setOffset] = useState(0)
@@ -59,6 +62,9 @@ export function BoardCompare({ editor, review, onClose }: { editor: Editor; revi
 	const secondary = useRef<HTMLVideoElement>(null)
 	const a = review.items[index]
 	const b = cull ? undefined : review.items[challenger]
+	const neighbour = review.items[index + 1] ?? review.items[index - 1]
+	const cullPair = cull && cullLayout === 'Side by side' && !!neighbour
+	const neighbourUrl = useMediaSource(editor, cullPair ? neighbour : undefined, false)
 	const aUrl = useMediaSource(editor, a)
 	const bUrl = useMediaSource(editor, b)
 	const [rating, setRating] = useState(() => Number(editor.getShape(a.id)?.meta.boardRating) || 0)
@@ -114,6 +120,7 @@ export function BoardCompare({ editor, review, onClose }: { editor: Editor; revi
 	}
 
 	function syncSecondary(force = false) {
+		if (!takes) return
 		const first = primary.current
 		const second = secondary.current
 		if (!first || !second || second.readyState < 1) return
@@ -148,9 +155,18 @@ export function BoardCompare({ editor, review, onClose }: { editor: Editor; revi
 
 	const title = cull ? 'Cull' : takes ? 'Compare takes' : 'Compare images'
 	return <Dialog open onOpenChange={open => { if (!open) onClose() }}>
-		<DialogContent className="board-media-review" onCloseAutoFocus={event => { event.preventDefault(); editor.focus() }}
+		<DialogContent className="board-media-review" data-review={cull ? "cull" : takes ? "takes" : "compare"} onCloseAutoFocus={event => { event.preventDefault(); editor.focus() }}
 			onKeyDown={event => {
-				if (!cull || event.altKey || event.ctrlKey || event.metaKey) return
+				if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+					event.target instanceof HTMLElement && event.target.matches('input, select, textarea')) return
+				if (!cull) {
+					if (!takes && b && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+						event.preventDefault()
+						event.stopPropagation()
+						keep(event.key === 'ArrowLeft' ? a : b)
+					}
+					return
+				}
 				const key = event.key.toLowerCase()
 				if (!['arrowleft', 'arrowright', 'p', 'x', 'u'].includes(key) && !/^[0-5]$/.test(key)) return
 				event.preventDefault()
@@ -162,13 +178,19 @@ export function BoardCompare({ editor, review, onClose }: { editor: Editor; revi
 			<header className="board-review-header">
 				<div><DialogTitle>{title}</DialogTitle><DialogDescription>{cull ? `${index + 1} / ${review.items.length}`
 					: review.items.length > 2 ? `Round ${challenger} / ${review.items.length - 1}` : 'A and B'}</DialogDescription></div>
-				{!cull && <div className="board-review-modes" role="group" aria-label="Comparison layout">
+				{cull ? <div className="board-review-modes" role="group" aria-label="Cull layout">
+					{cullLayouts.map(mode => <button key={mode} type="button" aria-pressed={mode === cullLayout}
+						disabled={mode === 'Side by side' && !neighbour} onClick={() => setCullLayout(mode)}>{mode}</button>)}
+				</div> : <div className="board-review-modes" role="group" aria-label="Comparison layout">
 					{layouts.map(mode => <button key={mode} type="button" aria-pressed={mode === layout} onClick={() => setLayout(mode)}>{mode}</button>)}
 				</div>}
 			</header>
-			<div className="board-review-stage" data-layout={layout} data-cull={cull}>
-				{(b ? [a, b] : [a]).map((item, i) => {
-					const url = i === 0 ? aUrl : bUrl
+			<div className="board-review-stage" data-layout={cull ? cullLayout : layout} data-cull={cull}>
+				{cull && cullLayout === 'Grid' ? <div className="board-cull-grid" aria-label="Review grid">
+					{review.items.map((item, i) => <CullThumb key={item.id} editor={editor} item={item} index={i}
+						active={index === i} onSelect={() => { visit(i); setCullLayout('One at a time') }} />)}
+				</div> : (b ? [a, b] : cullPair ? [a, neighbour] : [a]).map((item, i) => {
+					const url = i === 0 ? aUrl : cullPair ? neighbourUrl : bUrl
 					return <figure key={item.id} className="board-review-media" style={i === 1 && layout === 'Wipe'
 						? { clipPath: `inset(0 0 0 ${amount}%)` }
 						: i === 1 && layout === 'Overlay' ? { opacity: amount / 100 } : undefined}>
@@ -187,7 +209,11 @@ export function BoardCompare({ editor, review, onClose }: { editor: Editor; revi
 						<figcaption>{cull ? '' : i === 0 ? 'A · ' : 'B · '}{getShapeSearchLabel(editor, item)}</figcaption>
 					</figure>
 				})}
-				{layout === 'Wipe' && <span className="board-review-wipe" style={{ left: `${amount}%` }} aria-hidden="true" />}
+				{!cull && layout === 'Wipe' && <>
+					<span className="board-review-wipe" style={{ left: `${amount}%` }} aria-hidden="true"><span><ChevronLeft size={15} /><ChevronRight size={15} /></span></span>
+					<input className="board-review-wipe-input" aria-label="Wipe position" type="range" min={0} max={100}
+						value={amount} onChange={event => setAmount(event.target.valueAsNumber)} />
+				</>}
 			</div>
 			<footer className="board-review-footer">
 				{cull && <>
@@ -206,7 +232,7 @@ export function BoardCompare({ editor, review, onClose }: { editor: Editor; revi
 					</div>
 					{processed && <span role="status">Last item reviewed</span>}
 				</>}
-				{(layout === 'Wipe' || layout === 'Overlay') && <label>{layout}<input type="range" min={0} max={100} value={amount} onChange={event => setAmount(event.target.valueAsNumber)} /></label>}
+				{(!cull && layout === 'Overlay') && <label>{layout}<input type="range" min={0} max={100} value={amount} onChange={event => setAmount(event.target.valueAsNumber)} /></label>}
 				{b && !editor.getIsReadonly() && <div className="board-review-modes" role="group" aria-label="Keep a comparison item">
 					<button type="button" onClick={() => keep(a)}>Keep A</button>
 					<button type="button" onClick={() => keep(b)}>Keep B</button>

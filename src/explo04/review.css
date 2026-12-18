@@ -1,2 +1,123 @@
 /* Explo_04 · Review — cull, flags, compare, video review, compare takes.
    Loaded after designSystem.css; overrides it where Explo_04 differs. */
+
+.board-media-review {
+	--review-ink: #f3f3f1;
+	--review-muted: #a1a1a0;
+	font-family: var(--ds-font);
+}
+.board-media-review .board-review-header h2 {
+	font-size: 15px;
+	font-weight: 550;
+}
+.board-media-review .board-review-header p { font-size: 12px; }
+.board-media-review .board-review-stage {
+	width: min(100%, 1120px);
+	height: min(100%, 680px);
+	align-self: start;
+	margin-inline: auto;
+	border-radius: 4px;
+	background: transparent;
+}
+.board-media-review[data-review='cull'] .board-review-stage { width: min(100%, 1032px); height: min(100%, 600px); }
+.board-media-review[data-review='takes'] .board-review-stage { width: 100%; height: 100%; }
+.board-media-review .board-review-stage[data-layout='Side by side'] {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 8px;
+}
+.board-review-stage[data-cull='true'] .board-review-media { background: transparent; }
+.board-review-stage[data-cull='false'] figcaption {
+	top: 14px;
+	bottom: auto;
+	background: rgb(0 0 0 / 56%);
+}
+.board-review-stage[data-cull='false'] .board-review-media:nth-child(2) figcaption {
+	left: auto;
+	right: 12px;
+}
+.board-review-wipe {
+	box-shadow: 0 0 12px rgb(0 0 0 / 40%);
+	transform: translateX(-50%);
+}
+.board-review-wipe > span {
+	position: absolute;
+	inset-inline-start: 50%;
+	inset-block-start: 50%;
+	transform: translate(-50%, -50%);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 40px;
+	height: 40px;
+	border-radius: 50%;
+	background: var(--review-ink);
+	color: #111;
+}
+.board-review-wipe-input {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	margin: 0;
+	opacity: 0;
+	cursor: ew-resize;
+}
+.board-review-stage:focus-within:has(.board-review-wipe-input:focus-visible) {
+	outline: 2px solid var(--review-ink);
+	outline-offset: 3px;
+}
+.board-cull-strip { gap: 8px; padding-block: 4px 9px; }
+.board-media-review .board-cull-strip button {
+	flex-basis: 72px;
+	width: 72px;
+	height: auto;
+	aspect-ratio: 1;
+	border-radius: 4px;
+	background: #232325;
+}
+.board-media-review :is(.board-cull-strip, .board-cull-grid) button[aria-current='true'] {
+	outline: 1.5px solid var(--review-ink);
+	outline-offset: 2px;
+}
+.board-media-review :is(.board-cull-strip, .board-cull-grid) button[data-flag='reject']:not([aria-current='true']) img {
+	opacity: .35;
+	filter: grayscale(1);
+}
+.board-cull-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 136px), 1fr));
+	align-content: start;
+	gap: 12px;
+	min-height: 0;
+	overflow: auto;
+	padding: 8px;
+}
+.board-cull-grid button {
+	position: relative;
+	display: grid;
+	place-items: center;
+	aspect-ratio: 4 / 3;
+	min-width: 0;
+	overflow: hidden;
+	padding: 0;
+	border: 0;
+	border-radius: 4px;
+	background: #232325;
+	color: var(--review-ink);
+	cursor: pointer;
+}
+.board-cull-grid img { width: 100%; height: 100%; object-fit: cover; }
+.board-cull-thumb-flag { left: 4px; right: auto; padding: 2px; width: 17px; height: 17px; }
+[data-flag='pick'] .board-cull-thumb-flag { background: var(--review-ink); color: #111; }
+.board-media-review .board-review-footer { padding-block: 4px 8px; }
+.board-media-review .board-review-footer input[type='range'] { accent-color: var(--review-ink); }
+.board-take-track:focus-within { outline: 1px solid var(--review-ink); outline-offset: 3px; }
+@media (min-width: 801px) {
+	.board-video-workspace.ui-dialog-content {
+		grid-template-columns: minmax(0, 1fr) clamp(270px, 25vw, 368px);
+	}
+}
+@media (max-width: 600px) {
+	.board-media-review.ui-dialog-content { padding-inline: 12px; }
+	.board-media-review .board-review-header { justify-content: flex-start; }
+}

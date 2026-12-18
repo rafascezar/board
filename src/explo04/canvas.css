@@ -1,2 +1,25 @@
 /* Explo_04 · Canvas — style menu, context menu, crop, video on canvas, canvas settings & dark.
    Loaded after designSystem.css; overrides it where Explo_04 differs. */
+
+.board-view .tlui-menu {
+	padding: 5px;
+	border-radius: 12px;
+	font-family: var(--ds-font);
+}
+.board-view .tlui-menu > .tlui-menu__group { padding-block: 3px; border-color: var(--ds-border); }
+.board-view .tlui-menu .tlui-button { min-height: 32px; font-size: 13px; font-weight: 450; }
+.board-style-menu .board-style-row-title { font-size: 12.5px; font-weight: 450; }
+.board-style-menu.board-canvas-menu { width: min(320px, calc(100vw - 20px)); }
+.board-video-crop-bar { border-radius: 16px; }
+.board-video-crop-bar button { min-height: 32px; }
+.board-media-scrubbar {
+	min-height: 40px;
+	border-radius: 999px;
+	background: rgb(12 12 12 / 60%);
+	box-shadow: inset 0 0 0 1px rgb(255 255 255 / 12%);
+	backdrop-filter: blur(18px) saturate(1.4);
+}
+.board-media-scrubbar button { border-radius: 50%; }
+@media (max-width: 600px) {
+	.board-video-crop-bar { max-width: calc(100vw - 24px); flex-wrap: wrap; justify-content: center; }
+}

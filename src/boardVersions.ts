@@ -23,6 +23,113 @@ export type BoardVersionSummary = {
 	shapeCount: number
 	pageCount: number
 	name?: string
+	/** What changed since the previous version, e.g. "Added 12 images". Missing on older versions. */
+	summary?: string
+	/** Additional context such as the destination frame or a range of renamed items. */
+	detail?: string
+	/** An image asset that represents this change, for the history thumbnail. */
+	thumbAssetId?: string
+}
+
+type AnyShape = Extract<TLRecord, { typeName: 'shape' }>
+const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`
+const shapeName = (shape: AnyShape) => {
+	const name = (shape.meta as { boardName?: unknown } | undefined)?.boardName
+	return typeof name === 'string' && name.trim() ? name.trim() : ''
+}
+const nounFor = (shapes: AnyShape[]) => {
+	const types = new Set(shapes.map((shape) => shape.type))
+	if (types.size !== 1) return ['item', 'items']
+	const type = [...types][0]
+	if (type === 'image') return ['image', 'images']
+	if (type === 'video') return ['video', 'videos']
+	if (type === 'note') return ['note', 'notes']
+	if (type === 'board-link') return ['link', 'links']
+	if (type === 'frame') return ['frame', 'frames']
+	return ['item', 'items']
+}
+const largestImage = (shapes: AnyShape[]) => shapes
+	.filter((shape) => shape.type === 'image' && (shape.props as { assetId?: unknown }).assetId)
+	.sort((a, b) => {
+		const area = (s: AnyShape) => { const p = s.props as { w?: number; h?: number }; return (p.w ?? 0) * (p.h ?? 0) }
+		return area(b) - area(a)
+	})[0]
+const assetOf = (shape: AnyShape | undefined) => shape ? (shape.props as { assetId?: string }).assetId : undefined
+
+/** A one-line description of what changed between two saved documents. */
+function describeChange(previous: TLRecord[] | undefined, records: TLRecord[]): Pick<BoardVersionSummary, 'summary' | 'detail' | 'thumbAssetId'> {
+	const shapes = records.filter((record): record is AnyShape => record.typeName === 'shape' && record.type !== 'group')
+	const total = plural(shapes.length, 'item')
+	const fallbackThumb = assetOf(largestImage(shapes))
+	if (!previous) return { detail: total, thumbAssetId: fallbackThumb }
+	const before = new Map(previous.filter((record): record is AnyShape => record.typeName === 'shape' && record.type !== 'group').map((shape) => [shape.id, shape]))
+	const added: AnyShape[] = []
+	const moved: AnyShape[] = []
+	const renamed: AnyShape[] = []
+	const edited: AnyShape[] = []
+	const strip = (shape: AnyShape, keepName: boolean) => {
+		const { x: _x, y: _y, rotation: _r, parentId: _p, index: _i, meta, ...rest } = shape
+		return JSON.stringify(keepName ? { ...rest, meta } : { ...rest, meta: { ...meta, boardName: undefined } })
+	}
+	for (const shape of shapes) {
+		const old = before.get(shape.id)
+		before.delete(shape.id)
+		if (!old) { added.push(shape); continue }
+		if (JSON.stringify(old) === JSON.stringify(shape)) continue
+		if (strip(old, true) === strip(shape, true)) { moved.push(shape); continue }
+		if (shapeName(old) !== shapeName(shape) && strip(old, false) === strip(shape, false)) { renamed.push(shape); continue }
+		edited.push(shape)
+	}
+	const removed = before.size
+	const thumbAssetId = assetOf(largestImage(added)) ?? assetOf(largestImage([...renamed, ...edited, ...moved])) ?? fallbackThumb
+	const byId = new Map(shapes.map((shape) => [shape.id, shape]))
+	const frameName = (id: string) => {
+		const frame = byId.get(id as AnyShape['id'])
+		return frame?.type === 'frame' ? String((frame.props as { name?: string }).name || 'a frame') : ''
+	}
+	const commonFrame = (list: AnyShape[]) => {
+		const parents = new Set(list.map((shape) => shape.parentId))
+		return parents.size === 1 ? frameName([...parents][0]) : ''
+	}
+
+	// A new frame can incorporate both newly added and existing items.
+	const newFrame = added.find((shape) => shape.type === 'frame')
+	if (newFrame) {
+		const inside = shapes.filter((shape) => shape.parentId === newFrame.id).length
+		if (inside) return { summary: `Framed ${plural(inside, 'item')} as ${frameName(newFrame.id)}`, detail: total, thumbAssetId }
+	}
+	const only = (list: AnyShape[]) => list.length > 0 && list.length === added.length + moved.length + renamed.length + edited.length && !removed
+	if (only(renamed)) {
+		const names = renamed.map(shapeName).filter(Boolean)
+		const detail = names.length > 1 ? `${names[0]} – ${names[names.length - 1]}` : names[0] || 'Names cleared'
+		return { summary: `Named ${plural(renamed.length, 'item')}`, detail, thumbAssetId }
+	}
+	if (only(added)) {
+		const [one, many] = nounFor(added)
+		const frame = commonFrame(added)
+		return { summary: `Added ${plural(added.length, one, many)}`, detail: frame ? `into ${frame}` : total, thumbAssetId }
+	}
+	if (only(moved)) {
+		const frame = commonFrame(moved)
+		return { summary: frame ? `Arranged ${frame}` : `Moved ${plural(moved.length, 'item')}`, detail: frame ? plural(moved.length, 'item') : total, thumbAssetId }
+	}
+	if (removed && !added.length && !moved.length && !renamed.length && !edited.length) {
+		return { summary: `Removed ${plural(removed, 'item')}`, detail: total, thumbAssetId }
+	}
+	const changed = moved.length + renamed.length + edited.length
+	const parts = [
+		added.length ? `added ${added.length}` : '',
+		removed ? `removed ${removed}` : '',
+		changed ? `changed ${changed}` : '',
+	].filter(Boolean)
+	if (parts.length) {
+		const text = parts.join(', ')
+		return { summary: text[0].toUpperCase() + text.slice(1), detail: total, thumbAssetId }
+	}
+	const pagesBefore = new Set(previous.filter((record) => record.typeName === 'page').map((record) => record.id))
+	const newPage = records.find((record) => record.typeName === 'page' && !pagesBefore.has(record.id))
+	if (newPage) return { summary: `Added page ${(newPage as { name?: string }).name ?? ''}`.trim(), detail: total, thumbAssetId }
+	return { summary: 'Edited the board', detail: total, thumbAssetId }
 }
 
 type StoredVersion = BoardVersionSummary & {
@@ -74,11 +181,21 @@ async function loadAllVersions(boardId: string): Promise<StoredVersion[]> {
 	return all.sort((a, b) => b.createdAt - a.createdAt)
 }
 
-const summarize = ({ id, boardId, createdAt, reason, shapeCount, pageCount, name }: StoredVersion): BoardVersionSummary =>
-	({ id, boardId, createdAt, reason, shapeCount, pageCount, name })
+const summarize = ({ id, boardId, createdAt, reason, shapeCount, pageCount, name, summary, detail, thumbAssetId }: StoredVersion): BoardVersionSummary =>
+	({ id, boardId, createdAt, reason, shapeCount, pageCount, name, summary, detail, thumbAssetId })
 
 export async function listVersions(boardId: string): Promise<BoardVersionSummary[]> {
 	return (await loadAllVersions(boardId)).map(summarize)
+}
+
+/** Item count of each board's newest saved version, for Home cards of boards not opened recently. */
+export async function latestVersionShapeCounts(boardIds: string[]): Promise<Record<string, number>> {
+	const counts: Record<string, number> = {}
+	await Promise.all(boardIds.map(async (boardId) => {
+		const latest = (await loadAllVersions(boardId).catch(() => []))[0]
+		if (latest) counts[boardId] = latest.shapeCount
+	}))
+	return counts
 }
 
 /** Every asset id any saved version of this board refers to. */
@@ -115,14 +232,25 @@ export async function saveVersion(editor: Editor, boardId: string, reason: Versi
 	const existing = await req(versionStore.index('boardId').getAll(boardId)) as StoredVersion[]
 	existing.sort((a, b) => b.createdAt - a.createdAt)
 	if (!force && existing[0]?.fingerprint === fingerprint) return null
+	// The previous document, to describe what changed ("Added 12 images", "Named 8 items").
+	let previous: TLRecord[] | undefined
+	if (existing[0]) {
+		try {
+			previous = existing[0].records ?? await req(documents.get(existing[0].id)) as TLRecord[] | undefined
+		} catch { previous = undefined }
+	}
+	const change = reason === 'before-restore'
+		? { summary: 'Before a restore', detail: `${records.filter((r) => r.typeName === 'shape' && r.type !== 'group').length} items`, thumbAssetId: describeChange(undefined, records).thumbAssetId }
+		: describeChange(previous, records)
 
 	const version: StoredVersion = {
+		...change,
 		id: crypto.randomUUID(),
 		boardId,
 		createdAt: Math.max(Date.now(), (existing[0]?.createdAt ?? 0) + 1),
 		reason,
 		name: name?.trim() || undefined,
-		shapeCount: records.filter((record) => record.typeName === 'shape').length,
+		shapeCount: records.filter((record) => record.typeName === 'shape' && record.type !== 'group').length,
 		pageCount: records.filter((record) => record.typeName === 'page').length,
 		schema: snapshot.schema,
 		records,

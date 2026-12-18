@@ -5,7 +5,7 @@ import './boardGroups'
 import { createShapeId, getUserPreferences, Tldraw, useTldrawCurrentUser, type Editor, type TLAssetId, type TLComponents, type TLShapeId, type TLUserPreferences } from 'tldraw'
 import { importMiroItems, type MiroImportProgress, type MiroItem } from './miroImport'
 import { collectBoardBackup, exportBoardBackup, restoreBoardBackup, restoreBoardParts } from './boardBackup'
-import { BoardCardMenu, HomeTools, HOME_TOOLS_MIN_BOARDS, formatEdited, loadHomeSort, sortBoards, useMinuteClock, type HomeSort } from './BoardHome'
+import { BoardHomeScreen, BoardLogo, InlineName, saveItemCount, useBoardPresence, useMinuteClock } from './BoardHome'
 import { CloudRevisionConflict, getCloudLicense, saveCloudLicense, listCloudBoards, pullCloudBoard, pushCloudBoard, type CloudBoard } from './workspaceSync'
 import { BOARD_NAME } from './version'
 import { boardStorageKey, createBoardMeta, loadBoards, saveBoards, type BoardMeta } from './boards'
@@ -42,11 +42,11 @@ import {
 } from './folderImport'
 import { UnfinishedImportBar } from './UnfinishedImportBar'
 import { getVersionAssetIds, saveVersion } from './boardVersions'
-import { VersionHistoryDialog, useAutoVersions } from './VersionHistory'
+import { VersionHistoryPanel, useAutoVersions } from './VersionHistory'
 import { createThumbnailScheduler, loadBoardThumbnails } from './boardThumbnails'
 import { Button } from './components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './components/ui/dialog'
-import { ArrowLeft, Check, Cloud, CloudDownload, Download, Ellipsis, FolderOpen, History, Layers, Moon, Plus, Search, Sparkles, Sun, Upload, X } from 'lucide-react'
+import { ArrowLeft, Check, Cloud, CloudDownload, Download, Ellipsis, History, Layers, Moon, Search, Sun, X } from 'lucide-react'
 
 const LICENSE_STORAGE_KEY = 'board.tldraw.license.v1'
 // Local development runs without the Site backend; tldraw needs no key on localhost.
@@ -187,13 +187,12 @@ function App() {
 	const syncTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 	const [licenseKey, setLicenseKey] = useState(() => localStorage.getItem(LICENSE_STORAGE_KEY) ?? (LOCAL_ONLY ? LOCAL_DEV_LICENSE : ''))
 	const [licenseDraft, setLicenseDraft] = useState('')
-	const backupInputRef = useRef<HTMLInputElement>(null)
 	const [showBackup, setShowBackup] = useState(false)
 	const [showVersions, setShowVersions] = useState(false)
 	const [backupBusy, setBackupBusy] = useState(false)
 	const [backupMessage, setBackupMessage] = useState('')
-	const [homeQuery, setHomeQuery] = useState('')
-	const [homeSort, setHomeSort] = useState<HomeSort>(loadHomeSort)
+	// A board just made from "New board" opens with its name ready to type.
+	const [renamingTitle, setRenamingTitle] = useState(false)
 	const homeNow = useMinuteClock()
 	const [showMiroImport, setShowMiroImport] = useState(false)
 	const [miroToken, setMiroToken] = useState('')
@@ -456,6 +455,7 @@ function App() {
 		localStorage.setItem(ACTIVE_BOARD_STORAGE_KEY, id)
 		clearViewParams()
 		setDarkOverride(undefined)
+		setRenamingTitle(false)
 		setActiveBoardId(id)
 		editorRef.current = null
 		setEditor(null)
@@ -464,6 +464,8 @@ function App() {
 	const goHome = () => {
 		if (cloudBusyRef.current) return
 		setActiveBoardId(null)
+		setRenamingTitle(false)
+		setShowVersions(false)
 		localStorage.removeItem(ACTIVE_BOARD_STORAGE_KEY)
 		clearViewParams()
 		setDarkOverride(undefined)
@@ -630,6 +632,22 @@ function App() {
 		}
 	}, [editor, activeBoardId])
 	useEffect(() => { thumbnailsRef.current?.schedule() }, [darkBoard])
+
+	// Home shows each board's item count and marks boards open in another window.
+	useBoardPresence(activeBoardId)
+	useEffect(() => {
+		if (!editor || !activeBoardId) return
+		let timer: ReturnType<typeof setTimeout> | undefined
+		const count = () => {
+			timer = undefined
+			let items = 0
+			for (const record of editor.store.allRecords()) if (record.typeName === 'shape' && record.type !== 'group') items++
+			saveItemCount(activeBoardId, items)
+		}
+		count()
+		const stop = editor.store.listen(() => { if (timer === undefined) timer = setTimeout(count, 1500) }, { scope: 'document' })
+		return () => { stop(); if (timer !== undefined) { clearTimeout(timer); count() } }
+	}, [editor, activeBoardId])
 
 	// Load stored thumbnails whenever Home is showing.
 	useEffect(() => {
@@ -825,13 +843,12 @@ function App() {
 	const newBoard = () => {
 		if (backupBusy || cloudBusyRef.current) return
 		setCloudStatus('')
-		const name = window.prompt('Name your new board')?.trim()
-		if (!name) return
-		const board = createBoardMeta(name)
+		// No prompt: the board opens as "Untitled board" with its name ready to type in the header.
+		const board = createBoardMeta('Untitled board')
 		commitBoards([board, ...loadBoards()])
 		if (cloudReady) scheduleSync()
-		localStorage.setItem(ACTIVE_BOARD_STORAGE_KEY, board.id)
-		setActiveBoardId(board.id)
+		openBoard(board.id)
+		setRenamingTitle(true)
 	}
 
 	const duplicateBoard = async (board: BoardMeta) => {
@@ -852,10 +869,12 @@ function App() {
 		}
 	}
 
-	const renameBoard = (board: BoardMeta) => {
-		const name = window.prompt('Rename board', board.name)?.trim()
-		if (!name || name === board.name) return
-		commitBoards(loadBoards().map((item) => item.id === board.id ? { ...item, name, cloudDirty: crypto.randomUUID(), updatedAt: new Date().toISOString() } : item))
+	const renameBoard = (boardId: string, value: string) => {
+		const name = value.trim()
+		const board = loadBoards().find((item) => item.id === boardId)
+		if (!board || !name || name === board.name) return
+		commitBoards(loadBoards().map((item) => item.id === boardId ? { ...item, name, cloudDirty: crypto.randomUUID(), updatedAt: new Date().toISOString() } : item))
+		if (boardId === activeBoardId) editorRef.current?.updateDocumentSettings({ name })
 		if (cloudReady) scheduleSync()
 	}
 
@@ -952,12 +971,10 @@ function App() {
 	}
 
 	if (licenseLoading && !licenseKey) return <main className="license-screen"><p role="status">Opening {BOARD_NAME}…</p></main>
-	const shownBoards = sortBoards(boards, homeSort, homeQuery)
-	const homeSearching = homeQuery.trim().length > 0
 
 	if (!licenseKey) return (
 		<main className="license-screen"><section className="license-card">
-			<div className="brand-mark"><Sparkles size={20} /></div><p className="eyebrow">{BOARD_NAME} setup</p><h1>Activate {BOARD_NAME}</h1>
+			<BoardLogo name={BOARD_NAME} /><p className="eyebrow">Setup</p><h1>Activate {BOARD_NAME}</h1>
 			<p>If this account is new, add your tldraw license once. To transfer an existing license, open Board on the computer where it is already saved.</p>
 			{licenseError && <p role="alert">{licenseError}</p>}
 			<details><summary>Set up a new workspace license</summary><label>tldraw license key<textarea value={licenseDraft} onChange={(event) => setLicenseDraft(event.target.value)} autoComplete="off" spellCheck={false} placeholder="Paste the key here, never in chat" /></label>
@@ -967,52 +984,40 @@ function App() {
 	)
 
 	if (!activeBoard) return (
-		<main className="home-shell">
+		<>
 			{cloudDialog}
-			<header className="home-header"><div className="home-brand"><span className="brand-mark" aria-hidden="true"><Layers size={17} /></span><span>{BOARD_NAME}</span></div><div className="home-backup-actions">
-					{LOCAL_ONLY ? <span className="home-local-pill">Local only</span> : <Button variant="outline" type="button" onClick={() => setShowCloud(true)}>{cloudLabel}</Button>}
-					<input ref={backupInputRef} type="file" accept=".board,application/octet-stream" hidden onChange={(event) => {
-						const file = event.currentTarget.files?.[0]
-						event.currentTarget.value = ''
-						if (file) void restoreBackup(file)
-					}} />
-					<Button variant="outline" type="button" disabled={backupBusy} onClick={() => backupInputRef.current?.click()}><Upload size={16} />{backupBusy ? 'Restoring…' : 'Restore backup'}</Button>
-					<Button className="home-new-button" type="button" disabled={backupBusy} onClick={newBoard}><Plus size={17} />New board</Button>
-				</div></header>
-			<section className="home-screen">
-				{backupMessage && <p role="status">{backupMessage}</p>}
-				{syncNotice}
-				{conflictNotices}
-				{cloudProgress && <p className="board-sync-progress" role="status">{cloudProgress}</p>}
-				<div className="home-section-heading"><div><h1>Boards</h1><span>{homeQuery.trim() ? `${shownBoards.length} of ${boards.length}` : boards.length} {boards.length === 1 ? 'board' : 'boards'}</span></div>
-					{boards.length >= HOME_TOOLS_MIN_BOARDS && <HomeTools query={homeQuery} onQuery={setHomeQuery} sort={homeSort} onSort={setHomeSort} />}</div>
-				<section className="board-grid" aria-label="Your boards">
-					{shownBoards.map((board) => <article className="board-card" key={board.id}>
-						<button className="board-card-open" type="button" disabled={backupBusy} onClick={() => {
-							const remote = cloudBoards.find((item) => item.id === board.cloud?.id && item.rev !== board.cloud.rev)
-							const current = loadBoards().find((item) => item.id === board.id)
-							if (remote && current?.cloudDirty === null) openRemote(remote, current)
-							else openBoard(board.id)
-						}}><span className={`board-preview preview-${boards.indexOf(board) % 4}${thumbnails[board.id] ? ' has-thumbnail' : ''}`}>{thumbnails[board.id]
-								? <img className="board-preview-image" src={thumbnails[board.id].url} style={{ background: thumbnails[board.id].background }} alt="" draggable={false} />
-								: <><span className="preview-grid" /><strong aria-hidden="true">{board.name.slice(0, 1).toUpperCase()}</strong></>}</span><span className="board-card-copy"><strong>{board.name}</strong><small title={new Date(board.updatedAt).toLocaleString()}>{formatEdited(board.updatedAt, homeNow)}</small></span></button>
-						<BoardCardMenu board={board} disabled={backupBusy} onRename={() => renameBoard(board)} onDuplicate={() => void duplicateBoard(board)}
-							onBackup={() => void downloadBackup(board)} onRemove={() => deleteBoard(board)} />
-					</article>)}
-					{cloudBoards.filter((remote) => !homeSearching || remote.name.toLocaleLowerCase().includes(homeQuery.trim().toLocaleLowerCase())).filter((remote) => !boards.some((board) => board.cloud?.id === remote.id && (board.cloud.rev === remote.rev || board.cloudDirty === null))).map((remote) =>
-						<article className="board-card" key={remote.id}>
-							<button className="board-card-open" type="button" disabled={cloudBusy} onClick={() => openRemote(remote)}>
-								<span className="board-preview preview-0"><span className="preview-grid" /><strong>{remote.name.slice(0, 1).toUpperCase()}</strong></span>
-								<span className="board-card-copy"><strong>{remote.name}</strong><small>Cloud</small></span>
-							</button>
-						</article>
-					)}
-					{boards.length > 0 && !homeSearching && <button className="board-card board-card-new" type="button" disabled={backupBusy} onClick={newBoard}><span className="board-card-new-icon"><Plus size={20} /></span><span>New board</span></button>}
-					{homeSearching && shownBoards.length === 0 && <p className="home-no-results">No boards match “{homeQuery.trim()}”.</p>}
-					{boards.length === 0 && cloudBoards.length === 0 && <div className="empty-home"><span className="empty-icon"><FolderOpen size={26} /></span><h2>No boards yet</h2><p>Create a private canvas for your next idea.</p><Button type="button" disabled={backupBusy} onClick={newBoard}><Plus size={16} />Create board</Button></div>}
-				</section>
-			</section>
-		</main>
+			<BoardHomeScreen
+				appName={BOARD_NAME}
+				boards={boards}
+				cloudBoards={cloudBoards.filter((remote) => !boards.some((board) => board.cloud?.id === remote.id && (board.cloud.rev === remote.rev || board.cloudDirty === null)))}
+				thumbnails={thumbnails}
+				busy={backupBusy}
+				cloudBusy={cloudBusy}
+				now={homeNow}
+				cloudLabel={LOCAL_ONLY ? null : cloudLabel}
+				onCloud={() => setShowCloud(true)}
+				notices={<>
+					{backupMessage && <p className="x4-home-status" role="status">{backupMessage}</p>}
+					{syncNotice}
+					{conflictNotices}
+					{cloudProgress && <p className="board-sync-progress" role="status">{cloudProgress}</p>}
+				</>}
+				onRestoreBackup={(file) => void restoreBackup(file)}
+				onNew={newBoard}
+				onOpen={(board) => {
+					const remote = cloudBoards.find((item) => item.id === board.cloud?.id && item.rev !== board.cloud.rev)
+					const current = loadBoards().find((item) => item.id === board.id)
+					if (remote && current?.cloudDirty === null) openRemote(remote, current)
+					else openBoard(board.id)
+				}}
+				onOpenRemote={(remote) => openRemote(remote)}
+				onOpenDark={(board) => { openBoard(board.id); setDarkOverride(true) }}
+				onRename={(board, name) => renameBoard(board.id, name)}
+				onDuplicate={(board) => void duplicateBoard(board)}
+				onBackup={(board) => void downloadBackup(board)}
+				onRemove={deleteBoard}
+			/>
+		</>
 	)
 
 	return (
@@ -1022,10 +1027,14 @@ function App() {
 				<div className="board-header-left">
 					<div className="whiteboard-title">
 						<Button className="home-button" variant="ghost" size="icon" type="button" onClick={goHome} aria-label="All boards" title="All boards"><ArrowLeft size={19} /></Button>
-						<span className="board-header-thumbnail" aria-hidden="true">{thumbnails[activeBoard.id]
+						<span className="board-header-thumbnail x4-board-avatar" aria-hidden="true">{thumbnails[activeBoard.id]
 							? <img src={thumbnails[activeBoard.id].url} alt="" />
-							: <Layers size={14} />}</span>
-						<div className="current-board"><strong>{activeBoard.name}</strong></div>
+							: <span className="x4-letter">{(activeBoard.name.trim()[0] ?? 'B').toUpperCase()}</span>}</span>
+						<div className="current-board x4-current-board">{renamingTitle
+							? <InlineName key={activeBoard.id} value={activeBoard.name} label="Board name" className="x4-title-input"
+								onCommit={(name) => { setRenamingTitle(false); renameBoard(activeBoard.id, name) }}
+								onCancel={() => setRenamingTitle(false)} />
+							: <button type="button" className="x4-title-button" title="Rename board" onClick={() => setRenamingTitle(true)}><strong>{activeBoard.name}</strong></button>}</div>
 					</div>
 					{editor && <BoardPages editor={editor} />}
 				</div>
@@ -1038,7 +1047,7 @@ function App() {
 						<Button variant="ghost" size="icon" type="button" aria-label="Layers panel" title="Layers & Similar" onClick={() => setSidePanelTab((t) => (t === 'layers' ? null : 'layers'))}><Layers size={16} /></Button>
 						<CanvasMenu settings={activeBoard.settings} dark={darkBoard} onChange={updateBoardSettings} onDark={setDarkBoard} />
 						<Button variant="ghost" size="icon" type="button" aria-label={darkBoard ? 'Light board' : 'Dark board'} title={darkBoard ? 'Switch to light board' : 'Switch to dark board'} onClick={() => setDarkBoard(!darkBoard)}>{darkBoard ? <Sun size={16} /> : <Moon size={16} />}</Button>
-						<Button variant="ghost" size="icon" type="button" aria-label="Version history" title="Version history" onClick={() => setShowVersions(true)}><History size={16} /></Button>
+						<Button variant="ghost" size="icon" type="button" aria-label="Version history" title="Version history" aria-pressed={showVersions} onClick={() => setShowVersions((open) => !open)}><History size={16} /></Button>
 						<Dropdown.Root modal={false}>
 							<Dropdown.Trigger asChild><Button variant="ghost" size="icon" type="button" aria-label="More board actions" title="More board actions"><Ellipsis size={17} /></Button></Dropdown.Trigger>
 							<Dropdown.Portal><Dropdown.Content className="board-control-menu" align="end" sideOffset={8}>
@@ -1107,8 +1116,9 @@ function App() {
 				</div>
 			</div>
 			{editor && <CloudImportDialog editor={editor} open={showCloudImport} onOpenChange={setShowCloudImport} />}
-			<VersionHistoryDialog editor={editor} boardId={activeBoard.id} open={showVersions} onOpenChange={setShowVersions}
-				shapeUtils={BOARD_SHAPE_UTILS} licenseKey={licenseKey === LOCAL_DEV_LICENSE ? undefined : licenseKey} />
+			<VersionHistoryPanel editor={editor} boardId={activeBoard.id} open={showVersions} onOpenChange={setShowVersions}
+				shapeUtils={BOARD_SHAPE_UTILS} licenseKey={licenseKey === LOCAL_DEV_LICENSE ? undefined : licenseKey}
+				background={getBoardBackground(activeBoard.settings, darkBoard)} />
 			<Dialog open={showBackup} onOpenChange={(open) => {
 				if (!backupBusy) {
 					setShowBackup(open)
