@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useEditor, useValue, type Editor, type TLShape, type TLShapeId } from 'tldraw'
 import { Check, ChevronDown, TextCursorInput, X } from 'lucide-react'
+import { BoardSelect } from './components/BoardSelect'
 import { boardCameraAnimatingAtom } from './boardCamera'
 import { isAnimatedImage } from './BoardImageShape'
 import { mediaLabelsAtom } from './boardMediaState'
@@ -359,11 +360,16 @@ export function BoardRenamePopover({
 			{multiple && <div className="board-rename-pattern-controls">
 				<button type="button" aria-pressed={mode === 'pattern'} onClick={() => setMode('pattern')}>Pattern</button>
 				<button type="button" aria-pressed={mode === 'replace'} onClick={() => setMode('replace')}>Find &amp; replace</button>
-				<select aria-label="Rename order" value={order} onChange={event => setOrder(event.target.value as typeof order)}>
-					<option value="rows">Left to right</option>
-					<option value="columns">Top to bottom</option>
-					<option value="selected">As selected</option>
-				</select>
+				<BoardSelect
+					ariaLabel="Rename order"
+					value={order}
+					onChange={setOrder}
+					options={[
+						{ value: 'rows', label: 'Left to right' },
+						{ value: 'columns', label: 'Top to bottom' },
+						{ value: 'selected', label: 'As selected' },
+					]}
+				/>
 			</div>}
 			<form className="board-rename-row" onSubmit={submit}>
 				<TextCursorInput size={14} className="board-rename-icon" />

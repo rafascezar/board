@@ -38,7 +38,7 @@ const HYDRATION_CONCURRENCY = 6
 const PLACEHOLDER_SVG =
 	'data:image/svg+xml;utf8,' +
 	encodeURIComponent(
-		`<svg xmlns="http://www.w3.org/2000/svg" width="280" height="210" viewBox="0 0 280 210"><rect width="280" height="210" rx="8" fill="#ede8f6"/><rect x="112" y="82" width="56" height="46" rx="6" fill="#d8cef0"/><circle cx="128" cy="98" r="5" fill="#9c86c9"/><path d="M118 122l14-14 10 10 8-8 12 12z" fill="#9c86c9"/></svg>`,
+		`<svg xmlns="http://www.w3.org/2000/svg" width="280" height="210" viewBox="0 0 280 210"><rect width="280" height="210" rx="8" fill="#ededeb"/><rect x="112" y="82" width="56" height="46" rx="6" fill="#dcdcd7"/><circle cx="128" cy="98" r="5" fill="#9a9a94"/><path d="M118 122l14-14 10 10 8-8 12 12z" fill="#9a9a94"/></svg>`,
 	)
 
 function isSupportedMediaFile(file: File): boolean {

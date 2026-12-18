@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import * as Dropdown from '@radix-ui/react-dropdown-menu'
-import { ChevronDown, FlipHorizontal, FlipVertical, Pipette, RotateCw } from 'lucide-react'
+import { Check, ChevronDown, Contrast, FlipHorizontal, FlipVertical, Maximize, Pipette, RotateCw } from 'lucide-react'
 import type { Editor, TLImageShape } from 'tldraw'
 
 export function BoardImageTools({ editor, images }: { editor: Editor; images: TLImageShape[] }) {
@@ -21,8 +21,8 @@ export function BoardImageTools({ editor, images }: { editor: Editor; images: TL
 		action(editable)
 	}
 
-	return <Dropdown.Root>
-		<Dropdown.Trigger className="board-arrange">Image <ChevronDown size={13} /></Dropdown.Trigger>
+	return <Dropdown.Root modal={false}>
+		<Dropdown.Trigger className="board-arrange" aria-label="Image">Image <ChevronDown size={14} /></Dropdown.Trigger>
 		<Dropdown.Portal>
 			<Dropdown.Content className="board-control-menu board-arrange-menu" sideOffset={10} collisionPadding={10}
 				onCloseAutoFocus={event => { event.preventDefault(); editor.focus() }}>
@@ -38,8 +38,10 @@ export function BoardImageTools({ editor, images }: { editor: Editor; images: TL
 						const visibleWidth = crop ? crop.bottomRight.x - crop.topLeft.x : 1
 						editor.zoomToBounds(bounds, { targetZoom: asset.props.w * visibleWidth / image.props.w })
 					}
-				}}>Actual size</Dropdown.Item>}
-				<Dropdown.CheckboxItem checked={greyscale} onCheckedChange={setGreyscale}>Greyscale preview</Dropdown.CheckboxItem>
+				}}><Maximize size={15} /> Actual size</Dropdown.Item>}
+				<Dropdown.CheckboxItem checked={greyscale} onCheckedChange={setGreyscale}>
+					<Contrast size={15} /> Greyscale preview <Dropdown.ItemIndicator className="board-menu-check"><Check size={14} /></Dropdown.ItemIndicator>
+				</Dropdown.CheckboxItem>
 				{picker && <Dropdown.Item onSelect={() => {
 					void new picker().open().then(({ sRGBHex }) => setSample(sRGBHex), () => {})
 				}}><Pipette size={15} /> Pick colour</Dropdown.Item>}

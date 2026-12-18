@@ -1,6 +1,6 @@
 // Home screen helpers: relative edit times, board sorting and search, and the per-card "⋯" menu.
 import * as Dropdown from '@radix-ui/react-dropdown-menu'
-import { ArrowDownUp, Copy, Download, MoreHorizontal, Pencil, Search, Trash2, X } from 'lucide-react'
+import { ArrowDownUp, Check, Copy, Download, MoreHorizontal, Pencil, Search, Trash2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { BoardMeta } from './boards'
 
@@ -76,7 +76,10 @@ export function HomeTools({ query, onQuery, sort, onSort }: {
 						onSort(value as HomeSort)
 					}}>
 						{(Object.keys(SORT_LABELS) as HomeSort[]).map((value) =>
-							<Dropdown.RadioItem key={value} value={value} data-current={value === sort}>{SORT_LABELS[value]}</Dropdown.RadioItem>)}
+							<Dropdown.RadioItem key={value} value={value} data-current={value === sort}>
+								<span>{SORT_LABELS[value]}</span>
+								<Dropdown.ItemIndicator className="board-menu-check"><Check size={14} /></Dropdown.ItemIndicator>
+							</Dropdown.RadioItem>)}
 					</Dropdown.RadioGroup>
 				</Dropdown.Content>
 			</Dropdown.Portal>

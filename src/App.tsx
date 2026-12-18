@@ -46,14 +46,17 @@ import { VersionHistoryDialog, useAutoVersions } from './VersionHistory'
 import { createThumbnailScheduler, loadBoardThumbnails } from './boardThumbnails'
 import { Button } from './components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './components/ui/dialog'
-import { ArrowLeft, Check, Cloud, CloudDownload, Download, Ellipsis, FolderOpen, History, Layers, Moon, Plus, Search, Sparkles, Sun, Upload, X } from 'lucide-react'
+import { BoardConfirmDialog, BoardPromptDialog } from './components/BoardActionDialog'
+import { ArrowLeft, Check, Cloud, CloudDownload, Download, Ellipsis, FolderOpen, History, Layers, Moon, Pencil, Plus, Search, Sparkles, Sun, Trash2, Upload, X } from 'lucide-react'
 
 const LICENSE_STORAGE_KEY = 'board.tldraw.license.v1'
 // Local development runs without the Site backend; tldraw needs no key on localhost.
 const LOCAL_DEV_LICENSE = 'local-dev'
-// The Tauri desktop shell also runs without the Site backend for now.
+// The Tauri desktop shell also runs without the Site backend for now,
+// but production desktop builds still require a runtime tldraw license key.
 const IS_DESKTOP = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 const LOCAL_ONLY = import.meta.env.DEV || IS_DESKTOP
+const DESKTOP_PRODUCTION = IS_DESKTOP && !import.meta.env.DEV
 const ACTIVE_BOARD_STORAGE_KEY = boardStorageKey('board.active-board.v1')
 // View overrides for side-by-side previews (e.g. several browser frames on one origin):
 // ?home shows the boards list, ?board=<id> opens that board, ?dark=1|0 forces Light/Dark for this view only.
@@ -185,8 +188,9 @@ function App() {
 	const cloudBusyRef = useRef(false)
 	const syncWorkspaceRef = useRef<() => Promise<void>>(async () => {})
 	const syncTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-	const [licenseKey, setLicenseKey] = useState(() => localStorage.getItem(LICENSE_STORAGE_KEY) ?? (LOCAL_ONLY ? LOCAL_DEV_LICENSE : ''))
+	const [licenseKey, setLicenseKey] = useState(() => localStorage.getItem(LICENSE_STORAGE_KEY) ?? (import.meta.env.DEV ? LOCAL_DEV_LICENSE : ''))
 	const [licenseDraft, setLicenseDraft] = useState('')
+	const [editingLicense, setEditingLicense] = useState(false)
 	const backupInputRef = useRef<HTMLInputElement>(null)
 	const [showBackup, setShowBackup] = useState(false)
 	const [showVersions, setShowVersions] = useState(false)
@@ -195,6 +199,12 @@ function App() {
 	const [homeQuery, setHomeQuery] = useState('')
 	const [homeSort, setHomeSort] = useState<HomeSort>(loadHomeSort)
 	const homeNow = useMinuteClock()
+	const [boardDialog, setBoardDialog] = useState<
+		| { kind: 'new' }
+		| { kind: 'rename'; board: BoardMeta }
+		| { kind: 'delete'; board: BoardMeta }
+		| null
+	>(null)
 	const [showMiroImport, setShowMiroImport] = useState(false)
 	const [miroToken, setMiroToken] = useState('')
 	const [miroBoard, setMiroBoard] = useState('https://miro.com/app/board/uXjVEMnc8nQ=/')
@@ -825,8 +835,10 @@ function App() {
 	const newBoard = () => {
 		if (backupBusy || cloudBusyRef.current) return
 		setCloudStatus('')
-		const name = window.prompt('Name your new board')?.trim()
-		if (!name) return
+		setBoardDialog({ kind: 'new' })
+	}
+
+	const createNamedBoard = (name: string) => {
 		const board = createBoardMeta(name)
 		commitBoards([board, ...loadBoards()])
 		if (cloudReady) scheduleSync()
@@ -853,26 +865,41 @@ function App() {
 	}
 
 	const renameBoard = (board: BoardMeta) => {
-		const name = window.prompt('Rename board', board.name)?.trim()
+		setBoardDialog({ kind: 'rename', board })
+	}
+
+	const commitRenameBoard = (board: BoardMeta, name: string) => {
 		if (!name || name === board.name) return
 		commitBoards(loadBoards().map((item) => item.id === board.id ? { ...item, name, cloudDirty: crypto.randomUUID(), updatedAt: new Date().toISOString() } : item))
 		if (cloudReady) scheduleSync()
 	}
 
 	const deleteBoard = (board: BoardMeta) => {
-		if (!window.confirm(`Remove “${board.name}” from Home? Its local data will remain recoverable in this browser.`)) return
+		setBoardDialog({ kind: 'delete', board })
+	}
+
+	const commitDeleteBoard = (board: BoardMeta) => {
 		commitBoards(loadBoards().filter((item) => item.id !== board.id))
 	}
 
 	const saveLicense = async () => {
 		const value = licenseDraft.trim()
 		if (!value) return
+		if (LOCAL_ONLY) {
+			localStorage.setItem(LICENSE_STORAGE_KEY, value)
+			setLicenseKey(value)
+			setLicenseDraft('')
+			setLicenseError('')
+			setEditingLicense(false)
+			return
+		}
 		try {
 			const saved = await saveCloudLicense(value)
 			localStorage.setItem(LICENSE_STORAGE_KEY, saved)
 			setLicenseKey(saved)
 			setLicenseDraft('')
 			setLicenseError('')
+			setEditingLicense(false)
 			setCloudReady(true)
 		} catch (error) {
 			setLicenseError(error instanceof Error ? error.message : 'Could not save the Board license.')
@@ -955,22 +982,71 @@ function App() {
 	const shownBoards = sortBoards(boards, homeSort, homeQuery)
 	const homeSearching = homeQuery.trim().length > 0
 
-	if (!licenseKey) return (
+	if (!licenseKey || editingLicense) return (
 		<main className="license-screen"><section className="license-card">
-			<div className="brand-mark"><Sparkles size={20} /></div><p className="eyebrow">{BOARD_NAME} setup</p><h1>Activate {BOARD_NAME}</h1>
-			<p>If this account is new, add your tldraw license once. To transfer an existing license, open Board on the computer where it is already saved.</p>
-			{licenseError && <p role="alert">{licenseError}</p>}
-			<details><summary>Set up a new workspace license</summary><label>tldraw license key<textarea value={licenseDraft} onChange={(event) => setLicenseDraft(event.target.value)} autoComplete="off" spellCheck={false} placeholder="Paste the key here, never in chat" /></label>
-			<Button className="license-submit" type="button" onClick={saveLicense} disabled={!licenseDraft.trim()}>Save license</Button></details>
-			<Button variant="outline" type="button" onClick={() => window.location.reload()}>Check account again</Button>
+			<div className="brand-mark"><Sparkles size={20} /></div><p className="eyebrow">{BOARD_NAME} setup</p><h1>{licenseKey ? `Update ${BOARD_NAME} license` : `Activate ${BOARD_NAME}`}</h1>
+			{DESKTOP_PRODUCTION ? (
+				<>
+					<p>Paste your tldraw license key to activate Board on this computer. It is stored locally on this device.</p>
+					{licenseError && <p role="alert">{licenseError}</p>}
+					<label>tldraw license key<textarea value={licenseDraft} onChange={(event) => setLicenseDraft(event.target.value)} autoFocus autoComplete="off" spellCheck={false} placeholder="Paste the key here, never in chat" /></label>
+					<Button className="license-submit" type="button" onClick={saveLicense} disabled={!licenseDraft.trim()}>Save license</Button>
+					{licenseKey && <Button variant="outline" type="button" onClick={() => { setEditingLicense(false); setLicenseDraft(''); setLicenseError('') }}>Cancel</Button>}
+				</>
+			) : (
+				<>
+					<p>If this account is new, add your tldraw license once. To transfer an existing license, open Board on the computer where it is already saved.</p>
+					{licenseError && <p role="alert">{licenseError}</p>}
+					<details><summary>Set up a new workspace license</summary><label>tldraw license key<textarea value={licenseDraft} onChange={(event) => setLicenseDraft(event.target.value)} autoComplete="off" spellCheck={false} placeholder="Paste the key here, never in chat" /></label>
+					<Button className="license-submit" type="button" onClick={saveLicense} disabled={!licenseDraft.trim()}>Save license</Button></details>
+					<Button variant="outline" type="button" onClick={() => window.location.reload()}>Check account again</Button>
+				</>
+			)}
 		</section></main>
 	)
 
 	if (!activeBoard) return (
 		<main className="home-shell">
 			{cloudDialog}
+			<BoardPromptDialog
+				open={boardDialog?.kind === 'new'}
+				onOpenChange={(open) => { if (!open) setBoardDialog(null) }}
+				icon={<Plus size={19} />}
+				title="New board"
+				description="Create a private local canvas for your images, motion references, and notes."
+				label="Board name"
+				placeholder="e.g. Form OS, Moodboard, Campaign…"
+				submitLabel="Create board"
+				onSubmit={createNamedBoard}
+			/>
+			<BoardPromptDialog
+				open={boardDialog?.kind === 'rename'}
+				onOpenChange={(open) => { if (!open) setBoardDialog(null) }}
+				icon={<Pencil size={18} />}
+				title="Rename board"
+				label="Board name"
+				placeholder="Enter board name"
+				initialValue={boardDialog?.kind === 'rename' ? boardDialog.board.name : ''}
+				submitLabel="Save name"
+				onSubmit={(name) => {
+					if (boardDialog?.kind === 'rename') commitRenameBoard(boardDialog.board, name)
+				}}
+			/>
+			<BoardConfirmDialog
+				open={boardDialog?.kind === 'delete'}
+				onOpenChange={(open) => { if (!open) setBoardDialog(null) }}
+				icon={<Trash2 size={18} />}
+				title={boardDialog?.kind === 'delete' ? `Remove “${boardDialog.board.name}”?` : 'Remove board?'}
+				description="It will be removed from Home. Its local data remains recoverable in this profile."
+				confirmLabel="Remove board"
+				danger
+				onConfirm={() => {
+					if (boardDialog?.kind === 'delete') commitDeleteBoard(boardDialog.board)
+				}}
+			/>
 			<header className="home-header"><div className="home-brand"><span className="brand-mark" aria-hidden="true"><Layers size={17} /></span><span>{BOARD_NAME}</span></div><div className="home-backup-actions">
 					{LOCAL_ONLY ? <span className="home-local-pill">Local only</span> : <Button variant="outline" type="button" onClick={() => setShowCloud(true)}>{cloudLabel}</Button>}
+					{DESKTOP_PRODUCTION && <Button variant="outline" type="button" onClick={() => { setLicenseDraft(''); setLicenseError(''); setEditingLicense(true) }}>License</Button>}
 					<input ref={backupInputRef} type="file" accept=".board,application/octet-stream" hidden onChange={(event) => {
 						const file = event.currentTarget.files?.[0]
 						event.currentTarget.value = ''
@@ -1044,6 +1120,7 @@ function App() {
 							<Dropdown.Portal><Dropdown.Content className="board-control-menu" align="end" sideOffset={8}>
 								<Dropdown.Item onSelect={() => setShowMiroImport(true)}><CloudDownload size={15} /> Import from Miro</Dropdown.Item>
 								<Dropdown.Item onSelect={() => { setBackupMessage(''); setShowBackup(true) }}><Download size={15} /> Board backup</Dropdown.Item>
+								{DESKTOP_PRODUCTION && <Dropdown.Item onSelect={() => { setLicenseDraft(''); setLicenseError(''); setEditingLicense(true) }}><Sparkles size={15} /> tldraw license</Dropdown.Item>}
 							</Dropdown.Content></Dropdown.Portal>
 						</Dropdown.Root>
 					</div>
@@ -1115,7 +1192,7 @@ function App() {
 					if (!open) setBackupMessage('')
 				}
 			}}><DialogContent className="miro-modal whiteboard-dialog">
-				<DialogTitle>Back up this board</DialogTitle>
+				<div className="modal-icon"><Download size={20} /></div><DialogTitle>Back up this board</DialogTitle>
 				<DialogDescription>Download an editable copy with its media. Restore it from Home on any device.</DialogDescription>
 				<Button className="dialog-action" type="button" disabled={backupBusy || !editorRef.current} onClick={() => void downloadBackup()}>{backupBusy ? 'Preparing backup…' : 'Download backup'}</Button>
 				{backupMessage && <p role="status">{backupMessage}</p>}
