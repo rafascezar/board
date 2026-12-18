@@ -4,7 +4,7 @@ import { Check, ChevronDown, GripHorizontal, Minus, Plus, TextCursorInput, X } f
 import { BoardSelect } from './components/BoardSelect'
 import { boardCameraAnimatingAtom } from './boardCamera'
 import { isAnimatedImage } from './BoardImageShape'
-import { mediaLabelsAtom } from './boardMediaState'
+import { croppingVideoIdAtom, mediaLabelsAtom } from './boardMediaState'
 import {
 	applyNamesToTargets,
 	boardNamingAtom,
@@ -50,6 +50,7 @@ export function BoardNameLabels() {
 	const labelMode = useValue('board naming label mode', () => boardNamingAtom.get().labels, [])
 	const showMediaLabels = useValue('board media labels', () => mediaLabelsAtom.get(), [])
 	const cameraAnimating = useValue('board name labels camera animating', () => boardCameraAnimatingAtom.get(), [])
+	const isCropping = useValue('board name labels cropping', () => Boolean(editor.getCroppingShapeId() || croppingVideoIdAtom.get()), [editor])
 	const readOnly = useValue('board name labels readOnly', () => editor.getIsReadonly(), [editor])
 	const [hoveredPillId, setHoveredPillId] = useState<string | null>(null)
 	const [editingId, setEditingId] = useState<TLShapeId | null>(null)
@@ -102,7 +103,7 @@ export function BoardNameLabels() {
 	)
 	void camera
 
-	if (labelMode === 'off' || cameraAnimating || !namedShapes.length) return null
+	if (labelMode === 'off' || cameraAnimating || isCropping || !namedShapes.length) return null
 
 	const commitInlineEdit = (shape: TLShape) => {
 		if (cancelEditRef.current) {

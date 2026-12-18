@@ -65,9 +65,37 @@
 @media (max-width: 600px) {
 	.board-video-crop-bar { max-width: calc(100vw - 24px); flex-wrap: wrap; justify-content: center; }
 }
-.x4-crop-grid { position: fixed; pointer-events: none; z-index: 350; outline: 1px solid white; box-shadow: 0 0 0 200vmax rgb(255 255 255 / 58%); background: linear-gradient(90deg,transparent calc(100% - 1px),#ffffff99 0) 0 0 / 33.333% 100%, linear-gradient(transparent calc(100% - 1px),#ffffff99 0) 0 0 / 100% 33.333%; }
-.is-dark-board .x4-crop-grid { box-shadow: 0 0 0 200vmax rgb(0 0 0 / 60%); }
-.x4-crop-bar { position: fixed; z-index: 1200; left: 50%; transform: translateX(-50%); bottom: 86px; display: flex; align-items: center; gap: 8px; padding: 8px; background: var(--x4-surface); color: var(--x4-ink); border-radius: 18px; box-shadow: var(--x4-pop); max-width: calc(100vw - 32px); overflow-x: auto; pointer-events: auto; }
+.x4-crop-grid { position: fixed; pointer-events: none; z-index: 350; outline: 1px solid white; box-shadow: 0 0 0 1px rgb(0 0 0 / 28%), 0 0 0 200vmax rgb(255 255 255 / 58%); background: linear-gradient(90deg,transparent calc(100% - 1px),#ffffff99 0) 0 0 / 33.333% 100%, linear-gradient(transparent calc(100% - 1px),#ffffff99 0) 0 0 / 100% 33.333%; }
+.x4-crop-grid.is-circle { border-radius: 50%; outline: 1.5px solid white; background: none; }
+.is-dark-board .x4-crop-grid { box-shadow: 0 0 0 1px rgb(0 0 0 / 50%), 0 0 0 200vmax rgb(0 0 0 / 60%); }
+.x4-crop-bar { position: fixed; z-index: 1200; left: 50%; transform: translateX(-50%); bottom: 86px; display: flex; align-items: center; gap: 6px; padding: 6px 8px; background: var(--x4-surface); color: var(--x4-ink); border-radius: 18px; box-shadow: var(--x4-pop); max-width: calc(100vw - 24px); overflow-x: auto; scrollbar-width: none; pointer-events: auto; }
+.x4-crop-bar > * { flex: none; }
+.x4-crop-bar button:disabled { opacity: 0.42; cursor: default; }
+@media (max-width: 800px) {
+	.x4-crop-bar { bottom: calc(122px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 600px) {
+	.x4-crop-bar {
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		width: calc(100vw - 24px);
+		box-sizing: border-box;
+		padding: 8px;
+		gap: 6px;
+		overflow: visible;
+	}
+	.x4-crop-bar .x4-seg {
+		flex: 1 1 100%;
+		justify-content: space-between;
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+	.x4-crop-bar .x4-seg button {
+		flex: 1 1 auto;
+		padding-inline: 8px;
+		font-size: 12px;
+	}
+}
 
 /* Studio dock and header glyphs keep their own size inside the hit area. */
 .board-tool-rail .board-tool > svg { width: 18px; height: 18px; }

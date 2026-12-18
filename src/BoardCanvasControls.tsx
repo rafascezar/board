@@ -279,7 +279,18 @@ function ArrangeMenu({ editor, grid, setGrid }: { editor: Editor; grid: GridSett
 function ImageCropControls({ editor }: { editor: Editor }) {
 	const shape = useValue('cropped image', () => editor.getOnlySelectedShape(), [editor])
 	const original = useRef(shape)
-	const [ratio, setRatio] = useState<CropPreset | 'free'>('free')
+	const [ratio, setRatio] = useState<CropPreset | 'free'>(() => {
+		if (shape?.type !== 'image') return 'free'
+		const crop = shape.props.crop
+		if (crop?.isCircle) return 'circle'
+		if (!crop) return 'free'
+		const r = shape.props.w / Math.max(shape.props.h, 1)
+		if (Math.abs(r - 1) < 0.02) return 'square'
+		if (Math.abs(r - 16 / 9) < 0.03) return '16:9'
+		if (Math.abs(r - 4 / 3) < 0.03) return '4:3'
+		if (Math.abs(r - 4 / 5) < 0.03) return '4:5'
+		return 'free'
+	})
 	const bounds = useValue('crop bounds', () => {
 		const box = editor.getSelectionPageBounds()
 		if (!box) return
@@ -287,10 +298,18 @@ function ImageCropControls({ editor }: { editor: Editor }) {
 		return { left: point.x, top: point.y, width: box.w * editor.getZoomLevel(), height: box.h * editor.getZoomLevel() }
 	}, [editor])
 	function finish(cancel: boolean) {
+		const before = original.current
 		editor.setCurrentTool('select.idle')
 		editor.setCroppingShape(null)
-		const before = original.current
-		if (cancel && before?.type === 'image' && editor.getShape(before.id)) editor.updateShape(before)
+		if (cancel && before?.type === 'image' && editor.getShape(before.id)) {
+			editor.updateShape({
+				id: before.id,
+				type: 'image',
+				x: before.x,
+				y: before.y,
+				props: { w: before.props.w, h: before.props.h, crop: before.props.crop },
+			})
+		}
 	}
 	useEffect(() => {
 		function shortcut(event: KeyboardEvent) {
@@ -304,18 +323,29 @@ function ImageCropControls({ editor }: { editor: Editor }) {
 		return () => window.removeEventListener('keydown', shortcut, true)
 	}, [editor])
 	if (!bounds || shape?.type !== 'image') return null
+	const isCropped = Boolean(shape.props.crop)
 	return <>
-		{!shape.rotation && <div className="x4-crop-grid" style={bounds} />}
+		{!shape.rotation && (
+			<div className={`x4-crop-grid ${shape.props.crop?.isCircle ? 'is-circle' : ''}`} style={bounds}>
+				<span className="board-crop-dimensions">{Math.round(shape.props.w)} × {Math.round(shape.props.h)}</span>
+			</div>
+		)}
 		<div className="x4-crop-bar" role="group" aria-label="Image crop" onPointerDown={event => event.stopPropagation()}>
 			<div className="x4-seg">
 				{(['free','square','16:9','4:3','4:5','circle'] as const).map(value =>
 					<button key={value} type="button" aria-pressed={ratio === value} className={ratio === value ? 'is-on' : ''}
 						onClick={() => {
+							if (value === 'circle' && shape.props.crop?.isCircle) {
+								applyCropPreset(editor, 'circle', [shape])
+								setRatio('free')
+								return
+							}
 							if (value !== 'free') applyCropPreset(editor, value, [shape])
+							else if (shape.props.crop?.isCircle) applyCropPreset(editor, 'circle', [shape])
 							setRatio(value)
 						}}>{value === 'free' ? 'Free' : value === 'square' ? '1:1' : value === 'circle' ? 'Circle' : value}</button>)}
 			</div>
-			<button type="button" className="x4-btn is-sm" onClick={() => { applyCropPreset(editor, 'reset', [shape]); setRatio('free') }}>Reset</button>
+			<button type="button" className="x4-btn is-sm" disabled={!isCropped} onClick={() => { applyCropPreset(editor, 'reset', [shape]); setRatio('free') }}>Reset</button>
 			<button type="button" className="x4-btn is-sm" onClick={() => finish(true)}>Cancel</button>
 			<button type="button" className="x4-btn is-sm is-primary" onClick={() => finish(false)}>Done</button>
 		</div>
