@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useEditor, useValue, type Editor, type TLImageShape, type TLShapeId, type TLVideoShape } from 'tldraw'
-import { Camera, Check, Maximize2, MessageSquarePlus, Pause, Pencil, Play, Repeat, SkipBack, SkipForward, Trash2, Undo2, Volume2, VolumeX, X } from 'lucide-react'
+import { Camera, Check, ChevronLeft, ChevronRight, Maximize2, MessageSquarePlus, Pause, Pencil, Play, Repeat, Trash2, Undo2, Volume2, VolumeX, X } from 'lucide-react'
 import { BoardReviewDrawing } from './BoardReviewDrawing'
 import { useFilmstrip } from './BoardVideoReviewWorkspace'
 import { isAnimatedImage } from './BoardImageShape'
@@ -192,14 +192,16 @@ function GifControl({
 					onPointerDown={(e) => { e.stopPropagation(); beginBarInteraction() }}
 					onClick={(e) => e.stopPropagation()}
 				>
-					<button
-						type="button"
-						aria-label="Previous frame"
-						title="Previous frame"
-						onClick={(e) => { e.currentTarget.blur(); controller.step(-1) }}
-					>
-						<SkipBack size={13} />
-					</button>
+					{!playing && state.frameCount > 1 && bounds.width >= 260 && (state.loop || state.currentFrame > 0) && (
+						<button
+							type="button"
+							aria-label="Previous frame"
+							title="Previous frame (←)"
+							onClick={(e) => { e.currentTarget.blur(); controller.step(-1) }}
+						>
+							<ChevronLeft size={14} />
+						</button>
+					)}
 					<button
 						type="button"
 						className={playing ? 'is-active' : ''}
@@ -209,14 +211,16 @@ function GifControl({
 					>
 						{playing ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" />}
 					</button>
-					<button
-						type="button"
-						aria-label="Next frame"
-						title="Next frame"
-						onClick={(e) => { e.currentTarget.blur(); controller.step(1) }}
-					>
-						<SkipForward size={13} />
-					</button>
+					{!playing && state.frameCount > 1 && bounds.width >= 260 && (state.loop || state.currentFrame < state.frameCount - 1) && (
+						<button
+							type="button"
+							aria-label="Next frame"
+							title="Next frame (→)"
+							onClick={(e) => { e.currentTarget.blur(); controller.step(1) }}
+						>
+							<ChevronRight size={14} />
+						</button>
+					)}
 					<input
 						type="range"
 						min={0}
@@ -731,28 +735,12 @@ function VideoControl({
 				>
 					<button
 						type="button"
-						aria-label="Previous frame"
-						title="Previous frame (←)"
-						onClick={(e) => { e.currentTarget.blur(); stepFrame(-1) }}
-					>
-						<SkipBack size={13} />
-					</button>
-					<button
-						type="button"
 						className={playing ? 'is-active' : ''}
 						aria-label={playing ? 'Pause video' : 'Play video'}
 						title={playing ? 'Pause video' : 'Play video'}
 						onClick={(event) => { event.currentTarget.blur(); onMarkHovered(); togglePlay() }}
 					>
 						{playing ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" />}
-					</button>
-					<button
-						type="button"
-						aria-label="Next frame"
-						title="Next frame (→)"
-						onClick={(e) => { e.currentTarget.blur(); stepFrame(1) }}
-					>
-						<SkipForward size={13} />
 					</button>
 					{reviewing && (
 						<>

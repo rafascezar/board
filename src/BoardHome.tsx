@@ -1,7 +1,7 @@
 // Home screen (Explo_04): app bar with search, "Boards" heading with real counts, sort and grid/list
 // segments, board cards with a hover "⋯" menu, inline rename, and the "New board" tile.
 import * as Dropdown from '@radix-ui/react-dropdown-menu'
-import { Cloud, Copy, Download, Ellipsis, LayoutGrid, List, Moon, Plus, Search, TextCursor, Trash2, Upload, X } from 'lucide-react'
+import { Cloud, Copy, Download, Ellipsis, KeyRound, LayoutGrid, List, Moon, Plus, Search, TextCursor, Trash2, Upload, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { boardStorageKey, type BoardMeta } from './boards'
 import { latestVersionShapeCounts } from './boardVersions'
@@ -218,7 +218,7 @@ export type HomeThumbnail = { url: string; background: string }
 
 export function BoardHomeScreen({
 	appName, boards, cloudBoards, thumbnails, busy, cloudBusy, notices, now,
-	cloudLabel, onCloud, onRestoreBackup, onNew, onOpen, onOpenRemote, onOpenDark, onRename, onDuplicate, onBackup, onRemove,
+	cloudLabel, onCloud, onLicense, onRestoreBackup, onNew, onOpen, onOpenRemote, onOpenDark, onRename, onDuplicate, onBackup, onRemove,
 }: {
 	appName: string
 	boards: BoardMeta[]
@@ -232,6 +232,8 @@ export function BoardHomeScreen({
 	/** Cloud sync label, or null on local-only installs. */
 	cloudLabel: string | null
 	onCloud: () => void
+	/** Opens the tldraw license screen; desktop production builds only. */
+	onLicense?: () => void
 	onRestoreBackup: (file: File) => void
 	onNew: () => void
 	onOpen: (board: BoardMeta) => void
@@ -351,6 +353,7 @@ export function BoardHomeScreen({
 					<Dropdown.Content className="board-control-menu x4-home-menu" align="end" sideOffset={8}>
 						<Dropdown.Item disabled={busy} onSelect={() => backupInput.current?.click()}><Upload size={15} />{busy ? 'Restoring…' : 'Restore backup…'}</Dropdown.Item>
 						{cloudLabel && <Dropdown.Item onSelect={onCloud}><Cloud size={15} />Cloud sync<span className="x4-menu-note">{cloudLabel}</span></Dropdown.Item>}
+						{onLicense && <Dropdown.Item onSelect={onLicense}><KeyRound size={15} />tldraw license…</Dropdown.Item>}
 					</Dropdown.Content>
 				</Dropdown.Portal>
 			</Dropdown.Root>

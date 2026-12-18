@@ -2,6 +2,8 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, type RefObject 
 import { createPortal } from 'react-dom'
 import { withInferredMediaType } from './folderImport'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './components/ui/dialog'
+import { BoardConfirmDialog, BoardPromptDialog } from './components/BoardActionDialog'
+import { BoardSelect } from './components/BoardSelect'
 import * as Dropdown from '@radix-ui/react-dropdown-menu'
 import {
 	ArrowDown, ArrowUp, ArrowUpRight, Check, ChevronDown, Copy, Crop, Download, Eraser, FolderUp, Frame, Hand,
@@ -66,12 +68,12 @@ export function BoardPages({ editor }: { editor: Editor }) {
 		const index = before && after ? getIndexBetween(before, after) : before ? getIndexAbove(before) : getIndexBelow(after!)
 		editor.updatePage({ id: current.id, index })
 	}
+	const [pageDialog, setPageDialog] = useState<{ kind: 'rename' | 'delete'; page: TLPage } | null>(null)
 	const rename = (page: TLPage) => {
-		const name = window.prompt('Rename page', page.name)?.trim()
-		if (name) editor.updatePage({ id: page.id, name })
+		setPageDialog({ kind: 'rename', page })
 	}
 
-	return <Dropdown.Root modal={false}>
+	return <><Dropdown.Root modal={false}>
 		<Dropdown.Trigger className="board-page-trigger" aria-label={`Pages: ${current.name}`}>
 			<span>{current.name}</span><ChevronDown size={13} />
 		</Dropdown.Trigger>
@@ -91,13 +93,38 @@ export function BoardPages({ editor }: { editor: Editor }) {
 					<Dropdown.Item disabled={pages.length >= editor.options.maxPages} onSelect={() => editor.duplicatePage(current.id)}><Copy size={16} /> Duplicate current page</Dropdown.Item>
 					<Dropdown.Item disabled={currentIndex <= 0} onSelect={() => movePage(-1)}><ArrowUp size={16} /> Move page up</Dropdown.Item>
 					<Dropdown.Item disabled={currentIndex >= pages.length - 1} onSelect={() => movePage(1)}><ArrowDown size={16} /> Move page down</Dropdown.Item>
-					<Dropdown.Item disabled={pages.length <= 1} onSelect={() => {
-						if (window.confirm(`Delete “${current.name}”?`)) editor.deletePage(current.id)
-					}}><Trash2 size={16} /> Delete current page</Dropdown.Item>
+					<Dropdown.Item disabled={pages.length <= 1} onSelect={() => setPageDialog({ kind: 'delete', page: current })}><Trash2 size={16} /> Delete current page</Dropdown.Item>
 				</>}
 			</Dropdown.Content>
 		</Dropdown.Portal>
 	</Dropdown.Root>
+	<BoardPromptDialog
+		open={pageDialog?.kind === 'rename'}
+		onOpenChange={(open) => { if (!open) setPageDialog(null) }}
+		icon={<Pencil size={18} />}
+		title="Rename page"
+		label="Page name"
+		placeholder="Enter page name"
+		initialValue={pageDialog?.kind === 'rename' ? pageDialog.page.name : ''}
+		submitLabel="Save name"
+		onSubmit={(name) => {
+			if (pageDialog?.kind === 'rename') editor.updatePage({ id: pageDialog.page.id, name })
+		}}
+		onCloseFocus={() => editor.focus()}
+	/>
+	<BoardConfirmDialog
+		open={pageDialog?.kind === 'delete'}
+		onOpenChange={(open) => { if (!open) setPageDialog(null) }}
+		icon={<Trash2 size={18} />}
+		title={pageDialog?.kind === 'delete' ? `Delete “${pageDialog.page.name}”?` : 'Delete page?'}
+		description="All items on this page will be removed. You can undo this action immediately after."
+		confirmLabel="Delete page"
+		danger
+		onConfirm={() => {
+			if (pageDialog?.kind === 'delete') editor.deletePage(pageDialog.page.id)
+		}}
+		onCloseFocus={() => editor.focus()}
+	/></>
 }
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent)
@@ -270,9 +297,17 @@ function TidyPanel({ editor, grid, count, onClose, onApply }: {
 				onChange={event => setDraft(current => ({ ...current, columns: event.target.valueAsNumber || 0 }))} /></label>
 			<label>Gap (px)<input aria-label="Gap (px)" type="number" min={0} max={10000} required value={draft.gap}
 				onChange={event => setDraft(current => ({ ...current, gap: event.target.valueAsNumber || 0 }))} /></label>
-			<label>Fit<select value={draft.fit} onChange={event => setDraft(current => ({ ...current, fit: event.target.value as GridSettings['fit'] }))}>
-				<option value="original">Equal cells</option><option value="compact">Original size</option><option value="width">Match width</option>
-			</select></label>
+			<div className="board-tidy-field"><span>Fit</span><BoardSelect
+				ariaLabel="Fit"
+				value={draft.fit}
+				align="end"
+				onChange={(fit) => setDraft(current => ({ ...current, fit }))}
+				options={[
+					{ value: 'original', label: 'Equal cells' },
+					{ value: 'compact', label: 'Original size' },
+					{ value: 'width', label: 'Match width' },
+				]}
+			/></div>
 			<footer><button type="button" onClick={onClose}>Cancel</button><button type="submit">Apply <kbd>↵</kbd></button></footer>
 		</form>
 	</DialogContent>
@@ -361,10 +396,14 @@ function useFloatingSelectionBar(editor: Editor, ref: RefObject<HTMLDivElement |
 			const view = el.closest('.board-view')?.getBoundingClientRect() ?? editor.getViewportScreenBounds()
 			const header = el.closest('.board-view')?.querySelector('.board-header-left')?.getBoundingClientRect()
 			const footer = el.closest('.board-view')?.querySelector('.board-view-controls')?.getBoundingClientRect()
+			const panel = el.closest('.board-view')?.querySelector('.board-side-panel')?.getBoundingClientRect()
 			const top = (header ? header.bottom : view.top) + SELECTION_BAR_MARGIN
 			const bottom = (footer ? footer.top : view.bottom) - SELECTION_BAR_MARGIN
 			const { offsetWidth: w, offsetHeight: h } = el
-			const x = Math.min(Math.max(bounds.midX - w / 2, view.left + SELECTION_BAR_MARGIN), view.right - w - SELECTION_BAR_MARGIN)
+			const rightEdge = panel && panel.left - view.left > w + SELECTION_BAR_MARGIN * 2 ? panel.left : view.right
+			const minX = view.left + SELECTION_BAR_MARGIN
+			const maxX = Math.max(minX, rightEdge - w - SELECTION_BAR_MARGIN)
+			const x = Math.min(Math.max(bounds.midX - w / 2, minX), maxX)
 			// A lone frame's title sits above its top edge; float the bar above the title, not on it.
 			const only = editor.getOnlySelectedShape()
 			const titleH = only?.type === 'frame' && editor.getShapePageTransform(only).rotation() === 0 ? FRAME_TITLE_SCREEN_H * getFrameTitleScale(only) : 0
@@ -882,7 +921,7 @@ export function BoardCanvasControls({
 		{lasso && <BoardLasso editor={editor} onClose={() => setLasso(false)} />}
 		{!lasso && ['draw', 'highlight', 'eraser'].includes(activeTool) && <div className="board-stroke-options" role="toolbar" aria-label="Drawing options">
 			{([['draw', 'Pen', Pencil], ['marker', 'Marker', PenLine], ['highlight', 'Highlighter', Highlighter], ['eraser', 'Eraser', Eraser]] as const)
-				.map(([id, label, Icon]) => <button type="button" key={id} title={label} aria-label={label + ' tool'} aria-pressed={activeDockTool === id}
+				.map(([id, label, Icon]) => <button type="button" className="board-stroke-tool" key={id} title={label} aria-label={label + ' tool'} aria-pressed={activeDockTool === id}
 					onClick={() => selectTool(id)}><Icon size={15} /></button>)}
 			<div className="board-stroke-colours" role="group" aria-label="Stroke colour">
 			{([['black', '#111'], ['white', '#fff'], ['red', '#e5484d'], ['orange', '#f76b15'], ['yellow', '#ffc53d'], ['green', '#30a46c'], ['violet', '#8e4ec6']] as const)

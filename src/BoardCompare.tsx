@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Check, ChevronLeft, ChevronRight, Film, Pause, Play, Star, X } from 'lucide-react'
 import type { Editor, TLImageShape, TLVideoShape } from 'tldraw'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './components/ui/dialog'
+import { BoardSelect } from './components/BoardSelect'
 import { getShapeSearchLabel } from './boardDelight'
 import { getFlag, type BoardFlag } from './boardFlags'
 import { formatTimecode } from './boardVideoReview'
@@ -256,7 +257,14 @@ export function BoardCompare({ editor, review, onClose }: { editor: Editor; revi
 					<button type="button" aria-label="Next frame" onClick={() => { primary.current?.pause(); seek(time + 1 / fps) }}><ChevronRight size={16} /></button>
 					<label className="board-review-timeline">{formatTimecode(time, fps)}<input aria-label="Timeline" type="range" min={0} max={duration || 0} step="any" value={Math.min(time, duration)} onChange={event => seek(event.target.valueAsNumber)} /></label>
 					<label>B offset (frames)<input aria-label="B offset in frames" type="number" min={-1000} max={1000} value={offset} onChange={event => setOffset(Math.max(-1000, Math.min(1000, Math.trunc(event.target.valueAsNumber || 0))))} /></label>
-					<label>FPS<select value={fps} onChange={event => setFps(Number(event.target.value))}>{[24, 25, 30, 50, 60].map(rate => <option key={rate}>{rate}</option>)}</select></label>
+					<div className="board-review-fps"><span>FPS</span><BoardSelect
+						ariaLabel="Frames per second"
+						value={fps}
+						align="end"
+						contentClassName="is-dark-menu"
+						onChange={setFps}
+						options={[24, 25, 30, 50, 60].map(rate => ({ value: rate, label: String(rate) }))}
+					/></div>
 				</>}
 			</footer>
 		</DialogContent>

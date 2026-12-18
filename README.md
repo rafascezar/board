@@ -6,6 +6,12 @@ Board is a single-user-first infinite canvas for visual thinking, research, crea
 
 Board follows semantic versioning (`major.minor.patch`). The canonical version is the `version` field in `package.json`; the interface and browser title always render it together with the product name, such as `Board v0.2.0`. Increment the patch for fixes, minor for backward-compatible features, and major for incompatible document or workflow changes.
 
+## Board v1.11.1
+
+- **Design-system dialogs & dropdowns:** Replaced all native browser `prompt`/`confirm` dialogs (New board, Rename board, Remove board, Rename page, Delete page) and all native `<select>` popups (Rename order, Tidy Fit, Take comparison FPS) with achromatic Board-styled Radix modals and dropdown menus across Light and Dark modes.
+- **Desktop license activation:** Production Tauri desktop builds now open a local tldraw license activation screen (plus **License** in Home and **⋯ → tldraw license** in the board menu) so runtime license keys can be saved locally on desktop.
+- **UI consistency & dark-mode polish:** Fixed dark-mode double-text when editing frame titles, Canvas Settings `Background` label overlap, Style panel 9-swatch single-row alignment, Draw stroke options `40px` capsule and `<kbd>` hint, dark-mode dialog labels and Layers lock icon visibility, Version History row stretching, floating selection bar overlap with open side panels and narrow viewports, on-canvas image name pill contrast, and removed unnecessary previous/next frame buttons from on-canvas video and non-steppable GIF scrub bars.
+
 ## Board v1.11.0
 
 - The canvas uses the Explo_04 header and dock, compact Layers and Style panels, and the icon-first Arrange menu. Tidy previews grid, row, masonry and stack layouts before applying them.

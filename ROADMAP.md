@@ -546,3 +546,12 @@ Rechecked the annotated Arrange reference against Live App Review. The developme
 
 - Selected paused videos list marks by time. Verified jumping between distinct times and duplicate timestamps, resolving, reopening and deleting in Edge with generated video. Production app build passed.
 - Checked typography and horizontal overflow across 25 reference screens and 12 live routes at 1512 × 982. Edge reported DM Sans glyphs on Boards, Layers and dark History. Empty test boards limited comparisons of media-dependent states. Native and phone layouts were not retested.
+
+### Board v1.11.1 · UI consistency, design-system dialogs/dropdowns, and desktop license screen
+
+- Added a local runtime tldraw license screen for production Tauri desktop builds (`src/App.tsx`), keeping desktop local-only while allowing keys to be entered and updated from Home or the board menu.
+- Completed a full 53-surface visual and computed-style audit on Windows across Light Mode, Dark Mode, and narrow viewports (`760px`), fixing 18 UI inconsistencies across [designSystem.css](src/designSystem.css), [BoardCanvasControls.tsx](src/BoardCanvasControls.tsx), [BoardImageTools.tsx](src/BoardImageTools.tsx), [App.tsx](src/App.tsx), and [folderImport.ts](src/folderImport.ts).
+- Fixed Dark Mode frame title editing double-text and selection contrast in [designSystem.css](src/designSystem.css).
+- Replaced all 5 native browser `prompt`/`confirm` calls with Board-styled Radix dialogs ([BoardActionDialog.tsx](src/components/BoardActionDialog.tsx)) and all 3 native `<select>` elements with a unified Radix select menu ([BoardSelect.tsx](src/components/BoardSelect.tsx)), unifying menu item and checkmark alignment across every dropdown in Light and Dark modes.
+- Cleaned up media scrub bar previous/next buttons in [BoardMediaOverlay.tsx](src/BoardMediaOverlay.tsx) and [BoardVideoReviewWorkspace.tsx](src/BoardVideoReviewWorkspace.tsx) so frame stepping only appears when contextually useful.
+- Verified: `npm run build` (`tsc && vite build && node server/package-site.mjs`), `cargo test` (`3 passed; 0 failed`), and visual screenshot re-verification across all affected surfaces. Private Site deployment remains to be triggered from a Codex session.

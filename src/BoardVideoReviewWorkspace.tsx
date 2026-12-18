@@ -223,9 +223,9 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 				</div>
 				<div className="board-video-review-transport" role="toolbar" aria-label="Review transport">
 					<div>
-						<button type="button" aria-label="Previous frame" onClick={() => step(-1)}><ChevronLeft size={17} /></button>
+						<button type="button" aria-label="Previous frame" disabled={!duration || time <= 0.001} onClick={() => step(-1)}><ChevronLeft size={17} /></button>
 						<button type="button" className="is-solid" aria-label={playing ? 'Pause' : 'Play'} onClick={togglePlay}>{playing ? <Pause size={16} /> : <Play size={16} />}</button>
-						<button type="button" aria-label="Next frame" onClick={() => step(1)}><ChevronRight size={17} /></button>
+						<button type="button" aria-label="Next frame" disabled={!duration || time >= duration - 0.01} onClick={() => step(1)}><ChevronRight size={17} /></button>
 					</div>
 					<div>
 						<button type="button" disabled={readOnly || !duration} onClick={() => setRangePoint(editor, shape, 'in', timeRef.current)}>In <kbd>I</kbd></button>
