@@ -19,6 +19,7 @@ import {
 	type CloudBoard,
 } from './workspaceSync'
 import { CloudAuthDialog } from './CloudAuthDialog'
+import { inspectTldrawLicense } from './tldrawLicenseCheck'
 import { BOARD_NAME } from './version'
 import { boardStorageKey, createBoardMeta, loadBoards, saveBoards, type BoardMeta } from './boards'
 import { BoardBackground } from './gpuImageLayer'
@@ -205,6 +206,8 @@ function App() {
 	const [licenseKey, setLicenseKey] = useState(() => localStorage.getItem(LICENSE_STORAGE_KEY) ?? (USE_DEV_LICENSE ? LOCAL_DEV_LICENSE : ''))
 	const [licenseDraft, setLicenseDraft] = useState('')
 	const [editingLicense, setEditingLicense] = useState(false)
+	const [tldrawGated, setTldrawGated] = useState(false)
+	const licenseCheck = inspectTldrawLicense(licenseKey)
 	const [showBackup, setShowBackup] = useState(false)
 	const [showVersions, setShowVersions] = useState(false)
 	const [backupBusy, setBackupBusy] = useState(false)
@@ -475,7 +478,32 @@ function App() {
 			onClick={useLatestCloudVersions}>Use latest cloud versions</button>
 	</div>
 
+	useEffect(() => {
+		setTldrawGated(false)
+		if (USE_DEV_LICENSE || !activeBoardId) return
+		const checkGate = () => {
+			if (document.querySelector('[data-testid="tl-license-expired"]')) {
+				setTldrawGated(true)
+			}
+		}
+		const observer = new MutationObserver(checkGate)
+		observer.observe(document.body, { childList: true, subtree: true })
+		const timer = setTimeout(checkGate, 5500)
+		return () => {
+			observer.disconnect()
+			clearTimeout(timer)
+		}
+	}, [activeBoardId, licenseKey])
+
 	const syncProblem = cloudStatus && cloudStatus !== 'Synced' && cloudStatus !== 'Changes pending'
+	const licenseIssue = licenseCheck?.issue
+		?? (tldrawGated ? `tldraw disabled the canvas on ${window.location.hostname} because the license key was rejected or expired.` : null)
+	const licenseNotice = licenseIssue && <div className="board-sync-notice" role="alert">
+		<span>{licenseIssue}</span>
+		<button className="x4-btn is-xs" type="button" onClick={() => { setLicenseDraft(''); setLicenseError(''); setEditingLicense(true) }}>
+			Update license
+		</button>
+	</div>
 	const syncNotice = syncProblem && <div className="board-sync-notice" role="status">
 		<span>{cloudStatus}</span>
 		<button className="x4-btn is-xs" type="button" disabled={cloudBusy}
@@ -1073,17 +1101,39 @@ function App() {
 				</>
 			) : (
 				<>
-					<p>Sign in to Board Cloud to pull your synced license and boards, or paste a tldraw license key below for a new workspace.</p>
+					<p>{licenseKey
+						? 'Paste an updated tldraw license key covering this domain. If you are signed into Board Cloud, the new key syncs to your other devices too.'
+						: 'Sign in to Board Cloud to pull your synced license and boards, or paste a tldraw license key below for a new workspace.'}</p>
+					{licenseCheck && (
+						<p className="x4-dlg-note">
+							Current key hosts: <code>{licenseCheck.hosts.join(', ') || 'none'}</code>
+							{licenseCheck.expiryDate ? ` · Expires ${licenseCheck.expiryDate.toISOString().slice(0, 10)}` : ''}
+						</p>
+					)}
+					{licenseIssue && <p className="x4-license-error" role="alert">{licenseIssue}</p>}
 					{licenseError && <p className="x4-license-error" role="alert">{licenseError}</p>}
-					<details className="x4-license-details"><summary>Set up a new workspace license</summary>
-						{licenseField(false)}
-						<div className="x4-license-ft"><span /><button className="x4-btn is-sm is-primary" type="button" onClick={saveLicense} disabled={!licenseDraft.trim()}>Save license</button></div>
-					</details>
-					<div className="x4-license-ft">
-						<small className="x4-mono">{BOARD_NAME}</small>
-						{!cloudReady && <button className="x4-btn is-primary" type="button" onClick={() => setShowCloud(true)}>Sign in to Cloud</button>}
-						<button className="x4-btn" type="button" onClick={() => void bootstrapCloud()}>Check account again</button>
-					</div>
+					{licenseKey ? (
+						<>
+							{licenseField(true)}
+							<div className="x4-license-ft">
+								<small className="x4-mono">{BOARD_NAME}</small>
+								<button className="x4-btn" type="button" onClick={() => { setEditingLicense(false); setLicenseDraft(''); setLicenseError('') }}>Cancel</button>
+								<button className="x4-btn is-primary" type="button" onClick={saveLicense} disabled={!licenseDraft.trim()}>Save license</button>
+							</div>
+						</>
+					) : (
+						<>
+							<details className="x4-license-details"><summary>Set up a new workspace license</summary>
+								{licenseField(false)}
+								<div className="x4-license-ft"><span /><button className="x4-btn is-sm is-primary" type="button" onClick={saveLicense} disabled={!licenseDraft.trim()}>Save license</button></div>
+							</details>
+							<div className="x4-license-ft">
+								<small className="x4-mono">{BOARD_NAME}</small>
+								{!cloudReady && <button className="x4-btn is-primary" type="button" onClick={() => setShowCloud(true)}>Sign in to Cloud</button>}
+								<button className="x4-btn" type="button" onClick={() => void bootstrapCloud()}>Check account again</button>
+							</div>
+						</>
+					)}
 				</>
 			)}
 		</section></main>
@@ -1112,7 +1162,7 @@ function App() {
 				now={homeNow}
 				cloudLabel={cloudLabel}
 				onCloud={() => setShowCloud(true)}
-				onLicense={DESKTOP_PRODUCTION ? () => { setLicenseDraft(''); setLicenseError(''); setEditingLicense(true) } : undefined}
+				onLicense={!USE_DEV_LICENSE ? () => { setLicenseDraft(''); setLicenseError(''); setEditingLicense(true) } : undefined}
 				notices={<>
 					{(backupMessage || backupBusy) && <div className="x4-toasts">
 						<HomeToast message={backupMessage || 'Working on it…'} busy={backupBusy && !backupMessage}
@@ -1120,6 +1170,7 @@ function App() {
 							onOpen={toastBoardId ? () => { const id = toastBoardId; setBackupMessage(''); setToastBoardId(null); openBoard(id) } : undefined}
 							onDismiss={() => { setBackupMessage(''); setToastBoardId(null) }} />
 					</div>}
+					{licenseNotice}
 					{syncNotice}
 					{conflictNotices}
 					{cloudProgress && <p className="board-sync-progress" role="status">{cloudProgress}</p>}
@@ -1175,7 +1226,7 @@ function App() {
 							<Dropdown.Portal><Dropdown.Content className="board-control-menu" align="end" sideOffset={8}>
 								<Dropdown.Item onSelect={() => setShowMiroImport(true)}><CloudDownload size={15} /> Import from Miro</Dropdown.Item>
 								<Dropdown.Item onSelect={() => { setBackupMessage(''); setShowBackup(true) }}><Download size={15} /> Board backup</Dropdown.Item>
-								{DESKTOP_PRODUCTION && <Dropdown.Item onSelect={() => { setLicenseDraft(''); setLicenseError(''); setEditingLicense(true) }}><Sparkles size={15} /> tldraw license</Dropdown.Item>}
+								{!USE_DEV_LICENSE && <Dropdown.Item onSelect={() => { setLicenseDraft(''); setLicenseError(''); setEditingLicense(true) }}><Sparkles size={15} /> tldraw license</Dropdown.Item>}
 							</Dropdown.Content></Dropdown.Portal>
 						</Dropdown.Root>
 					</div>
@@ -1193,6 +1244,7 @@ function App() {
 						if (fileDragDepth.current === 0) setIsFileOverCanvas(false)
 					}}>
 					{isFileOverCanvas && <div className="board-drop-cue" role="status">Drop files on the canvas</div>}
+					{licenseNotice}
 					{syncNotice}
 					{folderProgress && (
 						<div className="board-folder-progress" role="status" aria-live="polite">
@@ -1216,7 +1268,7 @@ function App() {
 					{editor && !folderProgress && (
 						<UnfinishedImportBar editor={editor} onFinish={(files) => void runFolderImport(files, files.length === 1 ? files[0].name : `${files.length} files`)} />
 					)}
-					<Tldraw key={activeBoard.persistenceKey} persistenceKey={activeBoard.persistenceKey} licenseKey={licenseKey === LOCAL_DEV_LICENSE ? undefined : licenseKey} maxAssetSize={MAX_MEDIA_SIZE} themes={boardThemes} overlayUtils={boardOverlays} options={BOARD_OPTIONS} user={VIEW_DARK !== undefined ? viewUser : undefined} cameraOptions={BOARD_CAMERA_OPTIONS} components={BOARD_COMPONENTS} shapeUtils={BOARD_SHAPE_UTILS} onMount={mountEditor} />
+					<Tldraw key={`${activeBoard.persistenceKey}:${licenseKey.slice(-12)}`} persistenceKey={activeBoard.persistenceKey} licenseKey={licenseKey === LOCAL_DEV_LICENSE ? undefined : licenseKey} maxAssetSize={MAX_MEDIA_SIZE} themes={boardThemes} overlayUtils={boardOverlays} options={BOARD_OPTIONS} user={VIEW_DARK !== undefined ? viewUser : undefined} cameraOptions={BOARD_CAMERA_OPTIONS} components={BOARD_COMPONENTS} shapeUtils={BOARD_SHAPE_UTILS} onMount={mountEditor} />
 					{editor && (
 						<BoardCanvasControls
 							editor={editor}

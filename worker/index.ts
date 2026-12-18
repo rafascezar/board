@@ -504,24 +504,22 @@ async function handleLicenseRequest(
 	if (!env.BOARD_SYNC_ENCRYPTION_KEY) {
 		return jsonResponse({ error: 'Board license encryption key is not configured.' }, 503, cors)
 	}
-	const object = await env.BUCKET.get(key)
-	if (object) {
+	if (request.method === 'GET') {
+		const object = await env.BUCKET.get(key)
+		if (!object) return jsonResponse({ license: null }, 200, cors)
 		const license = await decryptLicense(env.BOARD_SYNC_ENCRYPTION_KEY, key, await object.arrayBuffer())
 		return jsonResponse({ license }, 200, cors)
 	}
-	if (request.method === 'GET') return jsonResponse({ license: null }, 200, cors)
 	if (request.method !== 'PUT') return jsonResponse({ error: 'Invalid workspace request.' }, 405, cors)
 	const body = await request.json().catch(() => null) as { license?: unknown } | null
-	const license = typeof body?.license === 'string' ? body.license : ''
-	if (!license.trim() || license.length > 8192) {
+	const license = typeof body?.license === 'string' ? body.license.trim() : ''
+	if (!license || license.length > 8192) {
 		return jsonResponse({ error: 'Invalid tldraw license.' }, 400, cors)
 	}
 	const encrypted = await encryptLicense(env.BOARD_SYNC_ENCRYPTION_KEY, key, license)
-	const saved = await env.BUCKET.put(key, encrypted, {
-		onlyIf: new Headers({ 'If-None-Match': '*' }),
-	})
-	if (saved) return jsonResponse({ license }, 200, cors)
-	return handleLicenseRequest(new Request(request.url), env, key, cors)
+	await env.BUCKET.put(key, encrypted)
+	logEvent('workspace.license_updated', {})
+	return jsonResponse({ license }, 200, cors)
 }
 
 const revisionKey = (key: string, rev: string) => `${key}/revisions/${encodeURIComponent(rev)}`
