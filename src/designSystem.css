@@ -118,8 +118,8 @@ body,
 	padding: var(--ds-edge);
 	border: 0;
 	background: transparent;
-	backdrop-filter: none;
 	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
 	color: var(--ds-ink);
 	pointer-events: none;
 }
@@ -192,8 +192,8 @@ body,
 	border: 1px solid var(--ds-border);
 	border-radius: var(--ds-radius-pill);
 	background: var(--ds-glass);
-	backdrop-filter: none;
 	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
 	color: var(--ds-ink);
 	box-shadow: var(--ds-shadow-glass);
 }
@@ -353,8 +353,8 @@ body,
 	border: 1px solid var(--ds-border);
 	border-radius: 18px;
 	background: var(--ds-glass);
-	backdrop-filter: none;
 	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
 	color: var(--ds-ink-secondary);
 	box-shadow: var(--ds-shadow-glass);
 	overflow: visible;
@@ -593,8 +593,8 @@ body,
 .board-flag-mark[data-flag='reject'] {
 	background: rgb(15 15 17 / 78%);
 	color: #fff;
-	backdrop-filter: none;
 	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
 }
 .board-view.is-dark-board .board-flag-mark[data-flag='pick'] {
 	background: #fff;
@@ -616,8 +616,8 @@ body,
 	border: 1px solid var(--ds-border);
 	border-radius: var(--ds-radius-pill);
 	background: var(--ds-glass);
-	backdrop-filter: none;
 	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
 	color: var(--ds-ink);
 	box-shadow: var(--ds-shadow-glass);
 }
@@ -754,8 +754,8 @@ body,
 	border: 0;
 	border-radius: 14px;
 	background: var(--ds-glass-strong);
-	backdrop-filter: none;
 	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
 	color: var(--ds-ink);
 	font-size: 13px;
 	font-weight: 450;
@@ -1110,8 +1110,8 @@ html.is-dark-board .board-grid-pattern.is-lines { stroke: rgb(255 255 255 / 5%);
 	border-radius: var(--ds-radius-panel);
 	border: 1px solid var(--ds-border);
 	background: var(--ds-glass-strong);
-	backdrop-filter: none;
 	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
 	color: var(--ds-ink);
 	box-shadow: var(--ds-shadow-popover);
 }
@@ -1672,8 +1672,8 @@ html.is-dark-board .board-stroke-options button.board-stroke-color > span {
 	border-radius: 14px;
 	border: 1px solid var(--ds-border);
 	background: var(--ds-glass-strong);
-	backdrop-filter: none;
 	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
 	color: var(--ds-ink);
 	box-shadow: var(--ds-shadow-popover);
 }
@@ -1700,8 +1700,8 @@ html.is-dark-board .board-stroke-options button.board-stroke-color > span {
    ========================================================================== */
 .board-view .board-video-play {
 	background: rgb(17 17 17 / 84%);
-	backdrop-filter: blur(8px);
 	-webkit-backdrop-filter: blur(8px);
+	backdrop-filter: blur(8px);
 	box-shadow: 0 8px 24px rgb(0 0 0 / 24%);
 	transition: background-color 140ms ease, transform 140ms ease, opacity 180ms ease;
 }
@@ -1731,8 +1731,8 @@ html.is-dark-board .board-stroke-options button.board-stroke-color > span {
 	border-radius: var(--ds-radius-pill);
 	border: 1px solid var(--ds-dark-border);
 	background: var(--ds-dark-hud);
-	backdrop-filter: blur(16px);
 	-webkit-backdrop-filter: blur(16px);
+	backdrop-filter: blur(16px);
 	color: var(--ds-dark-ink);
 	box-shadow: 0 10px 28px rgb(0 0 0 / 32%);
 }
@@ -1987,8 +1987,8 @@ html.is-dark-board .board-stroke-options button.board-stroke-color > span {
 	padding: 4px 4px 4px 5px;
 	border-radius: 12px;
 	background: rgb(15 15 17 / 82%);
-	backdrop-filter: blur(12px);
 	-webkit-backdrop-filter: blur(12px);
+	backdrop-filter: blur(12px);
 	color: #f4f4f5;
 	font-size: 12.5px;
 	line-height: 1.3;
@@ -2138,8 +2138,8 @@ html.is-dark-board .board-stroke-options button.board-stroke-color > span {
 .board-focus-overlay {
 	background: rgb(10 10 11 / 97%);
 	color: var(--ds-dark-ink);
-	backdrop-filter: none;
 	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
 }
 .board-focus-header {
 	border-bottom-color: var(--ds-dark-border);
@@ -2193,8 +2193,8 @@ html.is-dark-board .board-stroke-options button.board-stroke-color > span {
 	border-color: var(--ds-dark-border);
 	background: var(--ds-dark-hud);
 	color: var(--ds-dark-ink);
-	backdrop-filter: none;
 	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
 }
 .board-folder-progress-top button { color: var(--ds-dark-ink-muted); }
 .board-folder-progress-top button:hover { background: var(--ds-dark-muted); color: #ffffff; }

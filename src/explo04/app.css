@@ -120,7 +120,7 @@ html.is-dark-board {
 	position: sticky; top: 0; z-index: 5;
 	display: flex; align-items: center; gap: 8px; height: 64px; padding: 0 20px 0 24px;
 	background: color-mix(in srgb, var(--x4-canvas) 88%, transparent);
-	backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+	-webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
 }
 .x4-search {
 	display: flex; align-items: center; gap: 8px; width: 300px; height: 36px; margin-left: auto; padding: 0 8px 0 12px;

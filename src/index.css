@@ -444,7 +444,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .empty-icon { display: grid; width: 3rem; height: 3rem; place-items: center; border-radius: .75rem; background: #f4f4f5; color: #71717a; }
 
 .board-view { grid-template-rows: 3.75rem minmax(0, 1fr); background: #fff; }
-.board-header { gap: .55rem; height: 3.75rem; padding: 0 .75rem; border-color: var(--border); background: rgb(255 255 255 / 94%); backdrop-filter: blur(12px); }
+.board-header { gap: .55rem; height: 3.75rem; padding: 0 .75rem; border-color: var(--border); background: rgb(255 255 255 / 94%); }
 .home-button { min-height: 2.25rem; padding: 0; border: 0; }
 .current-board { gap: .15rem; margin-left: .2rem; }
 .current-board strong { max-width: 26rem; overflow: hidden; text-overflow: ellipsis; font-size: .875rem; white-space: nowrap; }
