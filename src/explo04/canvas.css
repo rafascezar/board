@@ -13,6 +13,13 @@
 .board-video-crop-bar { border-radius: 16px; }
 .board-video-crop-bar button { min-height: 32px; }
 .board-media-scrubbar {
+	/* Keep playback controls above the canvas dock at Fit Board and high zoom. */
+	--dock-clearance: calc(72px + env(safe-area-inset-bottom));
+	--bar-width: min(max(100%, 480px), 100vw - 16px);
+	width: var(--bar-width);
+	min-width: 0;
+	left: clamp(calc(8px + var(--bar-width) / 2 - var(--media-x)), 50%, calc(100vw - 8px - var(--bar-width) / 2 - var(--media-x)));
+	top: min(calc(100% + 6px), calc(100dvh - var(--media-y) - var(--dock-clearance) - 40px));
 	min-height: 40px;
 	border-radius: 999px;
 	background: rgb(12 12 12 / 60%);
@@ -20,6 +27,24 @@
 	backdrop-filter: blur(18px) saturate(1.4);
 }
 .board-media-scrubbar button { border-radius: 50%; }
+.board-selection-controls {
+	max-width: calc(100vw - 16px);
+	box-sizing: border-box;
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+.board-selection-controls > * { flex-shrink: 0; }
+@media (max-width: 640px) {
+	.board-media-scrubbar { --dock-clearance: calc(116px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 495px) {
+	.board-media-scrubbar {
+		flex-wrap: wrap;
+		justify-content: center;
+		top: min(calc(100% + 6px), calc(100dvh - var(--media-y) - var(--dock-clearance) - 68px));
+	}
+	.board-media-scrubbar .board-media-track { flex-basis: calc(100% - 90px); }
+}
 .board-media-peek {
 	position: absolute;
 	bottom: calc(100% + 12px);
@@ -40,3 +65,6 @@
 @media (max-width: 600px) {
 	.board-video-crop-bar { max-width: calc(100vw - 24px); flex-wrap: wrap; justify-content: center; }
 }
+.x4-crop-grid { position: fixed; pointer-events: none; z-index: 350; outline: 1px solid white; box-shadow: 0 0 0 200vmax rgb(255 255 255 / 58%); background: linear-gradient(90deg,transparent calc(100% - 1px),#ffffff99 0) 0 0 / 33.333% 100%, linear-gradient(transparent calc(100% - 1px),#ffffff99 0) 0 0 / 100% 33.333%; }
+.is-dark-board .x4-crop-grid { box-shadow: 0 0 0 200vmax rgb(0 0 0 / 60%); }
+.x4-crop-bar { position: fixed; z-index: 1200; left: 50%; transform: translateX(-50%); bottom: 86px; display: flex; align-items: center; gap: 8px; padding: 8px; background: var(--x4-surface); color: var(--x4-ink); border-radius: 18px; box-shadow: var(--x4-pop); max-width: calc(100vw - 32px); overflow-x: auto; pointer-events: auto; }

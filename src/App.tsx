@@ -195,6 +195,8 @@ function App() {
 	const [showVersions, setShowVersions] = useState(false)
 	const [backupBusy, setBackupBusy] = useState(false)
 	const [backupMessage, setBackupMessage] = useState('')
+	// Home's toast offers "Open" for a board that was just restored or duplicated.
+	const [toastBoardId, setToastBoardId] = useState<string | null>(null)
 	// A board just made from "New board" opens with its name ready to type.
 	const [renamingTitle, setRenamingTitle] = useState(false)
 	const homeNow = useMinuteClock()
@@ -207,6 +209,9 @@ function App() {
 	const [miroStatus, setMiroStatus] = useState<'idle' | 'loading' | 'done' | 'error'>('idle')
 	const [miroMessage, setMiroMessage] = useState('')
 	const [miroProgress, setMiroProgress] = useState<MiroProgress | null>(null)
+	const [miroImported, setMiroImported] = useState(false)
+	// Explo_04 import steps: 1 connect · 2 analysed · 3 importing or done.
+	const miroStep = miroImported || (miroStatus === 'loading' && miroItems.length > 0) ? 3 : miroItems.length > 0 ? 2 : 1
 	const [boards, setBoards] = useState<BoardMeta[]>(() => VIEW_EMPTY_HOME ? [] : loadBoards())
 	const [activeBoardId, setActiveBoardId] = useState<string | null>(() => {
 		const savedId = VIEW_BOARD !== undefined ? VIEW_BOARD : localStorage.getItem(ACTIVE_BOARD_STORAGE_KEY)
@@ -433,24 +438,28 @@ function App() {
 	const conflictNotices = conflicts.length > 0 && <div className="board-sync-notice" role="status">
 		<span>Newer cloud versions are available for {conflicts.map(board => board.name).join(', ')}.
 			Your edits on this device are kept as a separate “(local copy)” board.</span>
-		<Button type="button" variant="outline" size="sm" disabled={!cloudReady || cloudBusy}
-			onClick={useLatestCloudVersions}>Use latest cloud versions</Button>
+		<button className="x4-btn is-xs" type="button" disabled={!cloudReady || cloudBusy}
+			onClick={useLatestCloudVersions}>Use latest cloud versions</button>
 	</div>
 
 	const syncProblem = cloudStatus && cloudStatus !== 'Synced' && cloudStatus !== 'Changes pending'
 	const syncNotice = syncProblem && <div className="board-sync-notice" role="status">
 		<span>{cloudStatus}</span>
-		<Button type="button" variant="outline" size="sm" disabled={cloudBusy}
+		<button className="x4-btn is-xs" type="button" disabled={cloudBusy}
 			onClick={() => cloudReady ? void syncWorkspaceRef.current() : window.location.reload()}>
 			Retry sync
-		</Button>
+		</button>
 	</div>
 	const cloudLabel = cloudReady ? (cloudBusy ? 'Syncing…' : cloudStatus === 'Synced' ? 'Synced' : 'Cloud') : 'Cloud'
-	const cloudDialog = <Dialog open={showCloud} onOpenChange={setShowCloud}><DialogContent className={activeBoard ? "miro-modal whiteboard-dialog" : "miro-modal"}>
-		<DialogTitle>Cloud workspace sync</DialogTitle>
-		<DialogDescription>Boards and media sync across devices signed into this Board account.</DialogDescription>
-		<Button type="button" disabled={cloudBusy || !cloudReady} onClick={() => void syncWorkspaceRef.current()}>Sync workspace now</Button>
-		<p role="status">{cloudBusy ? cloudProgress || 'Checking cloud workspace…' : cloudStatus}</p>
+	const cloudDialog = <Dialog open={showCloud} onOpenChange={setShowCloud}><DialogContent className="x4-dialog is-compact">
+		<div className="x4-dlg-hd"><DialogTitle>Cloud sync</DialogTitle></div>
+		<DialogDescription className="x4-dlg-sub">Boards and media sync across devices signed into this Board account.</DialogDescription>
+		<div className="x4-dlg-ft">
+			<small className="x4-dlg-note" role="status">{cloudBusy
+				? cloudProgress || 'Checking the cloud workspace…'
+				: <>{cloudStatus === 'Synced' && <i className="x4-dot" />}{cloudStatus || 'Not synced yet'}</>}</small>
+			<button className="x4-btn is-sm is-primary" type="button" disabled={cloudBusy || !cloudReady} onClick={() => void syncWorkspaceRef.current()}>{cloudBusy ? 'Syncing…' : 'Sync now'}</button>
+		</div>
 	</DialogContent></Dialog>
 
 	const openBoard = (id: string) => {
@@ -482,6 +491,7 @@ function App() {
 		setMiroToken('')
 		setMiroMessage('')
 		setMiroProgress(null)
+		setMiroImported(false)
 	}
 
 	const mountEditor = (editor: Editor) => {
@@ -811,6 +821,7 @@ function App() {
 		if (!target || (activeBoard && !editor) || backupBusy) return
 		setBackupBusy(true)
 		setBackupMessage('')
+		setToastBoardId(null)
 		try {
 			const file = await exportBoardBackup(editor, target)
 			const url = URL.createObjectURL(file)
@@ -822,7 +833,7 @@ function App() {
 			link.click()
 			link.remove()
 			window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
-			setBackupMessage('Backup ready. Keep the downloaded file somewhere you can access again.')
+			setBackupMessage(`Backup saved · ${link.download}`)
 		} catch (error) {
 			setBackupMessage(error instanceof Error ? error.message : 'Unable to export this board.')
 		} finally {
@@ -834,11 +845,13 @@ function App() {
 		if (backupBusy) return
 		setBackupBusy(true)
 		setBackupMessage('')
+		setToastBoardId(null)
 		try {
 			const board = await restoreBoardBackup(file)
 			commitBoards([board, ...loadBoards()])
 			if (cloudReady) scheduleSync()
-			setBackupMessage(`Restored “${board.name}” as a new board.`)
+			setBackupMessage(`Restored “${board.name}” from backup`)
+			setToastBoardId(board.id)
 		} catch (error) {
 			setBackupMessage(error instanceof Error ? error.message : 'Unable to restore this backup.')
 		} finally {
@@ -861,13 +874,15 @@ function App() {
 		if (backupBusy) return
 		setBackupBusy(true)
 		setBackupMessage('')
+		setToastBoardId(null)
 		try {
 			// A duplicate is a backup restored straight away: same document and media, new id and storage.
 			const { manifest, parts } = await collectBoardBackup(null, board)
 			const copy = await restoreBoardParts({ ...manifest, name: `${board.name} copy` }, async (_entry, index) => parts[index])
 			commitBoards([copy, ...loadBoards()])
 			if (cloudReady) scheduleSync()
-			setBackupMessage(`Duplicated “${board.name}”.`)
+			setBackupMessage(`Duplicated “${board.name}”`)
+			setToastBoardId(copy.id)
 		} catch (error) {
 			setBackupMessage(error instanceof Error ? error.message : 'Unable to duplicate this board.')
 		} finally {
@@ -926,6 +941,7 @@ function App() {
 		setMiroStatus('loading')
 		setMiroMessage('')
 		setMiroItems([])
+		setMiroImported(false)
 		const startedAt = Date.now()
 		setMiroProgress({ label: 'Reading the Miro board', detail: 'Discovering board size…', completed: 0, total: null, startedAt })
 		try {
@@ -980,6 +996,7 @@ function App() {
 			const result = await importMiroItems(editor, miroItems, miroToken.trim(), getMiroBoardId(miroBoard), updateProgress)
 			if (activeBoard) commitBoards(loadBoards().map((board) => board.id === activeBoard.id ? { ...board, updatedAt: new Date().toISOString() } : board))
 			setMiroStatus('done')
+			setMiroImported(true)
 			setMiroMessage(`Imported ${result.imported} items, including ${result.imagesImported} original images${result.imagePlaceholders ? `; ${result.imagePlaceholders} images became placeholders` : ''}${result.coordinateFallbacks ? `; ${result.coordinateFallbacks} unresolved parent coordinates` : ''}${result.imageFailures.length ? `. First image error: ${result.imageFailures[0]}` : ''}.`)
 		} catch (error) {
 			setMiroStatus('error')
@@ -988,26 +1005,39 @@ function App() {
 		}
 	}
 
-	if (licenseLoading && !licenseKey) return <main className="license-screen"><p role="status">Opening {BOARD_NAME}…</p></main>
+	if (licenseLoading && !licenseKey) return <main className="license-screen x4-license"><p className="x4-license-loading" role="status"><span className="x4-logo-mark" aria-hidden="true" />Opening Board…</p></main>
 
+	const licenseField = (autoFocus: boolean) => <label className="x4-dlg-label">
+		<span>tldraw license key</span>
+		<textarea className="x4-input is-area is-mono" value={licenseDraft} onChange={(event) => setLicenseDraft(event.target.value)} autoFocus={autoFocus} autoComplete="off" spellCheck={false} placeholder="Paste the key here, never in chat" />
+	</label>
 	if (!licenseKey || editingLicense) return (
-		<main className="license-screen"><section className="license-card">
-			<BoardLogo name={BOARD_NAME} /><p className="eyebrow">Setup</p><h1>{licenseKey ? `Update ${BOARD_NAME} license` : `Activate ${BOARD_NAME}`}</h1>
+		<main className="license-screen x4-license"><section className="license-card" aria-labelledby="license-title">
+			<BoardLogo name="Board" />
+			<h1 id="license-title">{licenseKey ? 'Update your license' : 'Activate Board'}</h1>
 			{DESKTOP_PRODUCTION ? (
 				<>
-					<p>Paste your tldraw license key to activate Board on this computer. It is stored locally on this device.</p>
-					{licenseError && <p role="alert">{licenseError}</p>}
-					<label>tldraw license key<textarea value={licenseDraft} onChange={(event) => setLicenseDraft(event.target.value)} autoFocus autoComplete="off" spellCheck={false} placeholder="Paste the key here, never in chat" /></label>
-					<Button className="license-submit" type="button" onClick={saveLicense} disabled={!licenseDraft.trim()}>Save license</Button>
-					{licenseKey && <Button variant="outline" type="button" onClick={() => { setEditingLicense(false); setLicenseDraft(''); setLicenseError('') }}>Cancel</Button>}
+					<p>Paste your tldraw license key to activate Board on this computer. It stays on this device.</p>
+					{licenseError && <p className="x4-license-error" role="alert">{licenseError}</p>}
+					{licenseField(true)}
+					<div className="x4-license-ft">
+						<small className="x4-mono">{BOARD_NAME}</small>
+						{licenseKey && <button className="x4-btn" type="button" onClick={() => { setEditingLicense(false); setLicenseDraft(''); setLicenseError('') }}>Cancel</button>}
+						<button className="x4-btn is-primary" type="button" onClick={saveLicense} disabled={!licenseDraft.trim()}>Save license</button>
+					</div>
 				</>
 			) : (
 				<>
-					<p>If this account is new, add your tldraw license once. To transfer an existing license, open Board on the computer where it is already saved.</p>
-					{licenseError && <p role="alert">{licenseError}</p>}
-					<details><summary>Set up a new workspace license</summary><label>tldraw license key<textarea value={licenseDraft} onChange={(event) => setLicenseDraft(event.target.value)} autoComplete="off" spellCheck={false} placeholder="Paste the key here, never in chat" /></label>
-					<Button className="license-submit" type="button" onClick={saveLicense} disabled={!licenseDraft.trim()}>Save license</Button></details>
-					<Button variant="outline" type="button" onClick={() => window.location.reload()}>Check account again</Button>
+					<p>If this account is new, add your tldraw license once. To move an existing license, open Board on the computer where it is already saved.</p>
+					{licenseError && <p className="x4-license-error" role="alert">{licenseError}</p>}
+					<details className="x4-license-details"><summary>Set up a new workspace license</summary>
+						{licenseField(false)}
+						<div className="x4-license-ft"><span /><button className="x4-btn is-sm is-primary" type="button" onClick={saveLicense} disabled={!licenseDraft.trim()}>Save license</button></div>
+					</details>
+					<div className="x4-license-ft">
+						<small className="x4-mono">{BOARD_NAME}</small>
+						<button className="x4-btn" type="button" onClick={() => window.location.reload()}>Check account again</button>
+					</div>
 				</>
 			)}
 		</section></main>
@@ -1038,7 +1068,12 @@ function App() {
 				onCloud={() => setShowCloud(true)}
 				onLicense={DESKTOP_PRODUCTION ? () => { setLicenseDraft(''); setLicenseError(''); setEditingLicense(true) } : undefined}
 				notices={<>
-					{backupMessage && <p className="x4-home-status" role="status">{backupMessage}</p>}
+					{(backupMessage || backupBusy) && <div className="x4-toasts">
+						<HomeToast message={backupMessage || 'Working on it…'} busy={backupBusy && !backupMessage}
+							failed={!backupBusy && !toastBoardId && !backupMessage.startsWith('Backup saved')}
+							onOpen={toastBoardId ? () => { const id = toastBoardId; setBackupMessage(''); setToastBoardId(null); openBoard(id) } : undefined}
+							onDismiss={() => { setBackupMessage(''); setToastBoardId(null) }} />
+					</div>}
 					{syncNotice}
 					{conflictNotices}
 					{cloudProgress && <p className="board-sync-progress" role="status">{cloudProgress}</p>}
@@ -1086,7 +1121,7 @@ function App() {
 					<div className="whiteboard-canvas-actions">
 						<Button variant="ghost" size="icon" type="button" aria-label="Search and tags" title="Search & tags (Ctrl+K)" onClick={() => setSidePanelTab((t) => (t === 'search' ? null : 'search'))}><Search size={16} /></Button>
 						<Button variant="ghost" size="icon" type="button" aria-label="Layers panel" title="Layers & Similar" onClick={() => setSidePanelTab((t) => (t === 'layers' ? null : 'layers'))}><Layers size={16} /></Button>
-						<CanvasMenu settings={activeBoard.settings} dark={darkBoard} onChange={updateBoardSettings} onDark={setDarkBoard} />
+						<CanvasMenu settings={activeBoard.settings} dark={darkBoard} onChange={updateBoardSettings} onDark={setDarkBoard} minimap={showMinimap} onMinimap={setShowMinimap} />
 						<Button variant="ghost" size="icon" type="button" aria-label={darkBoard ? 'Light board' : 'Dark board'} title={darkBoard ? 'Switch to light board' : 'Switch to dark board'} onClick={() => setDarkBoard(!darkBoard)}>{darkBoard ? <Sun size={16} /> : <Moon size={16} />}</Button>
 						<Button variant="ghost" size="icon" type="button" aria-label="Version history" title="Version history" aria-pressed={showVersions} onClick={() => setShowVersions((open) => !open)}><History size={16} /></Button>
 						<Dropdown.Root modal={false}>
@@ -1166,21 +1201,57 @@ function App() {
 					setShowBackup(open)
 					if (!open) setBackupMessage('')
 				}
-			}}><DialogContent className="miro-modal whiteboard-dialog">
-				<div className="modal-icon"><Download size={20} /></div><DialogTitle>Back up this board</DialogTitle>
-				<DialogDescription>Download an editable copy with its media. Restore it from Home on any device.</DialogDescription>
-				<Button className="dialog-action" type="button" disabled={backupBusy || !editorRef.current} onClick={() => void downloadBackup()}>{backupBusy ? 'Preparing backup…' : 'Download backup'}</Button>
-				{backupMessage && <p role="status">{backupMessage}</p>}
+			}}><DialogContent className="x4-dialog">
+				<div className="x4-dlg-hd"><DialogTitle>Back up this board</DialogTitle></div>
+				<DialogDescription className="x4-dlg-sub">An editable copy with all its media, in one .board file. Restore it from Home on any device.</DialogDescription>
+				<div className="x4-dlg-body">
+					<div className="x4-src">
+						<span className="x4-src-thumb">{thumbnails[activeBoard.id] ? <img src={thumbnails[activeBoard.id].url} alt="" /> : <Download size={16} />}</span>
+						<span className="x4-src-copy"><b>{activeBoard.name}</b><small>{activeBoard.name.replace(/[^\p{L}\p{N} ._-]/gu, '_').slice(0, 100)}.board</small></span>
+					</div>
+				</div>
+				<div className="x4-dlg-ft">
+					<small className="x4-dlg-note" role="status">{backupBusy ? 'Packing media…' : backupMessage
+						? <>{backupMessage.startsWith('Backup saved') && <Check size={13} aria-hidden />}<span>{backupMessage}</span></>
+						: 'Saved to your downloads'}</small>
+					<button className="x4-btn is-sm" type="button" disabled={backupBusy} onClick={() => { setShowBackup(false); setBackupMessage('') }}>{backupMessage.startsWith('Backup saved') ? 'Done' : 'Cancel'}</button>
+					<button className="x4-btn is-sm is-primary" type="button" disabled={backupBusy || !editorRef.current} onClick={() => void downloadBackup()}><Download size={14} />{backupBusy ? 'Preparing…' : 'Download backup'}</button>
+				</div>
 			</DialogContent></Dialog>
-			<Dialog open={showMiroImport} onOpenChange={setShowMiroImport}><DialogContent className="miro-modal whiteboard-dialog">
-				<div className="modal-icon"><CloudDownload size={20} /></div><DialogTitle>Import a Miro board</DialogTitle>
-				<DialogDescription>The token stays in this browser tab only. Board sends it only to Miro's API.</DialogDescription>
-				<label>Miro board URL<input value={miroBoard} onChange={(event) => setMiroBoard(event.target.value)} spellCheck={false} /></label>
-				<label>Read-only access token<input type="password" value={miroToken} onChange={(event) => setMiroToken(event.target.value)} autoComplete="off" placeholder="Paste the token here, never in chat" /></label>
-				<Button className="dialog-action" type="button" onClick={analyzeMiroBoard} disabled={miroStatus === 'loading'}>{miroStatus === 'loading' ? 'Working…' : 'Analyze board'}</Button>
-				{miroItems.length > 0 && miroStatus !== 'loading' && <Button className="dialog-action" type="button" onClick={importBoard}>Import {miroItems.length} items into Board</Button>}
+			<Dialog open={showMiroImport} onOpenChange={setShowMiroImport}><DialogContent className="x4-dialog is-wide">
+				<div className="x4-dlg-hd"><DialogTitle>Import from Miro</DialogTitle></div>
+				<DialogDescription className="x4-dlg-sub">Images, notes, frames and connectors come in as they were. Nothing from Miro can run inside Board.</DialogDescription>
+				<div className="x4-steps" aria-hidden="true">{[1, 2, 3].map((step) => <span key={step} className={step <= miroStep ? 'is-on' : undefined} />)}</div>
+				{miroStep === 1 ? <div className="x4-dlg-body x4-dlg-fields">
+					<label className="x4-dlg-label"><span>Board link</span>
+						<input className="x4-input" value={miroBoard} onChange={(event) => setMiroBoard(event.target.value)} spellCheck={false} disabled={miroStatus === 'loading'} placeholder="https://miro.com/app/board/…" /></label>
+					<label className="x4-dlg-label"><span>Read-only access token</span>
+						<input className="x4-input is-mono" type="password" value={miroToken} onChange={(event) => setMiroToken(event.target.value)} autoComplete="off" disabled={miroStatus === 'loading'} placeholder="Paste the token here, never in chat"
+							onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void analyzeMiroBoard() } }} /></label>
+				</div> : <div className="x4-src">
+					<span className="x4-src-logo" aria-hidden="true">m</span>
+					<span className="x4-src-copy"><b>Miro board {getMiroBoardId(miroBoard)}</b>
+						<small>{miroBoard.replace(/^https?:\/\//, '').slice(0, 34)}{miroBoard.replace(/^https?:\/\//, '').length > 34 ? '…' : ''} · {miroItems.length} items · {miroItems.filter((item) => item.type === 'frame').length} frames</small></span>
+					<button className="x4-tb" type="button" disabled={miroStatus === 'loading'} onClick={() => { setMiroItems([]); setMiroProgress(null); setMiroMessage(''); setMiroStatus('idle'); setMiroImported(false) }}>Change</button>
+				</div>}
 				{miroProgress && <ImportProgress progress={miroProgress} />}
-				{miroMessage && <p className={`analysis-result ${miroStatus}`}>{miroMessage}</p>}
+				{miroMessage && miroStatus !== 'loading' && <div className={`x4-ln is-${miroStatus === 'error' ? 'warn' : 'ok'}`} role="status">
+					<span className="x4-ln-st">{miroStatus === 'error' ? '!' : <Check size={11} strokeWidth={3} />}</span><span>{miroMessage}</span>
+				</div>}
+				<div className="x4-dlg-ft">
+					<small className="x4-dlg-note">{miroStep === 1
+						? 'The token stays in this tab and is only sent to Miro.'
+						: <>Into this board · <b>{activeBoard.name}</b></>}</small>
+					{miroStep === 1 && <>
+						<button className="x4-btn is-sm" type="button" onClick={() => setShowMiroImport(false)}>Cancel</button>
+						<button className="x4-btn is-sm is-primary" type="button" onClick={() => void analyzeMiroBoard()} disabled={miroStatus === 'loading'}>{miroStatus === 'loading' ? 'Reading board…' : 'Analyze board'}</button>
+					</>}
+					{miroStep > 1 && !miroImported && <>
+						<button className="x4-btn is-sm" type="button" onClick={() => setShowMiroImport(false)}>{miroStatus === 'loading' ? 'Run in background' : 'Cancel'}</button>
+						<button className="x4-btn is-sm is-primary" type="button" onClick={() => void importBoard()} disabled={miroStatus === 'loading' || !miroItems.length}>{miroStatus === 'loading' ? 'Importing…' : `Import ${miroItems.length} items`}</button>
+					</>}
+					{miroImported && <button className="x4-btn is-sm is-primary" type="button" onClick={() => setShowMiroImport(false)}>Done</button>}
+				</div>
 			</DialogContent></Dialog>
 		</main>
 	)
@@ -1192,10 +1263,32 @@ function ImportProgress({ progress }: { progress: MiroProgress }) {
 	const remainingSeconds = percent && percent < 100 && elapsedSeconds >= 1
 		? (elapsedSeconds / Math.max(progress.completed, 1)) * Math.max((progress.total ?? 0) - progress.completed, 0)
 		: null
-	return <div className="import-progress" role="status" aria-live="polite">
-		<div className="progress-heading"><strong>{progress.label}</strong><span>{percent === null ? 'Scanning…' : `${percent}%`}</span></div>
-		<div className={`progress-track ${percent === null ? 'indeterminate' : ''}`} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent ?? undefined}><span style={percent === null ? undefined : { width: `${percent}%` }} /></div>
-		<div className="progress-meta"><span>{progress.detail}</span><span>{percent === 100 ? `Completed in ${formatDuration(elapsedSeconds)}` : remainingSeconds !== null ? `About ${formatDuration(remainingSeconds)} remaining` : 'Calculating time…'}</span></div>
+	return <div className="x4-prog" role="status" aria-live="polite">
+		<div className={`x4-bar ${percent === null ? 'is-indeterminate' : ''}`} role="progressbar" aria-label={progress.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent ?? undefined}><i style={percent === null ? undefined : { width: `${percent}%` }} /></div>
+		<div className="x4-prog-meta">
+			<span>{progress.label}{progress.detail ? ` · ${progress.detail}` : ''}</span>
+			<span className="x4-mono">{percent === 100 ? `done in ${formatDuration(elapsedSeconds)}` : remainingSeconds !== null ? `≈ ${formatDuration(remainingSeconds)} left` : percent === null ? 'scanning' : `${percent}%`}</span>
+		</div>
+	</div>
+}
+
+/** Home's ink toast, bottom left (Explo_04 .toast): what just happened, with "Open" when there's a board to go to. */
+function HomeToast({ message, busy, failed, onOpen, onDismiss }: {
+	message: string; busy: boolean; failed: boolean; onOpen?: () => void; onDismiss: () => void
+}) {
+	const dismiss = useRef(onDismiss)
+	dismiss.current = onDismiss
+	useEffect(() => {
+		if (busy) return
+		const timer = window.setTimeout(() => dismiss.current(), failed ? 12_000 : 8_000)
+		return () => window.clearTimeout(timer)
+	}, [message, busy, failed])
+	const [lead, ...rest] = message.split(' · ')
+	return <div className={`x4-toast ${failed ? 'is-light' : ''}`} role={failed ? 'alert' : 'status'}>
+		{busy ? <span className="x4-spin" aria-hidden /> : failed ? <X size={16} aria-hidden /> : message.startsWith('Backup saved') ? <Download size={16} aria-hidden /> : <Check size={16} aria-hidden />}
+		<span className="x4-toast-text">{lead}{rest.length > 0 && <> · <span className="x4-mono">{rest.join(' · ')}</span></>}</span>
+		{onOpen && <button className="x4-toast-act" type="button" onClick={onOpen}>Open</button>}
+		{!busy && <button className="x4-toast-x" type="button" aria-label="Dismiss" onClick={onDismiss}><X size={14} /></button>}
 	</div>
 }
 

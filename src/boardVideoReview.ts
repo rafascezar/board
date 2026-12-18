@@ -7,7 +7,8 @@ import type { Editor, TLShape, TLShapeId, TLVideoShape } from 'tldraw'
  * copy/paste, and every change is one undo step.
  */
 export type ReviewStroke = { x: number; y: number }[]
-export type ReviewNote = { id: string; t: number; text: string; done?: boolean; strokes?: ReviewStroke[] }
+/** A note sits on one frame (`t`), or spans a range when it was written inside the In / Out range (`out`). */
+export type ReviewNote = { id: string; t: number; out?: number; text: string; done?: boolean; strokes?: ReviewStroke[] }
 export type VideoReview = { in: number | null; out: number | null; notes: ReviewNote[] }
 
 const EMPTY: VideoReview = { in: null, out: null, notes: [] }
@@ -18,6 +19,7 @@ export function getReview(shape: TLShape | undefined | null): VideoReview {
 	const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null)
 	const notes = Array.isArray(raw.notes)
 		? raw.notes.filter((n): n is ReviewNote => !!n && typeof n.id === 'string' && typeof n.text === 'string' && num(n.t) !== null)
+			.map(n => (n.out !== undefined && !(num(n.out) !== null && n.out! > n.t) ? { ...n, out: undefined } : n))
 		: []
 	return { in: num(raw.in), out: num(raw.out), notes: [...notes].sort((a, b) => a.t - b.t) }
 }
@@ -45,9 +47,13 @@ export function clearRange(editor: Editor, shape: TLVideoShape) {
 	writeReview(editor, shape.id, { ...review, in: null, out: null }, 'Clear range')
 }
 
-export function addNote(editor: Editor, shape: TLVideoShape, t: number, text: string, strokes: ReviewStroke[] = []) {
+export function addNote(editor: Editor, shape: TLVideoShape, t: number, text: string, strokes: ReviewStroke[] = [], out?: number) {
 	const review = getReview(shape)
-	const note = { id: Math.random().toString(36).slice(2, 10), t, text: text.trim(), ...(strokes.length ? { strokes } : {}) }
+	const note = {
+		id: Math.random().toString(36).slice(2, 10), t, text: text.trim(),
+		...(out !== undefined && out > t ? { out } : {}),
+		...(strokes.length ? { strokes } : {}),
+	}
 	if (!note.text && !strokes.length) return
 	writeReview(editor, shape.id, { ...review, notes: [...review.notes, note] }, 'Add note')
 }
@@ -73,6 +79,31 @@ export function formatTimecode(seconds: number, fps: number) {
 	const frames = total % rate
 	const whole = Math.floor(total / rate)
 	return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}:${String(frames).padStart(2, '0')}`
+}
+
+/** Broadcast timecode, HH:MM:SS:FF — the review stage's readout. */
+export function formatSmpte(seconds: number, fps: number) {
+	if (!Number.isFinite(seconds) || seconds < 0) seconds = 0
+	const rate = Math.round(fps) || 30
+	const total = Math.round(seconds * rate)
+	const whole = Math.floor(total / rate)
+	const pad = (n: number) => String(n).padStart(2, '0')
+	return `${pad(Math.floor(whole / 3600))}:${pad(Math.floor(whole / 60) % 60)}:${pad(whole % 60)}:${pad(total % rate)}`
+}
+
+/** Short timecode, SS:FF (M:SS:FF past a minute) — for ranges, markers and the playhead. */
+export function formatShortTimecode(seconds: number, fps: number) {
+	if (!Number.isFinite(seconds) || seconds < 0) seconds = 0
+	const rate = Math.round(fps) || 30
+	const total = Math.round(seconds * rate)
+	const whole = Math.floor(total / rate)
+	const pad = (n: number) => String(n).padStart(2, '0')
+	return whole >= 60 ? `${Math.floor(whole / 60)}:${pad(whole % 60)}:${pad(total % rate)}` : `${pad(whole)}:${pad(total % rate)}`
+}
+
+/** Frame count at a time (06:07 at 24 fps is F 151), matching the SS:FF readout. */
+export function frameAt(seconds: number, fps: number) {
+	return Math.round(Math.max(0, Number.isFinite(seconds) ? seconds : 0) * (Math.round(fps) || 30))
 }
 
 /** What each mounted video player exposes to the review keys. */

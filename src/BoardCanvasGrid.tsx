@@ -2,17 +2,16 @@
 // and the Canvas menu that picks the background colour, pattern, spacing and grid snapping.
 // The pattern is separate from tldraw's grid mode, which only controls snapping here.
 import * as Dropdown from '@radix-ui/react-dropdown-menu'
-import { Grid3x3, Moon, Sun } from 'lucide-react'
-import { useId, useLayoutEffect, useRef } from 'react'
+import { Moon, SlidersHorizontal, Sun } from 'lucide-react'
+import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { atom, react, useEditor, useValue } from 'tldraw'
 import type { BoardMeta } from './boards'
 import { Button } from './components/ui/button'
+import { Keys } from './BoardKeys'
 import {
 	getBoardNamingConfig,
 	saveNamingDefaults,
 	type NameLabelMode,
-	type NameSuffixFormat,
-	type NameSuffixSeparator,
 } from './boardNaming'
 import { getBoardMediaLabels, mediaLabelsAtom, saveDefaultMediaLabels } from './boardMediaState'
 
@@ -113,94 +112,91 @@ export function BoardGridPattern() {
 const PATTERNS: { value: GridStyle; label: string }[] = [
 	{ value: 'dots', label: 'Dots' }, { value: 'lines', label: 'Lines' }, { value: 'none', label: 'None' },
 ]
-const SPACINGS = [{ value: 10, label: 'Small' }, { value: 20, label: 'Medium' }, { value: 40, label: 'Large' }]
+const SPACINGS = [{ value: 10, label: '10' }, { value: 20, label: '20' }, { value: 40, label: '40' }]
 const LABEL_MODES: { value: NameLabelMode; label: string }[] = [
 	{ value: 'hover', label: 'Hover' }, { value: 'always', label: 'Always' }, { value: 'off', label: 'Off' },
 ]
-const SUFFIX_SEPARATORS: { value: NameSuffixSeparator; label: string }[] = [
-	{ value: '_', label: '_' }, { value: '-', label: '-' }, { value: ' ', label: 'Space' },
-]
-const SUFFIX_FORMATS: { value: NameSuffixFormat; label: string }[] = [
-	{ value: '01', label: '01' }, { value: '001', label: '001' }, { value: '1', label: '1' }, { value: 'A', label: 'A' },
-]
+const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
+const SHIFT = IS_MAC ? '⇧' : 'Shift'
 
-function Row<T extends string | number | boolean>({ title, options, current, onPick }: {
-	title: string; options: readonly { value: T; label: string }[]; current: T; onPick: (value: T) => void
+/** Explo_04 .seg inside the menu: each option is a menu item so arrows and Enter work. */
+function Seg<T extends string | number | boolean>({ title, options, current, onPick }: {
+	title: string; options: readonly { value: T; label: ReactNode; name?: string }[]; current: T; onPick: (value: T) => void
 }) {
-	return <div className="board-style-row" role="group" aria-label={title}>
-		<span className="board-style-row-title">{title}</span>
-		<div className="board-style-options">
-			{options.map(option => (
-				<Dropdown.Item key={String(option.value)} className="board-style-option" aria-label={`${title}: ${option.label}`}
-					data-active={current === option.value} onSelect={event => { event.preventDefault(); onPick(option.value) }}>
-					{option.label}
-				</Dropdown.Item>
-			))}
-		</div>
+	return <div className="x4-seg" role="group" aria-label={title}>
+		{options.map(option => (
+			<Dropdown.Item key={String(option.value)} className={current === option.value ? 'is-on' : undefined}
+				aria-label={`${title}: ${option.name ?? String(option.label)}`} aria-checked={current === option.value} role="menuitemradio"
+				onSelect={event => { event.preventDefault(); if (current !== option.value) onPick(option.value) }}>
+				{option.label}
+			</Dropdown.Item>
+		))}
 	</div>
 }
 
-export function CanvasMenu({ settings, dark, onChange, onDark }: {
+/** Explo_04 .switch as a menu item. */
+function Switch({ title, keys, on, onToggle }: { title: string; keys?: string[]; on: boolean; onToggle: (on: boolean) => void }) {
+	return <Dropdown.CheckboxItem className="x4-cp-row x4-cp-switch" checked={on} onSelect={event => event.preventDefault()} onCheckedChange={value => onToggle(value === true)}>
+		<span className="x4-cp-label">{title}{keys && <Keys keys={keys} />}</span>
+		<span className={`x4-switch ${on ? 'is-on' : ''}`} aria-hidden="true" />
+	</Dropdown.CheckboxItem>
+}
+
+export function CanvasMenu({ settings, dark, onChange, onDark, minimap, onMinimap }: {
 	settings: BoardMeta['settings']
 	dark: boolean
 	onChange: (patch: Partial<BoardSettings>) => void
 	onDark: (dark: boolean) => void
+	/** Minimap visibility, when the board shows one. */
+	minimap?: boolean
+	onMinimap?: (visible: boolean) => void
 }) {
 	const background = getBoardBackground(settings, dark)
 	const backgrounds = dark ? DARK_BACKGROUNDS : LIGHT_BACKGROUNDS
 	const naming = getBoardNamingConfig(settings)
 	const mediaLabels = getBoardMediaLabels(settings)
-	const updateNaming = (patch: Partial<BoardSettings>) => {
-		saveNamingDefaults({
-			labels: patch.nameLabels ?? naming.labels,
-			separator: patch.nameSuffixSeparator ?? naming.separator,
-			format: patch.nameSuffixFormat ?? naming.format,
-			start: patch.nameSuffixStart ?? naming.start,
-		})
-		onChange(patch)
-	}
+	const pattern = getGridStyle(settings)
 	return <Dropdown.Root modal={false}>
 		<Dropdown.Trigger asChild>
-			<Button variant="ghost" size="icon" type="button" aria-label="Canvas settings" title="Canvas: background and grid"><Grid3x3 size={16} /></Button>
+			<Button variant="ghost" size="icon" type="button" className="x4-canvas-trigger" aria-label="Canvas settings" title="Canvas settings"><SlidersHorizontal size={16} /></Button>
 		</Dropdown.Trigger>
 		<Dropdown.Portal>
-			<Dropdown.Content className="board-control-menu board-style-menu board-canvas-menu" align="end" sideOffset={10} collisionPadding={10}>
-				<div className="board-style-row" role="group" aria-label="Mode">
-					<span className="board-style-row-title">Mode</span>
-					<div className="board-style-options">
-						{([false, true] as const).map(value => (
-							<Dropdown.Item key={String(value)} className="board-style-option board-canvas-mode" aria-label={`Mode: ${value ? 'Dark' : 'Light'}`}
-								data-active={dark === value} onSelect={event => { event.preventDefault(); if (dark !== value) onDark(value) }}>
-								{value ? <Moon size={13} /> : <Sun size={13} />}{value ? 'Dark' : 'Light'}
-							</Dropdown.Item>
-						))}
-					</div>
+			<Dropdown.Content className="board-control-menu x4-canvas-panel" align="end" sideOffset={12} collisionPadding={10}>
+				<div className="x4-cp-row">
+					<span className="x4-cp-label">Mode</span>
+					<Seg title="Mode" current={dark} onPick={onDark} options={[
+						{ value: false, label: <><Sun size={14} />Light</>, name: 'Light' },
+						{ value: true, label: <><Moon size={14} />Dark</>, name: 'Dark' },
+					]} />
 				</div>
-				<div className="board-style-row" role="group" aria-label="Background">
-					<span className="board-style-row-title">Background</span>
-					<div className="board-style-swatches">
-						{backgrounds.map(option => (
-							<Dropdown.Item key={option.value} className="board-style-swatch" aria-label={`Background: ${option.label}`} title={option.label}
-								data-active={background === option.value}
-								onSelect={event => { event.preventDefault(); onChange(dark ? { darkBackground: option.value } : { background: option.value }) }}>
-								<span style={{ background: option.value }} />
-							</Dropdown.Item>
-						))}
-					</div>
+				<div className="x4-cp-bgs" role="group" aria-label="Background">
+					{backgrounds.map(option => (
+						<Dropdown.Item key={option.value} className={`x4-cp-bg ${background === option.value ? 'is-on' : ''}`} aria-label={`Background: ${option.label}`}
+							role="menuitemradio" aria-checked={background === option.value}
+							onSelect={event => { event.preventDefault(); onChange(dark ? { darkBackground: option.value } : { background: option.value }) }}>
+							<i style={{ backgroundColor: option.value }} data-pattern={pattern} />{option.label}
+						</Dropdown.Item>
+					))}
 				</div>
-				<Row title="Pattern" options={PATTERNS} current={getGridStyle(settings)} onPick={gridStyle => onChange({ gridStyle })} />
-				<Row title="Spacing" options={SPACINGS} current={settings?.gridSize ?? 20} onPick={gridSize => onChange({ gridSize })} />
-				<Row title="Snap" options={[{ value: true, label: 'To grid' }, { value: false, label: 'Off' }]} current={settings?.gridEnabled ?? false}
-					onPick={gridEnabled => onChange({ gridEnabled })} />
-				<Dropdown.Separator className="board-menu-sep" />
-				<Row title="Names" options={LABEL_MODES} current={naming.labels}
-					onPick={nameLabels => updateNaming({ nameLabels })} />
-				<Row title="Labels" options={[{ value: true, label: 'On' }, { value: false, label: 'Off' }]} current={mediaLabels}
-					onPick={visible => { saveDefaultMediaLabels(visible); mediaLabelsAtom.set(visible); onChange({ mediaLabels: visible }) }} />
-				<Row title="Suffix" options={SUFFIX_SEPARATORS} current={naming.separator}
-					onPick={nameSuffixSeparator => updateNaming({ nameSuffixSeparator })} />
-				<Row title="Counter" options={SUFFIX_FORMATS} current={naming.format}
-					onPick={nameSuffixFormat => updateNaming({ nameSuffixFormat })} />
+				<div className="x4-cp-row">
+					<span className="x4-cp-label">Pattern</span>
+					<Seg title="Pattern" options={PATTERNS} current={pattern} onPick={gridStyle => onChange({ gridStyle })} />
+				</div>
+				<div className="x4-cp-row">
+					<span className="x4-cp-label">Spacing</span>
+					<Seg title="Spacing" options={SPACINGS} current={settings?.gridSize ?? 20} onPick={gridSize => onChange({ gridSize })} />
+				</div>
+				<Switch title="Snap to grid" on={settings?.gridEnabled ?? false} onToggle={gridEnabled => onChange({ gridEnabled })} />
+				<div className="x4-cp-row">
+					<span className="x4-cp-label">Names<Keys keys={[SHIFT, 'N']} /></span>
+					<Seg title="Names" options={LABEL_MODES} current={naming.labels} onPick={nameLabels => {
+						saveNamingDefaults({ ...naming, labels: nameLabels })
+						onChange({ nameLabels })
+					}} />
+				</div>
+				<Switch title="GIF & video labels" keys={[SHIFT, 'L']} on={mediaLabels}
+					onToggle={visible => { saveDefaultMediaLabels(visible); mediaLabelsAtom.set(visible); onChange({ mediaLabels: visible }) }} />
+				{onMinimap && <Switch title="Minimap" keys={['M']} on={Boolean(minimap)} onToggle={onMinimap} />}
 			</Dropdown.Content>
 		</Dropdown.Portal>
 	</Dropdown.Root>

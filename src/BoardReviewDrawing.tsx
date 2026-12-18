@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, type PointerEvent } from 'react'
 import type { ReviewStroke } from './boardVideoReview'
 
+export const REVIEW_PEN = '#e5484d'
+
 export function BoardReviewDrawing({ strokes, onDraw }: {
 	strokes: ReviewStroke[]
 	onDraw?: (stroke: ReviewStroke) => void
@@ -28,11 +30,9 @@ export function BoardReviewDrawing({ strokes, onDraw }: {
 			for (const point of stroke.slice(1)) {
 				if (point && Number.isFinite(point.x) && Number.isFinite(point.y)) ctx.lineTo(point.x * w, point.y * h)
 			}
-			ctx.strokeStyle = '#111'
-			ctx.lineWidth = 5 * scale
-			ctx.stroke()
-			ctx.strokeStyle = '#fff'
-			ctx.lineWidth = 3 * scale
+			// Review annotations are one red pen (Explo_04 sb-review): content colour, not UI colour.
+			ctx.strokeStyle = REVIEW_PEN
+			ctx.lineWidth = 4 * scale
 			ctx.stroke()
 		}
 	}

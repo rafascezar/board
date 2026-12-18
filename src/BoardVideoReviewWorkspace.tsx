@@ -1,16 +1,22 @@
-import { useEffect, useRef, useState } from 'react'
-import { Camera, Check, ChevronLeft, ChevronRight, Film, MessageSquarePlus, Pause, Pencil, Play, Repeat, Trash2, Undo2 } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
 import { useValue, type Editor, type TLVideoShape } from 'tldraw'
 import { BoardReviewDrawing } from './BoardReviewDrawing'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from './components/ui/dialog'
+import { Dialog, DialogContent, DialogTitle } from './components/ui/dialog'
 import { getShapeSearchLabel } from './boardDelight'
 import { sanitizeDownloadFileName, stripFileExtension } from './boardNaming'
 import { getSavedVideoTime, persistVideoTime, reviewingVideoAtom } from './boardMediaState'
 import { grabVideoStillToCanvas } from './boardPowerTools'
-import { addNote, clearRange, deleteNote, formatTimecode, getReview, setRangePoint, toggleNoteDone, type ReviewStroke } from './boardVideoReview'
+import {
+	addNote, clearRange, deleteNote, formatShortTimecode, formatSmpte, frameAt, getReview, setRangePoint, toggleNoteDone,
+	type ReviewNote, type ReviewStroke,
+} from './boardVideoReview'
+import { openMediaReview } from './BoardCompare'
+import { ReviewIcon, ReviewKeys, ReviewRuler, ReviewSeg } from './BoardReviewChrome'
 
-export function useFilmstrip(url: string | null, duration: number) {
-	const [frames, setFrames] = useState<{ source: string; images: string[] }>()
+/** Evenly spaced frames of a video, for timelines and scrub previews. */
+export function useFilmstrip(url: string | null, duration: number, count = 12) {
+	const [frames, setFrames] = useState<{ key: string; images: string[] }>()
+	const key = `${url}|${count}`
 	useEffect(() => {
 		if (!url || duration <= 0) return
 		const source = document.createElement('video')
@@ -24,14 +30,14 @@ export function useFilmstrip(url: string | null, duration: number) {
 		if (!context) return
 		let index = 0
 		const images: string[] = []
-		const next = () => { source.currentTime = Math.min(duration * (index + 0.5) / 12, duration - 0.001) }
+		const next = () => { source.currentTime = Math.min(duration * (index + 0.5) / count, duration - 0.001) }
 		const capture = () => {
 			try {
 				context.drawImage(source, 0, 0, canvas.width, canvas.height)
 				images.push(canvas.toDataURL('image/jpeg', 0.65))
 			} catch { return }
-			if (++index < 12) next()
-			else setFrames({ source: url, images })
+			if (++index < count) next()
+			else setFrames({ key: `${url}|${count}`, images })
 		}
 		source.addEventListener('loadeddata', next, { once: true })
 		source.addEventListener('seeked', capture)
@@ -41,106 +47,13 @@ export function useFilmstrip(url: string | null, duration: number) {
 			source.removeAttribute('src')
 			source.load()
 		}
-	}, [url, duration])
-	return frames?.source === url ? frames.images : []
+	}, [url, duration, count])
+	return frames?.key === key ? frames.images : []
 }
 
-export function BoardVideoReviewWorkspace({ editor }: { editor: Editor }) {
-	const target = useValue(reviewingVideoAtom)
-	const shape = useValue('active video review workspace', () => target?.editor === editor ? editor.getShape(target.id) : undefined, [editor, target])
-	return shape?.type === 'video' ? <VideoReview key={shape.id} editor={editor} shape={shape} /> : null
-}
-
-function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape }) {
-	const video = useRef<HTMLVideoElement>(null)
-	const gifExport = useRef<AbortController | null>(null)
-	const [exporting, setExporting] = useState(false)
-	useEffect(() => () => gifExport.current?.abort(), [])
-	const timeRef = useRef(getSavedVideoTime(shape))
-	const fpsRef = useRef(30)
-	const [url, setUrl] = useState<string | null>(null)
-	const [duration, setDuration] = useState(0)
-	const [time, setTime] = useState(timeRef.current)
-	const [playing, setPlaying] = useState(false)
-	const [unavailable, setUnavailable] = useState(false)
-	const [onlyOpen, setOnlyOpen] = useState(false)
-	const [draft, setDraft] = useState('')
-	const [noteTime, setNoteTime] = useState<number | null>(null)
-	const [drawing, setDrawing] = useState(false)
-	const [strokes, setStrokes] = useState<ReviewStroke[]>([])
-	const [status, setStatus] = useState('')
-	const review = getReview(shape)
-	const readOnly = editor.getIsReadonly() || editor.isShapeOrAncestorLocked(shape)
-	const currentNote = !playing && noteTime === null ? review.notes.find(note => Math.abs(note.t - time) < 1 / fpsRef.current) : undefined
-	const filmstrip = useFilmstrip(url, duration)
-	const assetId = shape.props.assetId
-	useEffect(() => {
-		let active = true
-		if (assetId) {
-			void editor.resolveAssetUrl(assetId, { shouldResolveToOriginal: true }).then(source => {
-				if (active) { setUrl(source); setUnavailable(!source) }
-			}, () => { if (active) setUnavailable(true) })
-		} else setUnavailable(true)
-		return () => { active = false }
-	}, [assetId, editor])
-	useEffect(() => () => persistVideoTime(editor, shape.id, timeRef.current), [editor, shape.id])
-
-	const seek = (value: number) => {
-		const clip = video.current
-		if (!clip || !duration) return
-		clip.currentTime = Math.max(0, Math.min(duration, value))
-		timeRef.current = clip.currentTime
-		setTime(clip.currentTime)
-	}
-	const togglePlay = () => {
-		const clip = video.current
-		if (!clip) return
-		if (clip.paused) {
-			if ((review.in !== null && clip.currentTime < review.in) || (review.out !== null && clip.currentTime >= review.out)) seek(review.in ?? 0)
-			void clip.play().catch(() => setStatus('Could not play this video.'))
-		} else clip.pause()
-	}
-	const step = (direction: number) => {
-		video.current?.pause()
-		seek(timeRef.current + direction / fpsRef.current)
-	}
-	const beginNote = (draw = false) => {
-		if (readOnly || !duration) return
-		video.current?.pause()
-		if (noteTime === null) setNoteTime(timeRef.current)
-		if (draw) setDrawing(true)
-	}
-	const cancelNote = () => { setNoteTime(null); setDrawing(false); setDraft(''); setStrokes([]) }
-	const close = () => { video.current?.pause(); reviewingVideoAtom.set(null) }
-	const pct = (value: number) => duration ? Math.min(100, Math.max(0, 100 * value / duration)) : 0
-	const notes = onlyOpen ? review.notes.filter(note => !note.done) : review.notes
-	const timecode = formatTimecode(time, fpsRef.current)
-
-	const exportGif = async () => {
-		if (!url || review.in === null || review.out === null || review.out <= review.in || gifExport.current) return
-		const controller = new AbortController()
-		gifExport.current = controller
-		setExporting(true)
-		setStatus('Exporting GIF…')
-		try {
-			const { encodeVideoClip } = await import('./boardGifExport')
-			const blob = await encodeVideoClip(url, review.in, review.out, controller.signal)
-			if (controller.signal.aborted) return
-			const downloadUrl = URL.createObjectURL(blob)
-			const link = document.createElement('a')
-			link.href = downloadUrl
-			link.download = `${sanitizeDownloadFileName(stripFileExtension(getShapeSearchLabel(editor, shape))) || 'Clip'}.gif`
-			link.click()
-			window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 60_000)
-			setStatus('GIF ready')
-		} catch {
-			if (!controller.signal.aborted) setStatus('Could not export this clip as a GIF')
-		} finally {
-			gifExport.current = null
-			if (!controller.signal.aborted) setExporting(false)
-		}
-	}
-
+/** Frame rate measured from presented frames while playing (requestVideoFrameCallback); 30 until known. */
+export function useMeasuredFps(video: RefObject<HTMLVideoElement | null>, playing: boolean) {
+	const [fps, setFps] = useState(30)
 	useEffect(() => {
 		const clip = video.current
 		if (!clip || !playing || !clip.requestVideoFrameCallback) return
@@ -156,7 +69,7 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 				if (samples.length > 9) samples.shift()
 				const sorted = [...samples].sort((a, b) => a - b)
 				const measured = 1 / sorted[Math.floor(sorted.length / 2)]
-				if (samples.length >= 5 && measured >= 10 && measured <= 120) fpsRef.current = Math.round(measured)
+				if (samples.length >= 5 && measured >= 10 && measured <= 120) setFps(Math.round(measured))
 			}
 			previous = frame.mediaTime
 			previousFrame = frame.presentedFrames
@@ -164,44 +77,293 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 		}
 		request = clip.requestVideoFrameCallback(tick)
 		return () => clip.cancelVideoFrameCallback(request)
-	}, [playing])
+	}, [video, playing])
+	return fps
+}
+
+/** One small still per requested time (note thumbnails), captured off-screen in order. */
+function useFrameThumbs(url: string | null, times: number[]) {
+	const [thumbs, setThumbs] = useState<Record<string, string>>({})
+	const wanted = times.map(t => t.toFixed(2)).filter((t, i, all) => all.indexOf(t) === i && !thumbs[t]).join(' ')
+	useEffect(() => {
+		if (!url || !wanted) return
+		const queue = wanted.split(' ')
+		const source = document.createElement('video')
+		source.preload = 'auto'
+		source.muted = true
+		source.src = url
+		const canvas = document.createElement('canvas')
+		canvas.width = 128
+		canvas.height = 72
+		const context = canvas.getContext('2d')
+		if (!context) return
+		let current = ''
+		const next = () => {
+			current = queue.shift() ?? ''
+			if (current) source.currentTime = Math.min(Number(current), Math.max(0, (source.duration || 0) - 0.001))
+		}
+		const capture = () => {
+			try {
+				const scale = Math.max(canvas.width / source.videoWidth, canvas.height / source.videoHeight)
+				const w = source.videoWidth * scale
+				const h = source.videoHeight * scale
+				context.drawImage(source, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h)
+				const image = canvas.toDataURL('image/jpeg', 0.7)
+				const key = current
+				setThumbs(values => ({ ...values, [key]: image }))
+			} catch { return }
+			next()
+		}
+		source.addEventListener('loadeddata', next, { once: true })
+		source.addEventListener('seeked', capture)
+		return () => {
+			source.removeEventListener('loadeddata', next)
+			source.removeEventListener('seeked', capture)
+			source.removeAttribute('src')
+			source.load()
+		}
+	}, [url, wanted])
+	return thumbs
+}
+
+export function BoardVideoReviewWorkspace({ editor }: { editor: Editor }) {
+	const target = useValue(reviewingVideoAtom)
+	const shape = useValue('active video review workspace', () => target?.editor === editor ? editor.getShape(target.id) : undefined, [editor, target])
+	return shape?.type === 'video' ? <VideoReview key={shape.id} editor={editor} shape={shape} /> : null
+}
+
+const speeds = [0.25, 0.5, 1, 2] as const
+const speedLabel = (rate: number) => rate === 0.25 ? '¼×' : rate === 0.5 ? '½×' : `${rate}×`
+const k = (...keys: string[]) => <>{keys.map((key, i) => <kbd key={i}>{key}</kbd>)}</>
+
+/** Video review (Explo_04 sb-review): dark stage, transport, filmstrip timeline, notes, marks, drawing, In / Out loop. */
+function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape }) {
+	const video = useRef<HTMLVideoElement>(null)
+	const player = useRef<HTMLDivElement>(null)
+	const timeline = useRef<HTMLDivElement>(null)
+	const gifExport = useRef<AbortController | null>(null)
+	const [exporting, setExporting] = useState(false)
+	useEffect(() => () => gifExport.current?.abort(), [])
+	const timeRef = useRef(getSavedVideoTime(shape))
+	const [url, setUrl] = useState<string | null>(null)
+	const [duration, setDuration] = useState(0)
+	const [size, setSize] = useState<{ w: number; h: number } | null>(null)
+	const [time, setTime] = useState(timeRef.current)
+	const [playing, setPlaying] = useState(false)
+	const [unavailable, setUnavailable] = useState(false)
+	const [onlyOpen, setOnlyOpen] = useState(false)
+	const [draft, setDraft] = useState('')
+	const [noteTime, setNoteTime] = useState<number | null>(null)
+	const [drawing, setDrawing] = useState(false)
+	const [strokes, setStrokes] = useState<ReviewStroke[]>([])
+	const [status, setStatus] = useState('')
+	const [loop, setLoop] = useState(true)
+	const [rate, setRate] = useState(1)
+	const [display, setDisplay] = useState<'TC' | 'Frames'>('TC')
+	const [muted, setMuted] = useState(false)
+	const [activeId, setActiveId] = useState<string | null>(null)
+	const [dragRange, setDragRange] = useState<{ which: 'in' | 'out'; t: number } | null>(null)
+	const fps = useMeasuredFps(video, playing)
+	const fpsRef = useRef(fps)
+	fpsRef.current = fps
+	const review = getReview(shape)
+	const readOnly = editor.getIsReadonly() || editor.isShapeOrAncestorLocked(shape)
+	const rangeIn = dragRange?.which === 'in' ? dragRange.t : review.in
+	const rangeOut = dragRange?.which === 'out' ? dragRange.t : review.out
+	const hasRange = rangeIn !== null || rangeOut !== null
+	const spanIn = rangeIn ?? 0
+	const spanOut = rangeOut ?? duration
+	const within = (note: ReviewNote, t: number) => t >= note.t - 0.5 / fps && t <= (note.out ?? note.t) + 0.5 / fps
+	const currentNote = noteTime === null
+		? review.notes.find(note => note.id === activeId && within(note, time)) ?? (!playing ? review.notes.find(note => within(note, time)) : undefined)
+		: undefined
+	const filmstrip = useFilmstrip(url, duration, 18)
+	const thumbs = useFrameThumbs(url, useMemo(() => review.notes.map(note => note.t), [review.notes]))
+	const assetId = shape.props.assetId
+	const name = getShapeSearchLabel(editor, shape)
+	const others = useValue('board other takes', () => editor.getCurrentPageShapes()
+		.filter((other): other is TLVideoShape => other.type === 'video' && other.id !== shape.id), [editor, shape.id])
+
+	useEffect(() => {
+		let active = true
+		if (assetId) {
+			void editor.resolveAssetUrl(assetId, { shouldResolveToOriginal: true }).then(source => {
+				if (active) { setUrl(source); setUnavailable(!source) }
+			}, () => { if (active) setUnavailable(true) })
+		} else setUnavailable(true)
+		return () => { active = false }
+	}, [assetId, editor])
+	useEffect(() => () => persistVideoTime(editor, shape.id, timeRef.current), [editor, shape.id])
+	useEffect(() => { if (video.current) { video.current.playbackRate = rate; video.current.muted = muted } }, [rate, muted, url])
+
+	const seek = (value: number) => {
+		const clip = video.current
+		if (!clip || !duration) return
+		clip.currentTime = Math.max(0, Math.min(duration, value))
+		timeRef.current = clip.currentTime
+		setTime(clip.currentTime)
+	}
+	const togglePlay = () => {
+		const clip = video.current
+		if (!clip) return
+		if (clip.paused) {
+			if (loop && ((review.in !== null && clip.currentTime < review.in) || (review.out !== null && clip.currentTime >= review.out))) seek(review.in ?? 0)
+			void clip.play().catch(() => setStatus('Could not play this video.'))
+		} else clip.pause()
+	}
+	const step = (frames: number) => {
+		video.current?.pause()
+		seek(timeRef.current + frames / fpsRef.current)
+	}
+	const beginNote = (draw = false) => {
+		if (readOnly || !duration) return
+		video.current?.pause()
+		if (noteTime === null) setNoteTime(timeRef.current)
+		if (draw) setDrawing(true)
+	}
+	const cancelNote = () => { setNoteTime(null); setDrawing(false); setDraft(''); setStrokes([]) }
+	const close = () => { video.current?.pause(); reviewingVideoAtom.set(null) }
+	const pct = (value: number) => duration ? Math.min(100, Math.max(0, 100 * value / duration)) : 0
+	const notes = onlyOpen ? review.notes.filter(note => !note.done) : review.notes
+	const openCount = review.notes.filter(note => !note.done).length
+	const short = (t: number) => display === 'Frames' ? `F ${frameAt(t, fps)}` : formatShortTimecode(t, fps)
+	const spanFrames = (from: number, to: number) => Math.max(0, Math.round((to - from) * fps))
+	// A note written inside the In / Out range spans it.
+	const composeSpan = noteTime !== null && review.in !== null && review.out !== null && noteTime >= review.in - 0.5 / fps && noteTime <= review.out
+		? { from: review.in, to: review.out } : null
+	const noteNumber = (note: ReviewNote) => review.notes.indexOf(note) + 1
+
+	const exportClip = async (from: number | null, to: number | null) => {
+		if (!url || from === null || to === null || to <= from || gifExport.current) return
+		const controller = new AbortController()
+		gifExport.current = controller
+		setExporting(true)
+		setStatus('Exporting GIF…')
+		try {
+			const { encodeVideoClip } = await import('./boardGifExport')
+			const blob = await encodeVideoClip(url, from, to, controller.signal)
+			if (controller.signal.aborted) return
+			const downloadUrl = URL.createObjectURL(blob)
+			const link = document.createElement('a')
+			link.href = downloadUrl
+			link.download = `${sanitizeDownloadFileName(stripFileExtension(name)) || 'Clip'}.gif`
+			link.click()
+			window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 60_000)
+			setStatus('GIF ready')
+		} catch {
+			if (!controller.signal.aborted) setStatus('Could not export this clip as a GIF')
+		} finally {
+			gifExport.current = null
+			if (!controller.signal.aborted) setExporting(false)
+		}
+	}
+	const grabStill = async (at?: number) => {
+		const clip = video.current
+		if (!clip || readOnly) return
+		clip.pause()
+		if (at !== undefined && Math.abs(clip.currentTime - at) > 0.001) {
+			await new Promise<void>(resolve => { clip.addEventListener('seeked', () => resolve(), { once: true }); seek(at) })
+		}
+		const ok = await grabVideoStillToCanvas(editor, shape, clip, fpsRef.current)
+		setStatus(ok ? 'Still added to the board' : 'Could not capture frame')
+	}
+	const compareTakes = () => {
+		if (!others.length) return
+		const base = stripFileExtension(name).toLowerCase()
+		const score = (other: TLVideoShape) => {
+			const label = stripFileExtension(getShapeSearchLabel(editor, other)).toLowerCase()
+			let i = 0
+			while (i < label.length && label[i] === base[i]) i++
+			return i
+		}
+		const partner = [...others].sort((a, b) => score(b) - score(a))[0]
+		video.current?.pause()
+		reviewingVideoAtom.set(null)
+		openMediaReview(editor, { kind: 'compare', items: [shape, partner] })
+	}
+	const fromPointer = (clientX: number) => {
+		const rect = timeline.current!.getBoundingClientRect()
+		return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)) * duration
+	}
+	const dragHandle = (which: 'in' | 'out') => (event: ReactPointerEvent<HTMLSpanElement>) => {
+		if (readOnly || event.button !== 0) return
+		event.stopPropagation()
+		const el = event.currentTarget
+		el.setPointerCapture(event.pointerId)
+		let last = which === 'in' ? spanIn : spanOut
+		const onMove = (move: PointerEvent) => {
+			const t = fromPointer(move.clientX)
+			last = which === 'in' ? Math.min(t, spanOut - 1 / fps) : Math.max(t, spanIn + 1 / fps)
+			setDragRange({ which, t: last })
+			seek(last)
+		}
+		const onUp = () => {
+			el.removeEventListener('pointermove', onMove)
+			el.removeEventListener('pointerup', onUp)
+			el.removeEventListener('pointercancel', onUp)
+			setDragRange(null)
+			setRangePoint(editor, shape, which, Math.max(0, Math.min(duration, last)))
+		}
+		el.addEventListener('pointermove', onMove)
+		el.addEventListener('pointerup', onUp)
+		el.addEventListener('pointercancel', onUp)
+	}
+	const drawingNumber = noteTime !== null ? review.notes.filter(note => note.t <= noteTime).length + 1 : 0
+	const totalFrames = frameAt(duration, fps)
 
 	return <Dialog open onOpenChange={open => { if (!open) close() }}>
-		<DialogContent className="board-video-workspace" onCloseAutoFocus={event => { event.preventDefault(); editor.focus() }}
+		<DialogContent className="x4r x4r-review" aria-describedby={undefined} onCloseAutoFocus={event => { event.preventDefault(); editor.focus() }}
+			onEscapeKeyDown={event => { if (noteTime !== null || drawing) { event.preventDefault(); cancelNote() } }}
 			onKeyDown={event => {
-				if (event.ctrlKey || event.metaKey || event.altKey || (event.target instanceof Element && event.target.closest('input, textarea'))) return
+				if (event.ctrlKey || event.metaKey || event.altKey || (event.target instanceof Element && event.target.closest('input:not([type="range"]), textarea'))) return
 				const key = event.key.toLowerCase()
 				if (key === ' ' && event.target instanceof Element && event.target.closest('button')) return
 				if (![' ', 'arrowleft', 'arrowright', 'i', 'o', 'j', 'k', 'l', 'm', 'd'].includes(key)) return
 				event.preventDefault()
 				if (key === ' ') togglePlay()
-				if (key === 'arrowleft') step(-1)
-				if (key === 'arrowright') step(1)
+				if (key === 'arrowleft' || key === 'arrowright') step((key === 'arrowleft' ? -1 : 1) * (event.shiftKey ? Math.round(fpsRef.current) : 1))
 				if (key === 'i' || key === 'o') {
 					if (!readOnly && duration) {
 						if (event.shiftKey) clearRange(editor, shape)
 						else setRangePoint(editor, shape, key === 'i' ? 'in' : 'out', timeRef.current)
 					}
 				}
+				if (event.shiftKey) return
 				if (key === 'j') { video.current?.pause(); seek(timeRef.current - 1) }
 				if (key === 'k') video.current?.pause()
 				if (key === 'l') {
 					const clip = video.current
-					if (clip?.paused) { clip.playbackRate = 1; togglePlay() }
-					else if (clip) clip.playbackRate = clip.playbackRate >= 4 ? 1 : clip.playbackRate * 2
+					if (clip?.paused) { setRate(1); togglePlay() }
+					else if (clip) setRate(value => value >= 2 ? 1 : value * 2)
 				}
-				if (key === 'm' || key === 'd') beginNote(key === 'd')
+				if (key === 'm') beginNote()
+				if (key === 'd') { if (drawing) setDrawing(false); else beginNote(true) }
 			}}>
-			<header className="board-video-review-header">
-				<DialogTitle>Video review</DialogTitle>
-				<DialogDescription>{getShapeSearchLabel(editor, shape)}</DialogDescription>
-				<button type="button" onClick={close}>Done</button>
-			</header>
-			<section className="board-video-review-main" aria-label="Video and timeline">
-				<div className="board-video-review-stage">
+			<div className="x4r-cap x4r-hdr-l">
+				<button type="button" className="x4r-ib" aria-label="Close review" title="Close (Esc)" onClick={close}><ReviewIcon name="x" size={17} /></button>
+				<DialogTitle className="x4r-label">{name}{(size || duration > 0) && <small className="x4r-mono">
+					{[size && `${size.w} × ${size.h}`, `${fps} fps`, formatSmpte(duration, fps)].filter(Boolean).join(' · ')}</small>}</DialogTitle>
+			</div>
+			<div className="x4r-cap x4r-review-mode">
+				<div className="x4r-seg" role="group" aria-label="Review mode">
+					<button type="button" aria-pressed>Review</button>
+					<button type="button" aria-pressed={false} disabled={!others.length} title={others.length ? 'Compare this video with another take' : 'Add another video to the page to compare takes'}
+						onClick={compareTakes}>Compare takes</button>
+				</div>
+			</div>
+			<div className="x4r-cap x4r-hdr-r">
+				<button type="button" className="x4r-tb" disabled={readOnly || !duration} onClick={() => void grabStill()} title="Add this frame to the board"><ReviewIcon name="camera" size={15} />Grab still</button>
+				<button type="button" className="x4r-tb" disabled={exporting || !url || review.in === null || review.out === null || review.out <= review.in}
+					title={review.in !== null && review.out !== null ? 'Export the In – Out range as a GIF' : 'Set an In and Out point (I / O) to export'}
+					onClick={() => void exportClip(review.in, review.out)}><ReviewIcon name="download" size={15} />{exporting ? 'Exporting…' : 'Export range'}</button>
+			</div>
+
+			<section className="x4r-review-main" aria-label="Video and timeline">
+				<div className="x4r-player" ref={player} onClick={event => { if (!drawing && event.target === event.currentTarget.querySelector('video')) togglePlay() }}>
 					{url ? <video ref={video} src={url} playsInline preload="auto"
 						onLoadedMetadata={event => {
 							const clip = event.currentTarget
+							if (clip.videoWidth) setSize({ w: clip.videoWidth, h: clip.videoHeight })
 							if (Number.isFinite(clip.duration)) {
 								setDuration(clip.duration)
 								clip.currentTime = Math.min(clip.duration, timeRef.current)
@@ -209,71 +371,133 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 						}}
 						onTimeUpdate={event => {
 							const clip = event.currentTarget
-							if (!clip.paused && review.out !== null && clip.currentTime >= review.out) { seek(review.in ?? 0); return }
+							if (loop && !clip.paused && review.out !== null && clip.currentTime >= review.out) { seek(review.in ?? 0); return }
 							timeRef.current = clip.currentTime
 							setTime(clip.currentTime)
 						}}
 						onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
 						onError={() => setStatus('This video could not be loaded.')}
-						onEnded={() => { if (review.in !== null || review.out !== null) { seek(review.in ?? 0); void video.current?.play().catch(() => {}) } }} />
-						: <span role="status">{unavailable ? 'Original video unavailable' : 'Loading video…'}</span>}
+						onEnded={() => { if (loop && (review.in !== null || review.out !== null)) { seek(review.in ?? 0); void video.current?.play().catch(() => {}) } }} />
+						: <span className="x4r-media-status" role="status">{unavailable ? 'Original video unavailable' : 'Loading video…'}</span>}
 					{(drawing || strokes.length > 0) && <BoardReviewDrawing strokes={strokes} onDraw={drawing ? stroke => setStrokes(values => values.length < 50 ? [...values, stroke] : values) : undefined} />}
 					{currentNote?.strokes?.length ? <BoardReviewDrawing strokes={currentNote.strokes} /> : null}
-					<div className="board-video-review-timecode">{timecode} <span>Frame {Math.round(time * fpsRef.current) + 1}</span></div>
+					{drawing ? <span className="x4r-drawing"><ReviewIcon name="pen" size={13} />Drawing · note {drawingNumber}</span>
+						: currentNote?.strokes?.length ? <span className="x4r-drawing"><ReviewIcon name="pen" size={13} />Note {noteNumber(currentNote)} drawing</span> : null}
+					<span className="x4r-tc">{display === 'TC'
+						? <>{formatSmpte(time, fps)}<span>F {frameAt(time, fps)} / {totalFrames}</span></>
+						: <>F {frameAt(time, fps)}<span>/ {totalFrames} · {formatSmpte(time, fps)}</span></>}</span>
 				</div>
-				<div className="board-video-review-transport" role="toolbar" aria-label="Review transport">
+
+				<div className="x4r-cap x4r-transport" role="toolbar" aria-label="Review transport">
 					<div>
-						<button type="button" aria-label="Previous frame" disabled={!duration || time <= 0.001} onClick={() => step(-1)}><ChevronLeft size={17} /></button>
-						<button type="button" className="is-solid" aria-label={playing ? 'Pause' : 'Play'} onClick={togglePlay}>{playing ? <Pause size={16} /> : <Play size={16} />}</button>
-						<button type="button" aria-label="Next frame" disabled={!duration || time >= duration - 0.01} onClick={() => step(1)}><ChevronRight size={17} /></button>
+						<button type="button" className="x4r-ib" aria-label="Set In point (I)" title="In (I)" disabled={readOnly || !duration} onClick={() => setRangePoint(editor, shape, 'in', timeRef.current)}><ReviewIcon name="in-pt" size={17} /></button>
+						<button type="button" className="x4r-ib" aria-label="Previous frame (←)" disabled={!duration || time <= 0.001} onClick={() => step(-1)}><ReviewIcon name="step-back" size={17} /></button>
+						<button type="button" className="x4r-ib is-play" aria-label={playing ? 'Pause (Space)' : 'Play (Space)'} onClick={togglePlay}><ReviewIcon name={playing ? 'pause' : 'play'} size={16} /></button>
+						<button type="button" className="x4r-ib" aria-label="Next frame (→)" disabled={!duration || time >= duration - 0.01} onClick={() => step(1)}><ReviewIcon name="step-forward" size={17} /></button>
+						<button type="button" className="x4r-ib" aria-label="Set Out point (O)" title="Out (O)" disabled={readOnly || !duration} onClick={() => setRangePoint(editor, shape, 'out', timeRef.current)}><ReviewIcon name="out-pt" size={17} /></button>
+						<span className="x4r-vsep" />
+						<button type="button" className="x4r-ib" aria-label="Loop the In – Out range" title="Loop range" aria-pressed={loop && hasRange} disabled={!hasRange} onClick={() => setLoop(value => !value)}><ReviewIcon name="repeat" size={17} /></button>
+						{hasRange ? <span className="x4r-label is-quiet x4r-range-label">
+							{loop ? 'Loop' : 'Range'} {short(spanIn)} – {short(spanOut)} <small className="x4r-mono">{spanFrames(spanIn, spanOut)} f</small>
+							{!readOnly && <button type="button" className="x4r-ib is-24" aria-label="Clear range (Shift+I)" title="Clear range (⇧I)" onClick={() => clearRange(editor, shape)}><ReviewIcon name="x" size={13} /></button>}
+						</span> : <span className="x4r-label is-quiet">Set <kbd>I</kbd> and <kbd>O</kbd> to loop a range</span>}
 					</div>
 					<div>
-						<button type="button" disabled={readOnly || !duration} onClick={() => setRangePoint(editor, shape, 'in', timeRef.current)}>In <kbd>I</kbd></button>
-						<button type="button" disabled={readOnly || !duration} onClick={() => setRangePoint(editor, shape, 'out', timeRef.current)}>Out <kbd>O</kbd></button>
-						<button type="button" aria-label="Clear loop range" title="Clear loop range" disabled={readOnly || (review.in === null && review.out === null)} onClick={() => clearRange(editor, shape)}><Repeat size={16} /></button>
-					</div>
-					<div>
-						<button type="button" aria-label="Draw on this frame" disabled={readOnly || !duration} onClick={() => beginNote(true)}><Pencil size={16} /></button>
-						<button type="button" aria-label="Grab still frame" disabled={readOnly || !duration} onClick={() => {
-							if (video.current) void grabVideoStillToCanvas(editor, shape, video.current, fpsRef.current)
-								.then(ok => setStatus(ok ? 'Still added to the board' : 'Could not capture frame'))
-						}}><Camera size={16} /></button>
-						<button type="button" disabled={exporting || !url || review.in === null || review.out === null || review.out <= review.in}
-							title="Set an In and Out point to export" onClick={() => void exportGif()}><Film size={16} /> {exporting ? 'Exporting…' : 'Clip as GIF'}</button>
+						<ReviewSeg label="Speed" value={String(rate)} onChange={value => setRate(Number(value))} options={speeds.map(speed => ({ value: String(speed), label: speedLabel(speed) }))} />
+						<span className="x4r-vsep" />
+						<ReviewSeg label="Time display" value={display} onChange={setDisplay} options={['TC', 'Frames'] as const} />
+						<span className="x4r-vsep" />
+						<button type="button" className="x4r-ib is-pen" aria-label="Draw on this frame (D)" title="Draw (D)" aria-pressed={drawing} disabled={readOnly || !duration}
+							onClick={() => { if (drawing) setDrawing(false); else beginNote(true) }}><ReviewIcon name="pen" size={17} /></button>
+						<button type="button" className="x4r-ib" aria-label="Grab still to board" title="Grab still" disabled={readOnly || !duration} onClick={() => void grabStill()}><ReviewIcon name="camera" size={17} /></button>
+						<button type="button" className="x4r-ib" aria-label={muted ? 'Unmute' : 'Mute'} title={muted ? 'Unmute' : 'Mute'} onClick={() => setMuted(value => !value)}><ReviewIcon name={muted ? 'mute' : 'volume'} size={17} /></button>
+						<button type="button" className="x4r-ib" aria-label="Full screen" title="Full screen" onClick={() => {
+							if (document.fullscreenElement) void document.exitFullscreen()
+							else void player.current?.requestFullscreen?.().catch(() => {})
+						}}><ReviewIcon name="maximize" size={17} /></button>
 					</div>
 				</div>
-				<div className="board-video-review-timeline">
-					<div className="board-video-review-ruler" aria-hidden="true" />
-					<div className="board-video-review-filmstrip" aria-hidden="true">{filmstrip.map((frame, index) => <img key={index} src={frame} alt="" />)}</div>
-					{(review.in !== null || review.out !== null) && <span className="board-video-review-range" style={{ left: `${pct(review.in ?? 0)}%`, right: `${100 - pct(review.out ?? duration)}%` }} />}
-					<span className="board-video-review-playhead" aria-hidden="true" style={{ left: `${pct(time)}%` }} />
-					<input aria-label="Video timeline" type="range" min={0} max={duration || 0} step="any" value={Math.min(time, duration)} onChange={event => seek(event.target.valueAsNumber)} />
-					<div className="board-video-review-markers">{review.notes.map((note, i) => <button key={note.id} type="button"
-						title={note.text || 'Drawing'} aria-label={`Jump to note ${i + 1}`} data-resolved={!!note.done}
-						style={{ left: `${pct(note.t)}%` }} onClick={() => { video.current?.pause(); seek(note.t) }}>{i + 1}</button>)}</div>
+
+				<div className="x4r-tl" ref={timeline}
+					onPointerDown={event => {
+						if (event.button !== 0 || !duration || (event.target as Element).closest('button, .x4r-range-h')) return
+						event.currentTarget.setPointerCapture(event.pointerId)
+						video.current?.pause()
+						seek(fromPointer(event.clientX))
+					}}
+					onPointerMove={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) seek(fromPointer(event.clientX)) }}>
+					<ReviewRuler from={0} to={Math.max(duration, 0.001)} fps={fps} />
+					<div className="x4r-strip is-review">{filmstrip.map((frame, index) => <img key={index} src={frame} alt="" draggable={false} />)}</div>
+					{hasRange && <span className="x4r-range" style={{ left: `${pct(spanIn)}%`, width: `${pct(spanOut) - pct(spanIn)}%` }}>
+						<span className="x4r-range-h is-in" onPointerDown={dragHandle('in')} title="Drag In point" />
+						<span className="x4r-range-h is-out" onPointerDown={dragHandle('out')} title="Drag Out point" />
+					</span>}
+					<span className="x4r-head" style={{ left: `${pct(time)}%` }} />
+					<span className="x4r-head-label" style={{ left: `clamp(6.5em, ${pct(time)}%, 100% - 6.5em)` }}>{short(time)}{display === 'TC' && ` · F${frameAt(time, fps)}`}</span>
+					{review.notes.map(note => note.out !== undefined && !(note.t === review.in && note.out === review.out)
+						? <span key={`r-${note.id}`} className="x4r-mkr" style={{ left: `${pct(note.t)}%`, width: `${pct(note.out) - pct(note.t)}%` }} /> : null)}
+					{review.notes.map(note => <button key={note.id} type="button" className="x4r-mk" data-on={currentNote?.id === note.id} data-done={!!note.done}
+						title={note.text || 'Drawing'} aria-label={`Note ${noteNumber(note)} at ${short(note.t)}`} style={{ left: `${pct(note.t)}%` }}
+						onClick={() => { video.current?.pause(); setActiveId(note.id); seek(note.t) }}>{noteNumber(note)}</button>)}
 				</div>
-				{status && <p role="status">{status}</p>}
+				{status && <p className="x4r-status" role="status">{status}</p>}
+				<ReviewKeys keys={[[k('J', 'K', 'L'), 'shuttle'], [k('←', '→'), '1 frame'], [k('⇧', '←'), '1 s'], [k('I', 'O'), 'in / out'], [k('M'), 'note'], [k('D'), 'draw']]} />
 			</section>
-			<aside className="board-video-review-notes" aria-label="Video notes">
-				<header><strong>Notes <small>{review.notes.length}</small></strong><div role="group" aria-label="Filter notes">
-					<button type="button" aria-pressed={!onlyOpen} onClick={() => setOnlyOpen(false)}>All</button>
-					<button type="button" aria-pressed={onlyOpen} onClick={() => setOnlyOpen(true)}>Open {review.notes.filter(note => !note.done).length}</button>
-				</div></header>
-				<ol>{notes.map(note => <li key={note.id} data-resolved={!!note.done} data-current={currentNote?.id === note.id}>
-					<button type="button" className="board-video-review-note-body" onClick={() => { video.current?.pause(); seek(note.t) }}>
-						<b>{review.notes.indexOf(note) + 1}</b><span><time>{formatTimecode(note.t, fpsRef.current)}</time>{note.text || 'Drawing'}</span>
-					</button>
-					{!readOnly && <div><button type="button" aria-label={note.done ? 'Reopen note' : 'Resolve note'} onClick={() => toggleNoteDone(editor, shape, note.id)}><Check size={15} /></button>
-						<button type="button" aria-label="Delete note" onClick={() => deleteNote(editor, shape, note.id)}><Trash2 size={15} /></button></div>}
-				</li>)}</ol>
+
+			<aside className="x4r-panel x4r-notes" aria-label="Video notes">
+				<header className="x4r-notes-hd">
+					<b>Notes</b><span className="x4r-n">{review.notes.length}</span>
+					<div className="x4r-seg" role="group" aria-label="Filter notes">
+						<button type="button" aria-pressed={!onlyOpen} onClick={() => setOnlyOpen(false)}>All</button>
+						<button type="button" aria-pressed={onlyOpen} onClick={() => setOnlyOpen(true)}>Open {openCount}</button>
+					</div>
+				</header>
+				<ol className="x4r-notes-list">
+					{notes.map(note => {
+						const on = currentNote?.id === note.id
+						const thumb = thumbs[note.t.toFixed(2)]
+						return <li key={note.id} className="x4r-note" data-on={on} data-done={!!note.done}
+							onClick={event => { if ((event.target as Element).closest('button')) return; video.current?.pause(); setActiveId(note.id); seek(note.t) }}>
+							<span className="x4r-note-no">{noteNumber(note)}</span>
+							<div className="x4r-note-body">
+								<button type="button" className="x4r-note-t" aria-label={`Go to note ${noteNumber(note)}`} onClick={() => { video.current?.pause(); setActiveId(note.id); seek(note.t) }}>
+									{note.out !== undefined ? <>{short(note.t)} → {short(note.out)} <span className="x4r-dim">{spanFrames(note.t, note.out)} f</span></> : display === 'TC' ? formatSmpte(note.t, fps) : short(note.t)}
+									{note.done && <ReviewIcon name="check" size={12} />}
+									{note.strokes?.length ? <ReviewIcon name="pen" size={12} /> : null}
+								</button>
+								<p>{note.text || 'Drawing'}</p>
+								{on && <div className="x4r-note-acts">
+									{!readOnly && <button type="button" className="x4r-chip" onClick={() => void grabStill(note.t)}><ReviewIcon name="camera" size={13} />Still to board</button>}
+									{note.out !== undefined && <button type="button" className="x4r-chip" disabled={exporting} onClick={() => void exportClip(note.t, note.out!)}><ReviewIcon name="film" size={13} />Clip as GIF</button>}
+									{!readOnly && <button type="button" className="x4r-chip" onClick={() => toggleNoteDone(editor, shape, note.id)}><ReviewIcon name="check" size={13} />{note.done ? 'Reopen' : 'Resolve'}</button>}
+									{!readOnly && <button type="button" className="x4r-ib is-24" aria-label="Delete note" title="Delete note" onClick={() => deleteNote(editor, shape, note.id)}><ReviewIcon name="trash" size={13} /></button>}
+								</div>}
+							</div>
+							<span className="x4r-note-th" style={thumb ? { backgroundImage: `url(${thumb})` } : undefined} />
+						</li>
+					})}
+					{!notes.length && <li className="x4r-notes-empty">{onlyOpen && review.notes.length ? 'Every note is resolved.' : 'No notes yet. Pause on a frame and press M.'}</li>}
+				</ol>
 				{!readOnly && (noteTime !== null
-					? <form onSubmit={event => { event.preventDefault(); addNote(editor, shape, noteTime, draft, strokes); cancelNote() }}>
-						<textarea autoFocus aria-label="Note on this frame" placeholder={`Note at ${formatTimecode(noteTime, fpsRef.current)}`} value={draft} onChange={event => setDraft(event.target.value)} />
-						<div><button type="button" aria-label="Draw" aria-pressed={drawing} onClick={() => setDrawing(value => !value)}><Pencil size={15} /></button>
-							{strokes.length > 0 && <button type="button" aria-label="Undo stroke" onClick={() => setStrokes(values => values.slice(0, -1))}><Undo2 size={15} /></button>}
-							<button type="button" onClick={cancelNote}>Cancel</button><button className="is-solid" type="submit" disabled={!draft.trim() && !strokes.length}>Save note</button></div>
+					? <form className="x4r-compose is-open" onSubmit={event => {
+						event.preventDefault()
+						addNote(editor, shape, composeSpan?.from ?? noteTime, draft, strokes, composeSpan?.to)
+						cancelNote()
+					}}>
+						<textarea autoFocus aria-label="Note on this frame" placeholder={composeSpan ? `Note on ${short(composeSpan.from)} → ${short(composeSpan.to)}…` : `Note at ${short(noteTime)}…`}
+							value={draft} onChange={event => setDraft(event.target.value)}
+							onKeyDown={event => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) event.currentTarget.form?.requestSubmit() }} />
+						<div>
+							<button type="button" className="x4r-ib is-28 is-pen" aria-label="Draw" title="Draw (D)" aria-pressed={drawing} onClick={() => setDrawing(value => !value)}><ReviewIcon name="pen" size={15} /></button>
+							{strokes.length > 0 && <button type="button" className="x4r-ib is-28" aria-label="Undo stroke" title="Undo stroke" onClick={() => setStrokes(values => values.slice(0, -1))}><ReviewIcon name="undo" size={15} /></button>}
+							<span className="x4r-grow" />
+							<button type="button" className="x4r-btn is-xs is-ghost" onClick={cancelNote}>Cancel</button>
+							<button type="submit" className="x4r-btn is-xs is-primary" disabled={!draft.trim() && !strokes.length}>Save note</button>
+						</div>
 					</form>
-					: <button type="button" className="board-video-review-compose" disabled={!duration} onClick={() => beginNote()}><MessageSquarePlus size={16} /> Note at {timecode} <kbd>M</kbd></button>)}
+					: <button type="button" className="x4r-compose" disabled={!duration} onClick={() => beginNote()}>
+						<ReviewIcon name="plus" size={15} /><span>Note at {short(time)}…</span><kbd>M</kbd>
+					</button>)}
 			</aside>
 		</DialogContent>
 	</Dialog>

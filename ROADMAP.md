@@ -555,3 +555,9 @@ Rechecked the annotated Arrange reference against Live App Review. The developme
 - Replaced all 5 native browser `prompt`/`confirm` calls with Board-styled Radix dialogs ([BoardActionDialog.tsx](src/components/BoardActionDialog.tsx)) and all 3 native `<select>` elements with a unified Radix select menu ([BoardSelect.tsx](src/components/BoardSelect.tsx)), unifying menu item and checkmark alignment across every dropdown in Light and Dark modes.
 - Cleaned up media scrub bar previous/next buttons in [BoardMediaOverlay.tsx](src/BoardMediaOverlay.tsx) and [BoardVideoReviewWorkspace.tsx](src/BoardVideoReviewWorkspace.tsx) so frame stepping only appears when contextually useful.
 - Verified: `npm run build` (`tsc && vite build && node server/package-site.mjs`), `cargo test` (`3 passed; 0 failed`), and visual screenshot re-verification across all affected surfaces. Private Site deployment remains to be triggered from a Codex session.
+
+### Explo_04 desktop audit after v1.11.1 · 2026-12-18
+
+- Reviewed the 25 reference screens. Checked live desktop Chrome at 1512 × 982 with generated images and WebM clips in an isolated profile. Inspected Boards, pages, settings, dark canvas, Layers, History, selection, drawing, naming, image tools, Arrange, Tidy, Crop, Cull, Compare, Review and Compare takes.
+- Verified Tidy dismissal, square crop preview and Escape restoring 400 × 260 bounds, both entry points from Compare takes to Review and the return trip. The initial timecode stays inside the viewport. Production build and Site packaging passed.
+- Remaining checks include native desktop, physical phone, licensed startup, connected imports and long-video export. This development milestone does not certify every interaction or publish a release.

@@ -2,7 +2,6 @@
 import { useState } from 'react'
 import { AssetRecordType, createShapeId, type Editor } from 'tldraw'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './components/ui/dialog'
-import { Button } from './components/ui/button'
 import { fetchLinkMetadata, parseLinkEmbed } from './BoardLinkCardShape'
 import { Link2 } from 'lucide-react'
 
@@ -197,26 +196,31 @@ export function CloudImportDialog({
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className="miro-modal whiteboard-dialog">
-				<div className="modal-icon"><Link2 size={20} /></div>
-				<DialogTitle>Add links, embeds & cloud media</DialogTitle>
-				<DialogDescription>
-					Paste one or more URLs: YouTube (full-HD cards), Vimeo, Figma, Loom, Spotify, SoundCloud, web links, or Dropbox / Google Drive / direct image URLs.
+			<DialogContent className="x4-dialog">
+				<div className="x4-dlg-hd"><DialogTitle>Add links</DialogTitle></div>
+				<DialogDescription className="x4-dlg-sub">
+					One URL per line. Videos, Figma, Loom and Spotify become playable cards; Dropbox, Drive and direct image links come in as images; anything else as a link card.
 				</DialogDescription>
-				<label>
-					URLs (one per line)
+				<label className="x4-dlg-body x4-dlg-label">
+					<span>Links</span>
 					<textarea
+						className="x4-input is-area"
 						rows={5}
 						value={input}
 						onChange={(e) => setInput(e.target.value)}
-						placeholder={'https://www.youtube.com/watch?v=...\nhttps://www.figma.com/design/...\nhttps://www.dropbox.com/s/...'}
+						onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); void handleImport() } }}
+						placeholder={'https://www.youtube.com/watch?v=…\nhttps://www.figma.com/design/…\nhttps://www.dropbox.com/s/…'}
 						spellCheck={false}
+						autoFocus
 					/>
 				</label>
-				<Button className="dialog-action" type="button" disabled={busy || !input.trim()} onClick={() => void handleImport()}>
-					{busy ? 'Importing…' : 'Add to board'}
-				</Button>
-				{status && <p role="status">{status}</p>}
+				<div className="x4-dlg-ft">
+					<small className="x4-dlg-note" role="status">{status || <><Link2 size={13} aria-hidden />Placed in the middle of your view</>}</small>
+					<button className="x4-btn is-sm" type="button" onClick={() => onOpenChange(false)}>Cancel</button>
+					<button className="x4-btn is-sm is-primary" type="button" disabled={busy || !input.trim()} onClick={() => void handleImport()}>
+						{busy ? 'Adding…' : 'Add to board'}
+					</button>
+				</div>
 			</DialogContent>
 		</Dialog>
 	)

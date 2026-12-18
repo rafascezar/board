@@ -79,6 +79,8 @@ function getBounds(editor: Editor, shape: TLImageShape | TLVideoShape): MediaBou
 
 function overlayStyle(bounds: MediaBounds): React.CSSProperties {
 	return {
+		['--media-x' as string]: `${bounds.left}px`,
+		['--media-y' as string]: `${bounds.top}px`,
 		left: 0,
 		top: 0,
 		width: bounds.width,

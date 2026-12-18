@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog'
 
+// Explo_04 dialogs (.dlg): title row with the close button, a quiet sentence under it,
+// the body, and a footer with small pill buttons. Danger red only on destructive confirms.
+
 export function BoardPromptDialog({
 	open,
 	onOpenChange,
-	icon,
 	title,
 	description,
 	label,
@@ -16,7 +18,8 @@ export function BoardPromptDialog({
 }: {
 	open: boolean
 	onOpenChange: (open: boolean) => void
-	icon: ReactNode
+	/** Kept for older callers; Explo_04 dialogs carry no icon tile. */
+	icon?: ReactNode
 	title: string
 	description?: string
 	label: string
@@ -45,17 +48,16 @@ export function BoardPromptDialog({
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent
-				className="miro-modal whiteboard-dialog board-action-dialog"
+				className="x4-dialog is-compact"
 				onCloseAutoFocus={(event) => {
 					if (!onCloseFocus) return
 					event.preventDefault()
 					onCloseFocus()
 				}}
 			>
-				<div className="modal-icon">{icon}</div>
-				<DialogTitle>{title}</DialogTitle>
+				<div className="x4-dlg-hd"><DialogTitle>{title}</DialogTitle></div>
 				{description ? (
-					<DialogDescription>{description}</DialogDescription>
+					<DialogDescription className="x4-dlg-sub">{description}</DialogDescription>
 				) : (
 					<DialogDescription className="sr-only">{title}</DialogDescription>
 				)}
@@ -67,10 +69,11 @@ export function BoardPromptDialog({
 						onOpenChange(false)
 					}}
 				>
-					<label>
-						{label}
+					<label className="x4-dlg-body x4-dlg-label">
+						<span>{label}</span>
 						<input
 							ref={inputRef}
+							className="x4-input"
 							type="text"
 							value={value}
 							placeholder={placeholder}
@@ -79,11 +82,12 @@ export function BoardPromptDialog({
 							onChange={(event) => setValue(event.target.value)}
 						/>
 					</label>
-					<div className="board-action-dialog-footer">
-						<button type="button" className="board-action-cancel" onClick={() => onOpenChange(false)}>
+					<div className="x4-dlg-ft">
+						<span className="x4-dlg-note" />
+						<button type="button" className="x4-btn is-sm" onClick={() => onOpenChange(false)}>
 							Cancel
 						</button>
-						<button type="submit" className="board-action-confirm" disabled={!trimmed}>
+						<button type="submit" className="x4-btn is-sm is-primary" disabled={!trimmed}>
 							{submitLabel}
 						</button>
 					</div>
@@ -96,7 +100,6 @@ export function BoardPromptDialog({
 export function BoardConfirmDialog({
 	open,
 	onOpenChange,
-	icon,
 	title,
 	description,
 	confirmLabel,
@@ -106,7 +109,8 @@ export function BoardConfirmDialog({
 }: {
 	open: boolean
 	onOpenChange: (open: boolean) => void
-	icon: ReactNode
+	/** Kept for older callers; Explo_04 dialogs carry no icon tile. */
+	icon?: ReactNode
 	title: string
 	description: string
 	confirmLabel: string
@@ -117,23 +121,23 @@ export function BoardConfirmDialog({
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent
-				className="miro-modal whiteboard-dialog board-action-dialog"
+				className="x4-dialog is-compact"
 				onCloseAutoFocus={(event) => {
 					if (!onCloseFocus) return
 					event.preventDefault()
 					onCloseFocus()
 				}}
 			>
-				<div className={`modal-icon ${danger ? 'is-danger' : ''}`}>{icon}</div>
-				<DialogTitle>{title}</DialogTitle>
-				<DialogDescription>{description}</DialogDescription>
-				<div className="board-action-dialog-footer">
-					<button type="button" className="board-action-cancel" onClick={() => onOpenChange(false)}>
+				<div className="x4-dlg-hd"><DialogTitle>{title}</DialogTitle></div>
+				<DialogDescription className="x4-dlg-sub">{description}</DialogDescription>
+				<div className="x4-dlg-ft">
+					<span className="x4-dlg-note" />
+					<button type="button" className="x4-btn is-sm" onClick={() => onOpenChange(false)}>
 						Cancel
 					</button>
 					<button
 						type="button"
-						className={`board-action-confirm ${danger ? 'is-danger' : ''}`}
+						className={`x4-btn is-sm ${danger ? 'is-danger' : 'is-primary'}`}
 						onClick={() => {
 							onConfirm()
 							onOpenChange(false)

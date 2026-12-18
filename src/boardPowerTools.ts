@@ -343,10 +343,12 @@ function getShapeSortName(editor: Editor, shape: TLShape): string {
 	return shape.id
 }
 
-/** Sort selected shapes by name, area, aspect ratio, dominant hue, or import date, and lay them out in a clean grid. */
-export async function sortSelection(editor: Editor, mode: SortMode, gap = 24, targets = getArrangeShapes(editor)) {
-	const shapes = targets.filter((s) => !editor.isShapeOrAncestorLocked(s))
-	if (shapes.length < 2 || editor.getIsReadonly()) return
+/** The shapes' ids in sort order (name, area, aspect ratio, dominant hue, or import date). */
+export async function getSortedShapeIds(editor: Editor, mode: SortMode, shapes: TLShape[]): Promise<TLShape['id'][]> {
+	return (await sortShapes(editor, mode, shapes)).map((item) => item.shape.id)
+}
+
+async function sortShapes(editor: Editor, mode: SortMode, shapes: TLShape[]) {
 	const items = await Promise.all(
 		shapes.map(async (shape) => {
 			const bounds = editor.getShapePageBounds(shape)!
@@ -371,6 +373,14 @@ export async function sortSelection(editor: Editor, mode: SortMode, gap = 24, ta
 		if (mode === 'color') return a.hue - b.hue
 		return b.date - a.date
 	})
+	return items
+}
+
+/** Sort selected shapes by name, area, aspect ratio, dominant hue, or import date, and lay them out in a clean grid. */
+export async function sortSelection(editor: Editor, mode: SortMode, gap = 24, targets = getArrangeShapes(editor)) {
+	const shapes = targets.filter((s) => !editor.isShapeOrAncestorLocked(s))
+	if (shapes.length < 2 || editor.getIsReadonly()) return
+	const items = await sortShapes(editor, mode, shapes)
 
 	const columns = Math.ceil(Math.sqrt(items.length))
 	const left = Math.min(...items.map((x) => x.bounds.x))

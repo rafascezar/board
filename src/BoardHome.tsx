@@ -332,7 +332,7 @@ export function BoardHomeScreen({
 	const searching = needle.length > 0
 	return <main className="home-shell x4-home">
 		<header className="x4-appbar">
-			<BoardLogo name={appName} />
+			<BoardLogo name="Board" />
 			<label className="x4-search">
 				<Search size={15} aria-hidden />
 				<input ref={searchRef} type="search" placeholder="Search boards" aria-label="Search boards" value={query}
@@ -354,6 +354,8 @@ export function BoardHomeScreen({
 						<Dropdown.Item disabled={busy} onSelect={() => backupInput.current?.click()}><Upload size={15} />{busy ? 'Restoring…' : 'Restore backup…'}</Dropdown.Item>
 						{cloudLabel && <Dropdown.Item onSelect={onCloud}><Cloud size={15} />Cloud sync<span className="x4-menu-note">{cloudLabel}</span></Dropdown.Item>}
 						{onLicense && <Dropdown.Item onSelect={onLicense}><KeyRound size={15} />tldraw license…</Dropdown.Item>}
+						<Dropdown.Separator />
+						<Dropdown.Label className="x4-menu-version">{appName}</Dropdown.Label>
 					</Dropdown.Content>
 				</Dropdown.Portal>
 			</Dropdown.Root>

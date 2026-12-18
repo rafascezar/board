@@ -1,64 +1,140 @@
-/* Explo_04 · Make — selection bar, arrange & tidy, drawing, arrows, rename, image tools, pages menu.
-   Loaded after designSystem.css; overrides it where Explo_04 differs. */
+/* Explo_04 · Make — drawing, arrows, arrange & tidy, rename, image tools, style, crop.
+   Loaded after designSystem.css; overrides it where Explo_04 differs.
+   Source of truth: explorations/studio/sb-draw, sb-arrows, sb-rename, sb-image, arrange, tidy, style, crop.
+   New Make surfaces use x4m-* classes so legacy rules never reach them. Tokens: --x4-* (app.css). */
 
-.board-stroke-options {
-	min-height: 44px;
-	gap: 4px;
-	padding: 5px 8px;
-	border-radius: 16px;
+/* ---------- Make primitives (Studio .ib .vsep .sw-dot .wt .switch .seg .stepper) ---------- */
+/* Legacy `.board-canvas-controls button` (whiteboard.css) pads and sizes every button; reset it here. */
+:is(button.x4m-ib, button.x4m-dot, button.x4m-wt, button.x4m-btn, .x4m-seg > button, .x4m-stepper > button) {
+	min-width: 0; min-height: 0; font: inherit; letter-spacing: inherit;
 }
-.board-stroke-options button {
-	width: 32px;
-	height: 32px;
-	border-radius: 10px;
+:is(button.x4m-ib, button.x4m-wt, .x4m-seg > button, .x4m-stepper > button):disabled { opacity: 1; }
+button.x4m-ib {
+	display: grid; place-items: center; flex: none; position: relative;
+	width: 32px; height: 32px; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 999px;
+	background: transparent; color: var(--x4-ink-2); cursor: pointer;
+	transition: background-color 140ms ease, color 140ms ease;
 }
-.board-stroke-options button > span {
-	width: 22px;
-	height: 22px;
-	box-shadow: inset 0 0 0 1px rgb(0 0 0 / 12%);
+button.x4m-ib:hover { background: var(--x4-fill); color: var(--x4-ink); }
+button.x4m-ib[aria-pressed='true'], button.x4m-ib.is-on { background: var(--x4-ink); color: var(--x4-on-ink); }
+button.x4m-ib:disabled { color: var(--x4-ink-4); background: transparent; cursor: default; }
+.x4m-vsep { flex: none; width: 1px; height: 18px; margin: 0 4px; background: var(--x4-line-2); }
+.x4m-hsep { height: 1px; margin: 6px 0; background: var(--x4-line); }
+.x4m-switch {
+	appearance: none; -webkit-appearance: none; position: relative; flex: none;
+	width: 30px; height: 18px; margin: 0; border: 0; border-radius: 999px; background: var(--x4-fill-2); cursor: pointer;
+	transition: background-color 160ms ease;
 }
-.board-stroke-options button[aria-pressed='true'] {
-	outline: none;
-	background: var(--ds-surface-muted);
+.x4m-switch::after {
+	content: ''; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%;
+	background: var(--x4-surface); box-shadow: 0 1px 2px rgb(0 0 0 / 20%); transition: left 160ms ease;
 }
-.board-stroke-options button[aria-pressed='true'] > span {
-	box-shadow: 0 0 0 2px var(--ds-surface), 0 0 0 3.5px var(--ds-ink);
+.x4m-switch:checked { background: var(--x4-ink); }
+.x4m-switch:checked::after { left: 14px; background: var(--x4-on-ink); }
+.x4m-switch:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--x4-surface), 0 0 0 3.5px var(--x4-ink); }
+.x4m-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--x4-fill); }
+.x4m-seg > button {
+	display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none;
+	height: 26px; min-width: 0; min-height: 0; padding: 0 11px; border: 0; border-radius: 999px; background: transparent;
+	color: var(--x4-ink-3); font: inherit; font-size: 12.5px; font-weight: 500; letter-spacing: -.006em; white-space: nowrap; cursor: pointer;
 }
-.board-stroke-options > span {
-	display: inline-flex;
-	align-items: center;
-	gap: 7px;
-	padding-inline: 4px;
-	color: var(--ds-ink-muted);
+.x4m-seg > button:hover { color: var(--x4-ink); background: transparent; }
+.x4m-seg > button[aria-pressed='true'] { background: var(--x4-surface); color: var(--x4-ink); box-shadow: 0 0 0 1px var(--x4-line), 0 1px 2px rgb(0 0 0 / 6%); }
+html.is-dark-board .x4m-seg > button[aria-pressed='true'] { background: var(--x4-surface-3); }
+.x4m-stepper { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 999px; background: var(--x4-fill); }
+.x4m-stepper > button {
+	display: grid; place-items: center; width: 26px; height: 26px; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 50%;
+	background: transparent; color: var(--x4-ink-2); cursor: pointer;
 }
-.board-stroke-colours, .board-stroke-weights {
-	display: flex;
-	gap: 2px;
-	padding-inline: 4px;
-	border-inline-start: 1px solid var(--ds-border);
+.x4m-stepper > button:hover { background: var(--x4-surface); color: var(--x4-ink); }
+.x4m-stepper > button:disabled { color: var(--x4-ink-4); background: transparent; cursor: default; }
+.x4m-stepper > input {
+	width: 34px; height: 26px; margin: 0; padding: 0; border: 0; outline: 0; background: transparent; box-shadow: none;
+	color: var(--x4-ink); font: 400 12px var(--x4-mono); letter-spacing: 0; text-align: center; -moz-appearance: textfield;
 }
-.board-stroke-weights button i {
-	display: block;
-	width: 16px;
-	border-radius: 9px;
-	background: currentColor;
+.x4m-stepper > input::-webkit-inner-spin-button, .x4m-stepper > input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.x4m-stepper > input::placeholder { color: var(--x4-ink-3); }
+button.x4m-btn {
+	display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: none;
+	height: 32px; min-height: 0; padding: 0 13px; border: 0; border-radius: 999px;
+	background: var(--x4-surface); box-shadow: inset 0 0 0 1px var(--x4-line-2); color: var(--x4-ink);
+	font: inherit; font-size: 12.5px; font-weight: 550; letter-spacing: -.006em; white-space: nowrap; cursor: pointer;
 }
-.board-arrow-routes { gap: 2px; }
-.board-tidy-panel.ui-dialog-content {
-	width: min(340px, calc(100vw - 28px));
-	max-height: calc(100dvh - clamp(72px, 15vh, 150px) - 14px);
-	animation: none;
-	overflow: auto;
+button.x4m-btn:hover { background: var(--x4-surface-2); }
+button.x4m-btn.is-primary { background: var(--x4-ink); color: var(--x4-on-ink); box-shadow: none; }
+button.x4m-btn.is-primary:hover { background: color-mix(in srgb, var(--x4-ink) 86%, var(--x4-surface)); }
+button.x4m-btn:disabled { opacity: .45; cursor: default; }
+button.x4m-btn.is-primary kbd { background: rgb(255 255 255 / 14%); color: inherit; opacity: .75; }
+html.is-dark-board button.x4m-btn.is-primary kbd { background: rgb(0 0 0 / 10%); }
+.x4m-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--x4-line); }
+.x4m-row:last-child, .x4m-row.is-last { border-bottom: 0; }
+.x4m-row > label, .x4m-row > .x4m-row-label { color: var(--x4-ink-3); font-size: 12.5px; font-weight: 450; white-space: nowrap; }
+.x4m-panel {
+	position: absolute; z-index: 1100; padding: 16px; border-radius: 16px;
+	background: var(--x4-surface); box-shadow: var(--x4-pop); color: var(--x4-ink);
+	font-family: var(--ds-font); font-size: 13px; font-weight: 450; line-height: 1.4; letter-spacing: -.006em;
 }
-.board-view .board-rename-popover {
-	max-height: calc(100dvh - 80px);
-	overflow: auto;
+.x4m-panel h4 {
+	display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 14px;
+	font-size: 15px; font-weight: 550; letter-spacing: -.012em; color: var(--x4-ink);
+}
+.x4m-panel .x4m-ft { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+.x4m-panel .x4m-ft small { flex: 1; min-width: 0; color: var(--x4-ink-3); font-size: 12px; }
+
+/* ---------- Drawing: tool options popover above the dock (sb-draw .topts) ---------- */
+.x4m-topts {
+	position: absolute; z-index: 6; left: 50%; bottom: calc(74px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+	display: flex; align-items: center; gap: 4px; box-sizing: border-box; height: 44px; padding: 6px 8px; border-radius: 16px;
+	background: var(--x4-surface); box-shadow: var(--x4-pop); color: var(--x4-ink); font-size: 12px; white-space: nowrap;
+	pointer-events: auto;
+}
+.x4m-topts button.x4m-ib { border-radius: 10px; }
+.x4m-topts button.x4m-ib[aria-pressed='true'] { background: var(--x4-fill-2); color: var(--x4-ink); }
+.x4m-colours { display: flex; align-items: center; gap: 8px; padding: 0 8px; }
+button.x4m-dot {
+	position: relative; flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%;
+	box-shadow: inset 0 0 0 1px rgb(0 0 0 / 10%); cursor: pointer;
+}
+html.is-dark-board button.x4m-dot { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 16%); }
+button.x4m-dot:hover::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--x4-line-2); }
+button.x4m-dot[aria-pressed='true']::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--x4-ink); }
+button.x4m-dot:focus-visible { outline: none; }
+button.x4m-dot:focus-visible::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--x4-ink); }
+.x4m-weights { display: flex; align-items: center; gap: 4px; }
+button.x4m-wt {
+	display: grid; place-items: center; flex: none; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 10px;
+	background: transparent; cursor: pointer;
+}
+button.x4m-wt:hover { background: var(--x4-fill); }
+button.x4m-wt[aria-pressed='true'] { background: var(--x4-fill-2); }
+button.x4m-wt i { display: block; width: 16px; border-radius: 9px; background: var(--x4-ink); }
+.x4m-lbl {
+	display: inline-flex; align-items: center; gap: 8px; padding: 0 6px 0 4px;
+	color: var(--x4-ink-3); font-size: 12px; font-weight: 450; white-space: nowrap; cursor: pointer;
+}
+@media (max-width: 800px) {
+	.x4m-topts { bottom: calc(122px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 740px) {
-	.board-stroke-options {
-		max-width: calc(100vw - 24px);
-		flex-wrap: wrap;
-		justify-content: center;
-	}
-	.board-stroke-options .board-straight-hint { display: none; }
+	.x4m-topts { height: auto; max-width: calc(100vw - 24px); flex-wrap: wrap; justify-content: center; }
+	.x4m-topts .x4m-lbl { display: none; }
 }
+
+/* Arrangement and the live Tidy preview */
+.x4m-tidy { top: 76px; right: 20px; width: min(340px, calc(100vw - 32px)); max-height: calc(100dvh - 100px); overflow: auto; box-sizing: border-box; }
+.x4m-tidy h4 span, .x4m-msec { font-size: 12px; font-weight: 450; color: var(--x4-ink-3); }
+.x4m-tidy-ghosts { position: fixed; inset: 0; pointer-events: none; z-index: 300; }
+.x4m-tidy-ghosts i { position: absolute; background: var(--x4-fill); outline: 1px dashed var(--x4-ink-4); }
+.x4m-lays { display: grid; grid-template-columns: repeat(4,1fr); gap: 6px; margin-bottom: 6px; }
+.x4m-lays button, .x4m-sel { display: flex; align-items: center; justify-content: center; gap: 7px; border: 0; background: var(--x4-fill); color: var(--x4-ink-2); cursor: pointer; font: inherit; font-size: 12px; }
+.x4m-lays button { height: 68px; border-radius: 12px; flex-direction: column; }
+.x4m-lays svg { width: 26px; height: 20px; }
+.x4m-lays button:hover, .x4m-sel:hover { background: var(--x4-fill-2); }
+.x4m-lays button[aria-pressed=true] { background: var(--x4-ink); color: var(--x4-on-ink); }
+.x4m-sel { height: 32px; padding: 0 12px; border-radius: 99px; }
+.x4m-sel-sw { display: flex; }
+.x4m-sel-sw i { width: 5px; height: 12px; }
+.x4m-msec { display: block; padding: 8px 10px 4px; }
+.x4m-mrow { display: flex; gap: 2px; align-items: center; padding: 2px 4px; }
+.board-control-menu .x4m-mrow [role=menuitem] { flex: 1; min-width: 0; height: 30px; padding: 0; justify-content: center; border-radius: 8px; }
+.x4m-menu-r, .x4m-sub-arrow, .x4-page-more, .x4-search-keys { margin-left: auto; }

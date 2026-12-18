@@ -1,20 +1,15 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { createPortal } from 'react-dom'
 import { withInferredMediaType } from './folderImport'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from './components/ui/dialog'
 import { BoardConfirmDialog, BoardPromptDialog } from './components/BoardActionDialog'
-import { BoardSelect } from './components/BoardSelect'
 import * as Dropdown from '@radix-ui/react-dropdown-menu'
 import {
-	ArrowDown, ArrowUp, ArrowUpRight, Check, ChevronDown, Copy, Crop, Download, Eraser, FolderUp, Frame, Hand,
+	ArrowUpRight, ChevronDown, Copy, Crop, Download, FolderUp, Frame, Hand,
 	ImagePlus, Link2, Map, Maximize, Maximize2, Minus, MousePointer2, Pencil, Play, PlayCircle, Plus, Redo2, GripVertical, CloudDownload,
 	Square, StickyNote, TextCursorInput, Trash2, Type, Undo2, Group, Ungroup, Scan, SquareDashed, Layers2, Expand, Film,
-	Columns2, Flag, Highlighter, Lasso, PenLine, CornerUpRight, Spline,
-	AlignEndHorizontal, AlignCenterHorizontal, AlignStartHorizontal, AlignEndVertical, AlignCenterVertical, AlignStartVertical,
-	ChevronRight, Grid2X2, ListFilter, SlidersHorizontal, StretchHorizontal, StretchVertical,
-	ArrowDownWideNarrow, BringToFront, Rows3, SendToBack,
+	Columns2, Flag, Lasso, CornerUpRight, Spline, ChevronRight,
 } from 'lucide-react'
-import { DefaultColorStyle, DefaultSizeStyle, PageRecordType, fitFrameToContent, getIndexAbove, getIndexBelow, getIndexBetween, react, removeFrame, useValue, type Editor, type TLPage, type TLShape } from 'tldraw'
+import { ArrowRight, ChevronsUpDown, Ellipsis, TextCursor } from 'lucide-react'
+import { DefaultSizeStyle, PageRecordType, fitFrameToContent, getIndexAbove, getIndexBelow, getIndexBetween, react, removeFrame, useValue, type Editor, type TLPage } from 'tldraw'
 import {
 	applyCropPreset, autoLayoutBoard, downloadSelectedOriginals, getArrangeShapes, matchSelectionSize, pushAlignSelection, sortSelection,
 	type CropPreset, type MatchSizeMode, type SortMode,
@@ -33,9 +28,12 @@ import { handleEnhancedBoardPaste, handleEnhancedMediaCopy } from './boardClipbo
 import type { NamingConfig } from './boardNaming'
 import { applyFlag } from './boardFlags'
 import { BoardViewpoints, goToViewpointNumber } from './boardViewpoints'
-import { BoardCompare, type CompareItem, type MediaReview } from './BoardCompare'
+import { openMediaReview, type CompareItem, type MediaReview } from './BoardCompare'
 import { BoardImageTools } from './BoardImageTools'
 import { BoardLasso } from './BoardLasso'
+import { BoardDrawOptions } from './BoardDrawOptions'
+import { BoardTidyPanel, defaultGrid, tidyGrid, type GridSettings } from './BoardTidy'
+import { MakeIcon } from './boardMakeIcons'
 
 // The bottom dock, in groups: navigate | organise | make. A divider is drawn between groups.
 const tools = [
@@ -53,47 +51,108 @@ export function BoardPages({ editor }: { editor: Editor }) {
 	const pages = useValue('board pages', () => editor.getPages(), [editor])
 	const current = useValue('board current page', () => editor.getCurrentPage(), [editor])
 	const readOnly = useValue('board read only', () => editor.getIsReadonly(), [editor])
-	const currentIndex = pages.findIndex(page => page.id === current.id)
 	const counts = useValue('page item counts', () => pages.map(page => editor.getPageShapeIds(page.id).size), [editor, pages])
+	const canAdd = pages.length < editor.options.maxPages
 	const addPage = () => {
+		if (editor.getPages().length >= editor.options.maxPages) return
+		const names = new Set(editor.getPages().map(page => page.name))
+		let n = editor.getPages().length + 1
+		while (names.has(`Page ${n}`)) n++
 		const id = PageRecordType.createId()
-		editor.createPage({ id, name: 'New page' })
+		editor.markHistoryStoppingPoint('Add page')
+		editor.createPage({ id, name: `Page ${n}` })
 		if (editor.getPage(id)) editor.setCurrentPage(id)
 	}
-	const movePage = (direction: -1 | 1) => {
-		const target = currentIndex + direction
-		if (target < 0 || target >= pages.length) return
-		const before = pages[target - (direction === -1 ? 1 : 0)]?.index
-		const after = pages[target + (direction === 1 ? 1 : 0)]?.index
+	const addPageRef = useRef(addPage)
+	addPageRef.current = addPage
+	// ⌥N adds a page (Explo_04 page menu).
+	useEffect(() => {
+		const onKey = (event: KeyboardEvent) => {
+			if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.code !== 'KeyN' || event.repeat) return
+			const target = event.target instanceof Element ? event.target : null
+			if (target?.closest('input, textarea, [contenteditable], [role="dialog"]') || editor.getIsReadonly() || editor.getEditingShapeId()) return
+			event.preventDefault()
+			addPageRef.current()
+		}
+		window.addEventListener('keydown', onKey)
+		return () => window.removeEventListener('keydown', onKey)
+	}, [editor])
+	// Drag a row by its grip to reorder pages; `drop` is the insertion slot (0…pages.length).
+	const [drag, setDrag] = useState<{ id: string; drop: number | null } | null>(null)
+	const reorder = (pageId: string, slot: number) => {
+		const from = pages.findIndex(page => page.id === pageId)
+		if (from < 0 || slot === from || slot === from + 1) return
+		const others = pages.filter(page => page.id !== pageId)
+		const at = slot > from ? slot - 1 : slot
+		const before = others[at - 1]?.index
+		const after = others[at]?.index
 		const index = before && after ? getIndexBetween(before, after) : before ? getIndexAbove(before) : getIndexBelow(after!)
-		editor.updatePage({ id: current.id, index })
+		editor.updatePage({ id: pageId as TLPage['id'], index })
+	}
+	const moveItems = (from: TLPage, to: TLPage) => {
+		const ids = editor.getSortedChildIdsForParent(from.id)
+		if (!ids.length) return
+		editor.markHistoryStoppingPoint('Move items to page')
+		editor.moveShapesToPage(ids, to.id)
 	}
 	const [pageDialog, setPageDialog] = useState<{ kind: 'rename' | 'delete'; page: TLPage } | null>(null)
-	const rename = (page: TLPage) => {
-		setPageDialog({ kind: 'rename', page })
+	const rowDrag = (page: TLPage, index: number) => readOnly ? {} : {
+		draggable: true,
+		'data-drop': drag?.drop === index ? 'before' : drag?.drop === index + 1 && index === pages.length - 1 ? 'after' : undefined,
+		'data-dragging': drag?.id === page.id || undefined,
+		onDragStart: (event: React.DragEvent) => {
+			event.dataTransfer.effectAllowed = 'move'
+			event.dataTransfer.setData('text/plain', page.name)
+			setDrag({ id: page.id, drop: null })
+		},
+		onDragOver: (event: React.DragEvent) => {
+			if (!drag) return
+			event.preventDefault()
+			const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
+			const drop = event.clientY < rect.top + rect.height / 2 ? index : index + 1
+			if (drop !== drag.drop) setDrag({ ...drag, drop })
+		},
+		onDrop: (event: React.DragEvent) => {
+			event.preventDefault()
+			if (drag?.drop != null) reorder(drag.id, drag.drop)
+			setDrag(null)
+		},
+		onDragEnd: () => setDrag(null),
 	}
 
-	return <><Dropdown.Root modal={false}>
-		<Dropdown.Trigger className="board-page-trigger" aria-label={`Pages: ${current.name}`}>
-			<span>{current.name}</span><ChevronDown size={13} />
+	return <><Dropdown.Root modal={false} onOpenChange={open => { if (!open) setDrag(null) }}>
+		<Dropdown.Trigger className="board-page-trigger x4-page-trigger" aria-label={`Pages: ${current.name}`}>
+			<span>{current.name}</span><ChevronsUpDown size={12} className="x4-chev" aria-hidden />
 		</Dropdown.Trigger>
 		<Dropdown.Portal>
-			<Dropdown.Content className="board-control-menu board-page-shelf" sideOffset={10} align="start" collisionPadding={10}>
+			<Dropdown.Content className="board-control-menu board-page-shelf x4-page-menu" sideOffset={8} align="start" collisionPadding={10}>
 				<Dropdown.Label>Pages</Dropdown.Label>
-				{pages.map((page, index) => (
-					<Dropdown.Item key={page.id} className="board-page-row" data-current={page.id === current.id} onSelect={() => editor.setCurrentPage(page.id)}>
-						<GripVertical size={13} /><span>{page.name}</span><small>{counts[index]}</small>
-						{page.id === current.id && <Check size={16} aria-label="Current page" />}
-					</Dropdown.Item>
-				))}
+				{pages.map((page, index) => page.id === current.id && !readOnly
+					? <Dropdown.Sub key={page.id}>
+						<Dropdown.SubTrigger className="board-page-row" data-current="true" title="Page actions" {...rowDrag(page, index)}>
+							<GripVertical size={12} className="x4-grip" /><span>{page.name}</span><Ellipsis size={15} className="x4-page-more" aria-label="Page actions" />
+						</Dropdown.SubTrigger>
+						<Dropdown.Portal><Dropdown.SubContent className="board-control-menu x4-page-actions" sideOffset={10} alignOffset={-5} collisionPadding={10}>
+							<Dropdown.Item onSelect={() => setPageDialog({ kind: 'rename', page })}><TextCursor size={15} />Rename</Dropdown.Item>
+							<Dropdown.Item disabled={!canAdd} onSelect={() => editor.duplicatePage(page.id)}><Copy size={15} />Duplicate page</Dropdown.Item>
+							<Dropdown.Sub>
+								<Dropdown.SubTrigger disabled={pages.length < 2 || counts[index] === 0}><ArrowRight size={15} />Move items to…<ChevronRight className="board-arrange-sub-arrow" size={14} /></Dropdown.SubTrigger>
+								<Dropdown.Portal><Dropdown.SubContent className="board-control-menu x4-page-actions" sideOffset={6} collisionPadding={10}>
+									{pages.filter(other => other.id !== page.id).map(other => (
+										<Dropdown.Item key={other.id} onSelect={() => moveItems(page, other)}><span className="x4-menu-text">{other.name}</span><span className="x4-menu-note">{counts[pages.indexOf(other)]}</span></Dropdown.Item>
+									))}
+								</Dropdown.SubContent></Dropdown.Portal>
+							</Dropdown.Sub>
+							<Dropdown.Separator />
+							<Dropdown.Item className="is-danger" disabled={pages.length <= 1} onSelect={() => setPageDialog({ kind: 'delete', page })}><Trash2 size={15} />Delete page</Dropdown.Item>
+						</Dropdown.SubContent></Dropdown.Portal>
+					</Dropdown.Sub>
+					: <Dropdown.Item key={page.id} className="board-page-row" data-current={page.id === current.id} onSelect={() => editor.setCurrentPage(page.id)} {...rowDrag(page, index)}>
+						<GripVertical size={12} className="x4-grip" /><span>{page.name}</span><small>{counts[index]}</small>
+					</Dropdown.Item>)}
 				{!readOnly && <>
 					<Dropdown.Separator />
-					<Dropdown.Item disabled={pages.length >= editor.options.maxPages} onSelect={addPage}><Plus size={16} /> New page</Dropdown.Item>
-					<Dropdown.Item onSelect={() => rename(current)}><Pencil size={16} /> Rename current page</Dropdown.Item>
-					<Dropdown.Item disabled={pages.length >= editor.options.maxPages} onSelect={() => editor.duplicatePage(current.id)}><Copy size={16} /> Duplicate current page</Dropdown.Item>
-					<Dropdown.Item disabled={currentIndex <= 0} onSelect={() => movePage(-1)}><ArrowUp size={16} /> Move page up</Dropdown.Item>
-					<Dropdown.Item disabled={currentIndex >= pages.length - 1} onSelect={() => movePage(1)}><ArrowDown size={16} /> Move page down</Dropdown.Item>
-					<Dropdown.Item disabled={pages.length <= 1} onSelect={() => setPageDialog({ kind: 'delete', page: current })}><Trash2 size={16} /> Delete current page</Dropdown.Item>
+					<Dropdown.Item disabled={!canAdd} onSelect={addPage}><Plus size={15} />Add page<Keys keys={[isMac ? '⌥' : 'Alt', 'N']} /></Dropdown.Item>
 				</>}
 			</Dropdown.Content>
 		</Dropdown.Portal>
@@ -101,12 +160,11 @@ export function BoardPages({ editor }: { editor: Editor }) {
 	<BoardPromptDialog
 		open={pageDialog?.kind === 'rename'}
 		onOpenChange={(open) => { if (!open) setPageDialog(null) }}
-		icon={<Pencil size={18} />}
 		title="Rename page"
 		label="Page name"
-		placeholder="Enter page name"
+		placeholder="Page name"
 		initialValue={pageDialog?.kind === 'rename' ? pageDialog.page.name : ''}
-		submitLabel="Save name"
+		submitLabel="Rename"
 		onSubmit={(name) => {
 			if (pageDialog?.kind === 'rename') editor.updatePage({ id: pageDialog.page.id, name })
 		}}
@@ -115,13 +173,17 @@ export function BoardPages({ editor }: { editor: Editor }) {
 	<BoardConfirmDialog
 		open={pageDialog?.kind === 'delete'}
 		onOpenChange={(open) => { if (!open) setPageDialog(null) }}
-		icon={<Trash2 size={18} />}
 		title={pageDialog?.kind === 'delete' ? `Delete “${pageDialog.page.name}”?` : 'Delete page?'}
-		description="All items on this page will be removed. You can undo this action immediately after."
+		description={pageDialog?.kind === 'delete' && editor.getPageShapeIds(pageDialog.page.id).size
+			? `Its ${editor.getPageShapeIds(pageDialog.page.id).size} items go with it. Undo brings them back.`
+			: 'This page is empty. Undo brings it back.'}
 		confirmLabel="Delete page"
 		danger
 		onConfirm={() => {
-			if (pageDialog?.kind === 'delete') editor.deletePage(pageDialog.page.id)
+			if (pageDialog?.kind === 'delete') {
+				editor.markHistoryStoppingPoint('Delete page')
+				editor.deletePage(pageDialog.page.id)
+			}
 		}}
 		onCloseFocus={() => editor.focus()}
 	/></>
@@ -136,74 +198,7 @@ const alignments = [
 	['top', 'Top', `${modKey}↑`], ['center-vertical', 'Vertical center', ''], ['bottom', 'Bottom', `${modKey}↓`],
 ] as const
 
-type GridSettings = { columns: number; gap: number; fit: 'original' | 'compact' | 'width'; layout?: 'grid' | 'rows' | 'masonry' | 'stack' }
-const defaultGrid: GridSettings = { columns: 0, gap: 24, fit: 'original' }
-
-function getTidyPlan(editor: Editor, settings: GridSettings, targets: TLShape[] = getArrangeShapes(editor)) {
-	const shapes = targets.filter(shape => !editor.isShapeOrAncestorLocked(shape))
-	if (shapes.length < 2 || editor.getIsReadonly()) return []
-	const items = shapes.map(shape => ({ shape, bounds: editor.getShapePageBounds(shape)! }))
-	items.sort((a, b) => a.bounds.y - b.bounds.y || a.bounds.x - b.bounds.x)
-	const columns = Math.min(settings.columns || Math.ceil(Math.sqrt(items.length)), items.length)
-	const { gap, fit } = settings
-	const left = Math.min(...items.map(item => item.bounds.x))
-	const width = Math.max(...items.map(item => item.bounds.w))
-	const height = Math.max(...items.map(item => item.bounds.h))
-	const top = items[0].bounds.y
-	const widths = Array(columns).fill(0) as number[]
-	const heights = Array(Math.ceil(items.length / columns)).fill(0) as number[]
-	const cells = items.map(({ shape, bounds }, index) => {
-		const column = index % columns
-		const row = Math.floor(index / columns)
-		const resize = fit === 'width' && editor.isShapeOfType(shape, 'image') &&
-			editor.getShapePageTransform(shape).rotation() === 0 && bounds.w > 0
-		const scale = resize ? width / bounds.w : 1
-		widths[column] = Math.max(widths[column], fit === 'compact' ? bounds.w : width)
-		heights[row] = Math.max(heights[row], fit === 'original' ? height : bounds.h * scale)
-		return { shape, bounds, column, row, scale }
-	})
-	function offsets(sizes: number[], origin: number) {
-		let offset = origin
-		return sizes.map(size => {
-			const position = offset
-			offset += size + gap
-			return position
-		})
-	}
-	const x = offsets(widths, left)
-	const y = offsets(heights, top)
-	const lanes = Array(columns).fill(top) as number[]
-	return cells.map(({ shape, bounds, column, row, scale }, index) => {
-		let cellX = x[column]
-		let cellY = y[row]
-		if (settings.layout === 'masonry') {
-			const lane = lanes.indexOf(Math.min(...lanes))
-			cellX = left + lane * (width + gap)
-			cellY = lanes[lane]
-			lanes[lane] += bounds.h * scale + gap
-		} else if (settings.layout === 'stack') {
-			cellX = left + index * gap
-			cellY = top + index * gap
-		}
-		const start = editor.getPointInParentSpace(shape, bounds)
-		const end = editor.getPointInParentSpace(shape, {
-			x: cellX,
-			y: cellY,
-		})
-		const position = { x: shape.x + end.x - start.x, y: shape.y + end.y - start.y }
-		const update = scale !== 1 && editor.isShapeOfType(shape, 'image')
-			? { id: shape.id, type: shape.type, ...position, props: { w: bounds.w * scale, h: bounds.h * scale } }
-			: { id: shape.id, type: shape.type, ...position }
-		return { update, x: cellX, y: cellY, w: bounds.w * scale, h: bounds.h * scale }
-	})
-}
-
-function tidyGrid(editor: Editor, settings: GridSettings, targets: TLShape[] = getArrangeShapes(editor)) {
-	const plan = getTidyPlan(editor, settings, targets)
-	if (!plan.length) return
-	editor.markHistoryStoppingPoint('Tidy selection')
-	editor.updateShapes(plan.map(item => item.update))
-}
+const ALIGN_ICONS = ['align-left', 'align-center', 'align-right', 'align-top', 'align-middle', 'align-bottom'] as const
 
 function ArrangeMenu({ editor, grid, setGrid }: { editor: Editor; grid: GridSettings; setGrid: (next: GridSettings) => void }) {
 	// A lone selected group arranges its contents (see getArrangeShapes); the group stays intact.
@@ -213,104 +208,112 @@ function ArrangeMenu({ editor, grid, setGrid }: { editor: Editor; grid: GridSett
 	const multiple = ids.length > 1
 	const [open, setOpen] = useState(false)
 
-	function action(label: string, run: () => void, enabled = multiple, shortcut = '', icon?: React.ReactNode) {
+	function action(label: string, run: () => void, enabled = multiple, keys: string[] = [], icon?: React.ReactNode) {
 		return <Dropdown.Item key={label} disabled={!enabled} onSelect={() => {
 			editor.markHistoryStoppingPoint(label)
 			run()
-		}}>{icon}{label}{shortcut && <Keys keys={[shortcut]} />}</Dropdown.Item>
+		}}>{icon}{label}{keys.length > 0 && <Keys keys={keys} />}</Dropdown.Item>
 	}
 
 	return <><Dropdown.Root modal={false}>
-		<Dropdown.Trigger className="board-arrange" aria-label="Arrange">Arrange <ChevronDown className="board-arrange-chev" size={12} /></Dropdown.Trigger>
+		<Dropdown.Trigger className="board-arrange" aria-label="Arrange" data-panel={open ? 'open' : undefined}>Arrange <ChevronDown className="board-arrange-chev" size={12} /></Dropdown.Trigger>
 		<Dropdown.Portal>
-			<Dropdown.Content className="board-control-menu board-arrange-menu board-arrange-explo" align="center" sideOffset={8}
+			<Dropdown.Content className="board-control-menu board-arrange-menu board-arrange-explo x4m-menu" align="start" alignOffset={-38} sideOffset={12}
 				collisionPadding={10} onCloseAutoFocus={event => { event.preventDefault(); editor.focus() }}>
-				<Dropdown.Label>Align &amp; distribute</Dropdown.Label>
-				<Dropdown.Group className="board-arrange-icon-grid">
-					{alignments.map(([direction, name], index) => {
-						const Icon = [AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal][index]
-						return <Dropdown.Item key={direction} disabled={!multiple} aria-label={`Align ${name.toLowerCase()}`} title={`Align ${name.toLowerCase()}`}
+				<Dropdown.Label className="x4m-msec">Align &amp; distribute</Dropdown.Label>
+				<Dropdown.Group className="x4m-mrow" aria-label="Align">
+					{alignments.map(([direction, name], index) => <Fragment key={direction}>
+						{index === 3 && <i className="x4m-vsep" aria-hidden="true" />}
+						<Dropdown.Item disabled={!multiple} aria-label={`Align ${name.toLowerCase()}`} title={`Align ${name.toLowerCase()}`}
 							onSelect={() => {
 								if (direction === 'center-horizontal' || direction === 'center-vertical') {
 									editor.markHistoryStoppingPoint('Align selection')
 									editor.alignShapes(ids, direction)
 								} else pushAlignSelection(editor, direction, grid.gap)
-							}}><Icon size={15} /></Dropdown.Item>
-					}).flatMap((item, index) => index === 3 ? [<i key="sep" className="board-arrange-vsep" aria-hidden="true" />, item] : [item])}
-					<i className="board-arrange-break" aria-hidden="true" />
-					{(['horizontal', 'vertical'] as const).map(axis => {
-						const Icon = axis === 'horizontal' ? StretchHorizontal : StretchVertical
-						return <Dropdown.Item key={axis} disabled={ids.length < 3} aria-label={`Distribute ${axis}ly`} title={`Distribute ${axis}ly`}
-							onSelect={() => { editor.markHistoryStoppingPoint('Distribute selection'); editor.distributeShapes(ids, axis) }}><Icon size={15} /></Dropdown.Item>
-					})}
+							}}><MakeIcon name={ALIGN_ICONS[index]} size={17} /></Dropdown.Item>
+					</Fragment>)}
+				</Dropdown.Group>
+				<Dropdown.Group className="x4m-mrow is-last" aria-label="Distribute">
+					{(['horizontal', 'vertical'] as const).map(axis => <Dropdown.Item key={axis} disabled={ids.length < 3}
+						aria-label={`Distribute ${axis}ly`} title={`Distribute ${axis}ly`}
+						onSelect={() => { editor.markHistoryStoppingPoint('Distribute selection'); editor.distributeShapes(ids, axis) }}>
+						<MakeIcon name={axis === 'horizontal' ? 'dist-h' : 'dist-v'} size={17} />
+					</Dropdown.Item>)}
 				</Dropdown.Group>
 				<Dropdown.Separator />
-				<Dropdown.Item className="board-arrange-primary" disabled={!multiple} onSelect={() => tidyGrid(editor, grid)}><Grid2X2 size={15} /> Tidy into grid <Keys keys={['Y']} /></Dropdown.Item>
-				<Dropdown.Item disabled={!multiple} onSelect={() => setOpen(true)}><SlidersHorizontal size={15} /> Grid settings…</Dropdown.Item>
+				<Dropdown.Item disabled={!multiple} onSelect={() => tidyGrid(editor, grid)}><MakeIcon name="grid" size={15} />Tidy into grid<Keys keys={['Y']} /></Dropdown.Item>
+				<Dropdown.Item disabled={!multiple} onSelect={() => setOpen(true)}><MakeIcon name="sliders" size={15} />Grid settings…</Dropdown.Item>
 				{(['Match size', 'Sort by', 'Stack'] as const).map(label => <Dropdown.Sub key={label}>
-					<Dropdown.SubTrigger disabled={!multiple}>{label === 'Match size' ? <Columns2 size={15} /> : label === 'Sort by' ? <ArrowDownWideNarrow size={15} /> : <Rows3 size={15} />} {label}<ChevronRight className="board-arrange-sub-arrow" size={14} /></Dropdown.SubTrigger>
-					<Dropdown.Portal><Dropdown.SubContent className="board-control-menu board-arrange-sub" sideOffset={6} collisionPadding={10}>
+					<Dropdown.SubTrigger disabled={!multiple}><MakeIcon name={label === 'Match size' ? 'match-size' : label === 'Sort by' ? 'sort' : 'stack-h'} size={15} />{label}
+						<MakeIcon className="board-arrange-sub-arrow x4m-sub-arrow" name="chevron-right" size={12} /></Dropdown.SubTrigger>
+					<Dropdown.Portal><Dropdown.SubContent className="board-control-menu board-arrange-sub x4m-menu" sideOffset={6} collisionPadding={10}>
 						{label === 'Match size' && (['width', 'height', 'both'] as MatchSizeMode[]).map(mode =>
-							<Dropdown.Item key={mode} onSelect={() => matchSelectionSize(editor, mode)}>Match {mode}</Dropdown.Item>)}
+							<Dropdown.Item key={mode} onSelect={() => matchSelectionSize(editor, mode)}>{mode === 'both' ? 'Width and height' : mode === 'width' ? 'Width' : 'Height'}</Dropdown.Item>)}
 						{label === 'Sort by' && ([['name', 'Name'], ['area', 'Size'], ['aspect', 'Aspect ratio'], ['color', 'Colour'], ['date', 'Import date']] as [SortMode, string][]).map(([mode, name]) =>
 							<Dropdown.Item key={mode} onSelect={() => void sortSelection(editor, mode, grid.gap)}>{name}</Dropdown.Item>)}
 						{label === 'Stack' && (['horizontal', 'vertical'] as const).map(axis =>
-							action(axis === 'horizontal' ? 'Horizontally' : 'Vertically', () => editor.stackShapes(ids, axis, grid.gap)))}
+							action(axis === 'horizontal' ? 'Horizontally' : 'Vertically', () => editor.stackShapes(ids, axis, grid.gap), multiple,
+								[shiftKey.replace('+', ''), axis === 'horizontal' ? '→' : '↓']))}
 					</Dropdown.SubContent></Dropdown.Portal>
 				</Dropdown.Sub>)}
 				<Dropdown.Separator />
-				{action('Group', () => editor.groupShapes(selectedIds), selectedIds.length > 1, 'G', <Group size={15} />)}
-				<Dropdown.Item disabled={ids.length < 2} onSelect={() => pileSelection(editor)}><Copy size={15} /> Pile up <Keys keys={['⇧', 'P']} /></Dropdown.Item>
-				<Dropdown.Item disabled={!frameable} onSelect={() => frameSelection(editor)}><Frame size={15} /> Frame selection <Keys keys={['⇧', 'F']} /></Dropdown.Item>
+				{action('Group', () => editor.groupShapes(selectedIds), selectedIds.length > 1, ['G'], <MakeIcon name="group" size={15} />)}
+				<Dropdown.Item disabled={ids.length < 2} onSelect={() => pileSelection(editor)}><MakeIcon name="pile" size={15} />Pile up<Keys keys={['⇧', 'P']} /></Dropdown.Item>
+				<Dropdown.Item disabled={!frameable} onSelect={() => frameSelection(editor)}><MakeIcon name="frame" size={15} />Frame selection<Keys keys={['⇧', 'F']} /></Dropdown.Item>
 				<Dropdown.Separator />
-				{action('Bring to front', () => editor.bringToFront(selectedIds), selectedIds.length > 0, ']', <BringToFront size={15} />)}
-				{action('Send to back', () => editor.sendToBack(selectedIds), selectedIds.length > 0, '[', <SendToBack size={15} />)}
+				{action('Bring to front', () => editor.bringToFront(selectedIds), selectedIds.length > 0, [']'], <MakeIcon name="to-front" size={15} />)}
+				{action('Send to back', () => editor.sendToBack(selectedIds), selectedIds.length > 0, ['['], <MakeIcon name="to-back" size={15} />)}
 			</Dropdown.Content>
 		</Dropdown.Portal>
 	</Dropdown.Root>
-	<Dialog open={open} onOpenChange={setOpen}>
-		{open && <TidyPanel editor={editor} grid={grid} count={ids.length} onClose={() => setOpen(false)}
-			onApply={next => { setGrid(next); tidyGrid(editor, next); setOpen(false) }} />}
-	</Dialog></>
+	{open && <BoardTidyPanel editor={editor} grid={grid} onClose={() => setOpen(false)}
+		onApply={next => { setGrid(next); setOpen(false) }} />}</>
 }
 
-function TidyPanel({ editor, grid, count, onClose, onApply }: {
-	editor: Editor; grid: GridSettings; count: number; onClose: () => void; onApply: (settings: GridSettings) => void
-}) {
-	const [draft, setDraft] = useState<GridSettings>(grid)
-	const plan = getTidyPlan(editor, draft)
-	const zoom = editor.getZoomLevel()
-	return <DialogContent className="board-grid-dialog board-tidy-panel" onCloseAutoFocus={event => { event.preventDefault(); editor.focus() }}>
-		{createPortal(<div className="board-tidy-preview" aria-hidden="true">{plan.slice(0, 300).map(item => {
-			const point = editor.pageToScreen({ x: item.x, y: item.y })
-			return <div key={item.update.id} style={{ left: point.x, top: point.y, width: item.w * zoom, height: item.h * zoom }} />
-		})}</div>, document.body)}
-		<DialogTitle>Tidy <small>{count} items</small></DialogTitle>
-		<DialogDescription className="sr-only">Preview a layout before applying it to the selection.</DialogDescription>
-		<form onSubmit={event => { event.preventDefault(); onApply(draft) }}>
-			<div className="board-tidy-layouts" role="group" aria-label="Layout">
-				{([['grid', 'Grid', Grid2X2], ['rows', 'Rows', ListFilter], ['masonry', 'Masonry', Columns2], ['stack', 'Stack', Layers2]] as const).map(([layout, label, Icon]) =>
-					<button key={layout} type="button" aria-pressed={(draft.layout ?? 'grid') === layout}
-						onClick={() => setDraft(current => ({ ...current, layout, fit: layout === 'rows' ? 'compact' : current.fit }))}><Icon size={24} />{label}</button>)}
+function ImageCropControls({ editor }: { editor: Editor }) {
+	const shape = useValue('cropped image', () => editor.getOnlySelectedShape(), [editor])
+	const original = useRef(shape)
+	const [ratio, setRatio] = useState<CropPreset | 'free'>('free')
+	const bounds = useValue('crop bounds', () => {
+		const box = editor.getSelectionPageBounds()
+		if (!box) return
+		const point = editor.pageToScreen(box)
+		return { left: point.x, top: point.y, width: box.w * editor.getZoomLevel(), height: box.h * editor.getZoomLevel() }
+	}, [editor])
+	function finish(cancel: boolean) {
+		editor.setCurrentTool('select.idle')
+		editor.setCroppingShape(null)
+		const before = original.current
+		if (cancel && before?.type === 'image' && editor.getShape(before.id)) editor.updateShape(before)
+	}
+	useEffect(() => {
+		function shortcut(event: KeyboardEvent) {
+			if (event.key !== 'Escape' && event.key !== 'Enter') return
+			if (event.key === 'Enter' && event.target instanceof HTMLButtonElement) return
+			event.preventDefault()
+			event.stopPropagation()
+			finish(event.key === 'Escape')
+		}
+		window.addEventListener('keydown', shortcut, true)
+		return () => window.removeEventListener('keydown', shortcut, true)
+	}, [editor])
+	if (!bounds || shape?.type !== 'image') return null
+	return <>
+		{!shape.rotation && <div className="x4-crop-grid" style={bounds} />}
+		<div className="x4-crop-bar" role="group" aria-label="Image crop" onPointerDown={event => event.stopPropagation()}>
+			<div className="x4-seg">
+				{(['free','square','16:9','4:3','4:5','circle'] as const).map(value =>
+					<button key={value} type="button" aria-pressed={ratio === value} className={ratio === value ? 'is-on' : ''}
+						onClick={() => {
+							if (value !== 'free') applyCropPreset(editor, value, [shape])
+							setRatio(value)
+						}}>{value === 'free' ? 'Free' : value === 'square' ? '1:1' : value === 'circle' ? 'Circle' : value}</button>)}
 			</div>
-			<label>Columns<input aria-label="Columns" type="number" min={1} max={count} placeholder="Auto" value={draft.columns || ''}
-				onChange={event => setDraft(current => ({ ...current, columns: event.target.valueAsNumber || 0 }))} /></label>
-			<label>Gap (px)<input aria-label="Gap (px)" type="number" min={0} max={10000} required value={draft.gap}
-				onChange={event => setDraft(current => ({ ...current, gap: event.target.valueAsNumber || 0 }))} /></label>
-			<div className="board-tidy-field"><span>Fit</span><BoardSelect
-				ariaLabel="Fit"
-				value={draft.fit}
-				align="end"
-				onChange={(fit) => setDraft(current => ({ ...current, fit }))}
-				options={[
-					{ value: 'original', label: 'Equal cells' },
-					{ value: 'compact', label: 'Original size' },
-					{ value: 'width', label: 'Match width' },
-				]}
-			/></div>
-			<footer><button type="button" onClick={onClose}>Cancel</button><button type="submit">Apply <kbd>↵</kbd></button></footer>
-		</form>
-	</DialogContent>
+			<button type="button" className="x4-btn is-sm" onClick={() => { applyCropPreset(editor, 'reset', [shape]); setRatio('free') }}>Reset</button>
+			<button type="button" className="x4-btn is-sm" onClick={() => finish(true)}>Cancel</button>
+			<button type="button" className="x4-btn is-sm is-primary" onClick={() => finish(false)}>Done</button>
+		</div>
+	</>
 }
 
 function CropMaskMenu({ editor }: { editor: Editor }) {
@@ -442,7 +445,8 @@ function SelectionBar({
 }) {
 	const bar = useRef<HTMLDivElement>(null)
 	const selection = useValue('Board selection', () => editor.getSelectedShapeIds(), [editor])
-	const [mediaReview, setMediaReview] = useState<MediaReview | null>(null)
+	// The review stages mount from BoardMediaReviewHost, so Video review can open Compare takes too.
+	const setMediaReview = (review: MediaReview) => openMediaReview(editor, review)
 	const selectedMedia = useValue(
 		'Board selected media',
 		() => editor.getSelectedShapes().filter((s) => s.type === 'image' || s.type === 'video' || s.type === 'board-link'),
@@ -524,7 +528,6 @@ function SelectionBar({
 			onClick={() => setMediaReview({ kind: 'compare', items: reviewItems })}><Columns2 size={16} /></button>}
 		{reviewItems.length > 0 && !readOnly && <button type="button" aria-label="Cull media" title="Cull"
 			onClick={() => setMediaReview({ kind: 'cull', items: reviewItems })}><Flag size={16} /></button>}
-		{mediaReview && <BoardCompare editor={editor} review={mediaReview} onClose={() => setMediaReview(null)} />}
 		{video && !readOnly && (
 			<button type="button" title="Video review" aria-label="Video review" aria-pressed={reviewing}
 				onClick={() => {
@@ -647,8 +650,6 @@ export function BoardCanvasControls({
 	const input = useRef<HTMLInputElement>(null)
 	const folderInput = useRef<HTMLInputElement>(null)
 	const activeTool = useValue('active Board tool', () => editor.getCurrentToolId(), [editor])
-	const drawSize = useValue('drawing size', () => editor.getStyleForNextShape(DefaultSizeStyle), [editor])
-	const strokeColor = useValue('drawing colour', () => editor.getStyleForNextShape(DefaultColorStyle), [editor])
 	const [drawingTool, setDrawingTool] = useState<'draw' | 'marker'>('draw')
 	const activeDockTool = activeTool === 'draw' ? drawingTool : activeTool
 	const readOnly = useValue('Board read only', () => editor.getIsReadonly(), [editor])
@@ -657,6 +658,7 @@ export function BoardCanvasControls({
 	const canUndo = useValue('Board can undo', () => editor.canUndo(), [editor])
 	const canRedo = useValue('Board can redo', () => editor.canRedo(), [editor])
 	const smartAuto = useValue('Board smart autoplay', () => smartAutoplayAtom.get(), [])
+	const cropId = useValue('image crop target', () => editor.getCroppingShapeId(), [editor])
 	const isCroppingVideo = useValue('Board cropping video', () => croppingVideoIdAtom.get() !== null, [])
 	const [grid, setGrid] = useState(defaultGrid)
 	const [lasso, setLasso] = useState(false)
@@ -919,26 +921,8 @@ export function BoardCanvasControls({
 			</div>
 		</section>}
 		{lasso && <BoardLasso editor={editor} onClose={() => setLasso(false)} />}
-		{!lasso && ['draw', 'highlight', 'eraser'].includes(activeTool) && <div className="board-stroke-options" role="toolbar" aria-label="Drawing options">
-			{([['draw', 'Pen', Pencil], ['marker', 'Marker', PenLine], ['highlight', 'Highlighter', Highlighter], ['eraser', 'Eraser', Eraser]] as const)
-				.map(([id, label, Icon]) => <button type="button" className="board-stroke-tool" key={id} title={label} aria-label={label + ' tool'} aria-pressed={activeDockTool === id}
-					onClick={() => selectTool(id)}><Icon size={15} /></button>)}
-			<div className="board-stroke-colours" role="group" aria-label="Stroke colour">
-			{([['black', '#111'], ['white', '#fff'], ['red', '#e5484d'], ['orange', '#f76b15'], ['yellow', '#ffc53d'], ['green', '#30a46c'], ['violet', '#8e4ec6']] as const)
-				.map(([color, hex]) => <button key={color} type="button" aria-label={`Stroke colour: ${color}`} aria-pressed={strokeColor === color}
-					onClick={() => { editor.setStyleForNextShapes(DefaultColorStyle, color); editor.focus() }}>
-					<span style={{ background: hex }} />
-				</button>)}
-			</div>
-			{activeTool !== 'eraser' && <div className="board-stroke-weights" role="group" aria-label="Stroke weight">
-				{([['s', 'Thin', 2], ['m', 'Medium', 4], ['l', 'Thick', 7], ['xl', 'Extra thick', 9]] as const)
-					.map(([size, label, pixels]) => <button key={size} type="button" aria-label={`${label} stroke`} title={label}
-						aria-pressed={drawSize === size} onClick={() => { editor.setStyleForNextShapes(DefaultSizeStyle, size); editor.focus() }}>
-						<i style={{ height: pixels }} />
-					</button>)}
-			</div>}
-			{activeTool === 'draw' && <span className="board-straight-hint"><kbd>Shift</kbd> Straight stroke</span>}
-		</div>}
+		{!lasso && ['draw', 'highlight', 'eraser'].includes(activeTool) &&
+			<BoardDrawOptions editor={editor} activeTool={activeDockTool} onSelectTool={selectTool} />}
 		<div className="board-tool-rail" role="toolbar" aria-label="Tools">
 			{dockTools.map(({ id, label, shortcut, icon: Icon, group }, i) => <Fragment key={id}>
 				{i > 0 && dockTools[i - 1].group !== group && <span className="board-tool-divider" aria-hidden="true" />}
@@ -989,7 +973,8 @@ export function BoardCanvasControls({
 				</Dropdown.Root>
 			</>}
 		</div>
-		{!readOnly && hasSelection && !renameOpen && !isCroppingVideo && <SelectionBar editor={editor} grid={grid} setGrid={setGrid} onRename={() => setRenameOpen(true)} />}
+		{!readOnly && cropId && <ImageCropControls key={cropId} editor={editor} />}
+		{!readOnly && !cropId && hasSelection && !renameOpen && !isCroppingVideo && <SelectionBar editor={editor} grid={grid} setGrid={setGrid} onRename={() => setRenameOpen(true)} />}
 		{!readOnly && hasSelection && (
 			<BoardRenamePopover
 				editor={editor}
