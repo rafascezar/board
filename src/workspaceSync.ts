@@ -358,6 +358,23 @@ export async function deletePasskey(passkeyId: string): Promise<void> {
 	await requireSuccess(await cloudFetch(`/api/auth/passkeys/${encodeURIComponent(passkeyId)}`, { method: 'DELETE' }))
 }
 
+export async function loginDesktopWithPassword(
+	endpoint: string,
+	password: string,
+	deviceName: string,
+): Promise<{ authenticated: boolean; session: CloudSessionInfo }> {
+	const clean = normalizeEndpoint(endpoint)
+	const response = await requireSuccess(await cloudFetch('/api/auth/device/login', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ password, deviceName }),
+	}, { endpoint: clean, skipAuthToken: true }))
+	const data = await response.json() as { authenticated: boolean; token: string; session: CloudSessionInfo }
+	if (!data.token) throw new Error('Server did not return a device token.')
+	await saveDeviceToken(data.token, clean)
+	return { authenticated: data.authenticated, session: data.session }
+}
+
 export async function startDesktopDeviceAuth(
 	endpoint: string,
 	deviceName: string,

@@ -8,6 +8,7 @@ import {
 	getCloudEndpoint,
 	isRemoteTokenClient,
 	listAuthDevices,
+	loginDesktopWithPassword,
 	loginWithPasskey,
 	loginWithPassword,
 	logoutCloud,
@@ -58,6 +59,7 @@ export function CloudAuthDialog({
 }) {
 	const remoteClient = isRemoteTokenClient()
 	const [endpointDraft, setEndpointDraft] = useState(getCloudEndpoint)
+	const [editingEndpoint, setEditingEndpoint] = useState(false)
 	const [authStatus, setAuthStatus] = useState<CloudAuthStatus | null>(null)
 	const [loadingStatus, setLoadingStatus] = useState(false)
 	const [busy, setBusy] = useState(false)
@@ -114,6 +116,7 @@ export function CloudAuthDialog({
 		}
 		setNotice('')
 		setError('')
+		setEditingEndpoint(false)
 		setEndpointDraft(getCloudEndpoint())
 		void refreshStatus(remoteClient ? getCloudEndpoint() : '')
 		return () => stopPolling()
@@ -202,6 +205,24 @@ export function CloudAuthDialog({
 			if (showDevices) setDevices(await listAuthDevices())
 		} catch (err) {
 			setError(err instanceof Error ? err.message : 'Could not register passkey.')
+		} finally {
+			setBusy(false)
+		}
+	}
+
+	const handleDesktopPasswordLogin = async (event: React.FormEvent) => {
+		event.preventDefault()
+		setError('')
+		setNotice('')
+		if (!password) return
+		const target = setCloudEndpoint(endpointDraft)
+		setEndpointDraft(target)
+		setBusy(true)
+		try {
+			await loginDesktopWithPassword(target, password, defaultDesktopName())
+			await finishAuth('Signed in to Board Cloud.')
+		} catch (err) {
+			setError(err instanceof Error ? err.message : 'Sign-in failed.')
 		} finally {
 			setBusy(false)
 		}
@@ -310,7 +331,7 @@ export function CloudAuthDialog({
 					{isSignedIn
 						? 'Boards, settings, and original media sync across your signed-in browsers and desktop apps.'
 						: remoteClient
-							? 'Connect this desktop app to your private Cloudflare Board workspace. Your token is saved in the OS keychain.'
+							? 'Sign in with your Passkey in the browser or enter your workspace password below.'
 							: authStatus && !authStatus.initialized
 								? 'Create your private workspace password to enable cloud sync across all your devices.'
 								: 'Sign in with a Passkey or password to sync your boards across devices.'}
@@ -336,18 +357,6 @@ export function CloudAuthDialog({
 
 				{!isSignedIn && remoteClient && (
 					<div className="x4-dlg-body">
-						<label className="x4-dlg-label">
-							<span>Cloud workspace URL</span>
-							<input
-								className="x4-input"
-								type="url"
-								value={endpointDraft}
-								onChange={(e) => setEndpointDraft(e.currentTarget.value)}
-								placeholder="https://board.orafacezar.workers.dev"
-								disabled={busy || Boolean(pairing)}
-							/>
-						</label>
-
 						{pairing ? (
 							<div className="x4-cloud-pair-box">
 								<div className="x4-cloud-pair-head">
@@ -365,16 +374,63 @@ export function CloudAuthDialog({
 								</div>
 							</div>
 						) : (
-							<button
-								className="x4-btn is-sm is-primary"
-								type="button"
-								disabled={busy || !endpointDraft.trim()}
-								onClick={() => void handleStartDesktopPairing()}
-							>
-								<ExternalLink size={14} />
-								{busy ? 'Starting sign-in…' : 'Sign in in browser'}
-							</button>
+							<>
+								<button
+									className="x4-btn is-sm is-primary"
+									type="button"
+									disabled={busy || !endpointDraft.trim()}
+									onClick={() => void handleStartDesktopPairing()}
+								>
+									<KeyRound size={14} />
+									{busy ? 'Opening browser…' : 'Continue with Passkey in browser'}
+								</button>
+
+								<form className="x4-dlg-fields" onSubmit={(e) => void handleDesktopPasswordLogin(e)}>
+									<label className="x4-dlg-label">
+										<span>Or sign in with password</span>
+										<input
+											className="x4-input"
+											type="password"
+											autoComplete="current-password"
+											value={password}
+											onChange={(e) => setPassword(e.currentTarget.value)}
+											placeholder="Workspace password"
+											disabled={busy}
+										/>
+									</label>
+									<button
+										className="x4-btn is-sm"
+										type="submit"
+										disabled={busy || !password || !endpointDraft.trim()}
+									>
+										{busy ? 'Signing in…' : 'Sign in with password'}
+									</button>
+								</form>
+							</>
 						)}
+
+						<div className="x4-cloud-server-foot">
+							{editingEndpoint ? (
+								<label className="x4-dlg-label">
+									<span>Cloud workspace URL</span>
+									<input
+										className="x4-input"
+										type="url"
+										value={endpointDraft}
+										onChange={(e) => setEndpointDraft(e.currentTarget.value)}
+										placeholder="https://board.orafacezar.workers.dev"
+										disabled={busy || Boolean(pairing)}
+									/>
+								</label>
+							) : (
+								<div className="x4-cloud-actions-row">
+									<small className="x4-dlg-note">Workspace: {endpointDraft.replace(/^https?:\/\//, '')}</small>
+									<button className="x4-btn is-xs" type="button" disabled={busy || Boolean(pairing)} onClick={() => setEditingEndpoint(true)}>
+										Change server
+									</button>
+								</div>
+							)}
+						</div>
 					</div>
 				)}
 

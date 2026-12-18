@@ -410,6 +410,7 @@ html.is-dark-board .x4-seg > .is-on { background: var(--x4-surface-3); }
 .x4-cloud-inline { display: flex; gap: 8px; align-items: center; }
 .x4-cloud-inline .x4-input { flex: 1; min-width: 0; padding: 7px 10px; font-size: 12px; }
 .x4-cloud-actions-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.x4-cloud-server-foot { padding-top: 8px; border-top: 1px solid var(--x4-line); }
 .x4-cloud-pair-box { display: grid; gap: 8px; margin-top: 12px; padding: 12px; border-radius: 12px; background: var(--x4-fill); font-size: 12px; }
 .x4-cloud-pair-head { display: flex; align-items: center; gap: 6px; font-size: 13px; }
 .x4-cloud-pair-box p { margin: 0; color: var(--x4-ink-2); }

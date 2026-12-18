@@ -427,7 +427,27 @@ async function handleAuth(
 		}
 	}
 
-	// --- Tauri Desktop Device Pairing ---
+	// --- Tauri Desktop Device Pairing & Direct Password Login ---
+	if (subpath === 'device/login' && request.method === 'POST') {
+		const origin = request.headers.get('Origin')
+		if (origin && origin !== url.origin && !ALLOWED_CROSS_ORIGINS.has(origin)) {
+			return jsonResponse({ error: 'Invalid login origin.' }, 403, cors)
+		}
+		const body = await request.json().catch(() => null) as {
+			password?: unknown
+			deviceName?: unknown
+		} | null
+		const password = typeof body?.password === 'string' ? body.password : ''
+		const deviceName = typeof body?.deviceName === 'string' ? body.deviceName : 'Board Desktop'
+		const result = await workspace.loginWithPassword(password, 'device', deviceName)
+		if (!result.ok) {
+			logEvent('auth.device_login_failed', { status: result.status })
+			return jsonResponse({ error: result.error }, result.status, cors)
+		}
+		logEvent('auth.device_login', { method: 'password', sessionId: result.session.id })
+		return jsonResponse({ authenticated: true, token: result.token, session: result.session }, 200, cors)
+	}
+
 	if (subpath === 'device/start' && request.method === 'POST') {
 		const body = await request.json().catch(() => null) as { deviceName?: unknown } | null
 		const deviceName = typeof body?.deviceName === 'string' ? body.deviceName : 'Board Desktop'
