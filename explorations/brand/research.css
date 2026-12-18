@@ -14,6 +14,11 @@ h1{font:550 clamp(52px,5.2vw,98px)/.99 Tight;letter-spacing:-.065em}
 .intro p{font-size:20px;margin-top:18px;max-width:58ch}
 .intro svg{width:70%;max-height:158px;justify-self:center;transform:rotate(-7deg)}
 .line{border-top:1px solid;padding:15px 0 22px}
+.proofs{display:grid;grid-template-columns:repeat(4,1fr);gap:24px;padding:26px;background:#242525;color:#fafaf8;margin-bottom:42px}
+.proofs img{height:290px;object-fit:contain;object-position:left center;margin:18px 0}
+.proofs p{margin:0;font-size:15px}
+@media(max-width:1000px){.proofs{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:680px){.proofs{grid-template-columns:1fr}}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:36px 24px;margin-bottom:42px}
 article{display:flex;flex-direction:column}
 figure{position:relative;margin:0;aspect-ratio:1.87;background:#e3e7ed;overflow:hidden}
