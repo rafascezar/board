@@ -5,7 +5,7 @@ import type { CSSProperties } from 'react'
 const PATHS = {
 	pen: '<path d="M14.5 4.5 8.5 10.5c-1.1 1.1-2 2.9-2.8 5.2-.3.9-.5 1.5-.7 2.3.8-.2 1.4-.4 2.3-.7 2.3-.8 4.1-1.7 5.2-2.8l6-6"/><path d="M7.5 13.5 10.5 16.5"/>',
 	marker: '<path d="m15 5 4 4"/><path d="M13.5 6.5 6 14l-1 5 5-1 7.5-7.5"/><path d="M4 21h7"/>',
-	highlighter: '<path d="m9 11-5 5v3h3l5-5"/><path d="m14 4 6 6-6 6-6-6z"/><path d="M14 21h7"/>',
+	highlighter: '<path d="M14.5 4.5 10.5 8.5M19.5 9.5 15.5 13.5"/><path d="M9.5 7.5 16.5 14.5 13.5 17.5 6.5 10.5z"/><path d="M7.5 11.5 4.5 18h4l4-1.5"/>',
 	arrow: '<path d="M5 19 19 5"/><path d="M10 5h9v9"/>',
 	eraser: '<path d="m7 21-4.3-4.3a1 1 0 0 1 0-1.4l9.6-9.6a1 1 0 0 1 1.4 0l5.6 5.6a1 1 0 0 1 0 1.4L13 21"/><path d="M22 21H7M5 11l9 9"/>',
 	line: '<path d="M5 19 19 5"/>',

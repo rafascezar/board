@@ -189,11 +189,12 @@ export function buildPenCursorCss(tool: PenToolId, hex: string): string {
 			`<circle cx="4.5" cy="22.8" r="3" fill="${color}" stroke="#ffffff" stroke-width="1.3"/>` +
 			`</svg>`
 	} else if (tool === 'highlight') {
-		hotX = 4
-		hotY = 24
+		hotX = 5
+		hotY = 22
 		svg = `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28">` +
-			`<path d="M15.5 4.5 23 12 12.5 22.5 5 15z" fill="#ffffff" stroke="#111111" stroke-width="1.8" stroke-linejoin="round"/>` +
-			`<path d="M5 15 12.5 22.5 8 24.5 3.5 20z" fill="${color}" stroke="#111111" stroke-width="1.4" stroke-linejoin="round"/>` +
+			`<path d="M17.5 4.5 12.5 9.5 18.5 15.5 23.5 10.5" fill="#ffffff" stroke="#111111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>` +
+			`<path d="M11.5 8.5 19.5 16.5 16 20 8 12z" fill="#ffffff" stroke="#111111" stroke-width="1.8" stroke-linejoin="round"/>` +
+			`<path d="M9 13 5.5 21h5l4.5-2z" fill="${color}" stroke="#111111" stroke-width="1.6" stroke-linejoin="round"/>` +
 			`</svg>`
 	} else {
 		hotX = 6
