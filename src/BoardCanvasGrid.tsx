@@ -161,7 +161,8 @@ export function CanvasMenu({ settings, dark, onChange, onDark, minimap, onMinima
 			<Button variant="ghost" size="icon" type="button" className="x4-canvas-trigger" aria-label="Canvas settings" title="Canvas settings"><SlidersHorizontal size={16} /></Button>
 		</Dropdown.Trigger>
 		<Dropdown.Portal>
-			<Dropdown.Content className="board-control-menu x4-canvas-panel" align="end" sideOffset={12} collisionPadding={10}>
+			{/* Align to the toolbar edge beyond the three trailing 32px actions and their gaps. */}
+			<Dropdown.Content className="board-control-menu x4-canvas-panel" align="end" alignOffset={-107} sideOffset={12} collisionPadding={14}>
 				<div className="x4-cp-row">
 					<span className="x4-cp-label">Mode</span>
 					<Seg title="Mode" current={dark} onPick={onDark} options={[

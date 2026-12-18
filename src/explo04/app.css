@@ -17,13 +17,16 @@
 	--x4-fill-2: rgb(17 17 17 / 8%);
 	--x4-on-ink: #fff;
 	--x4-ok: #1f9d55;
-	--x4-danger: #d4302b;
+	--x4-danger-solid: #d4302b;
+	--x4-danger: var(--x4-danger-solid);
 	--x4-float: 0 0 0 1px rgb(17 17 17 / 6%), 0 1px 2px rgb(17 17 17 / 4%), 0 10px 28px -12px rgb(17 17 17 / 16%);
 	--x4-pop: 0 0 0 1px rgb(17 17 17 / 7%), 0 2px 6px rgb(17 17 17 / 5%), 0 28px 60px -20px rgb(17 17 17 / 28%);
 	--x4-mono: ui-monospace, 'Cascadia Mono', 'SF Mono', 'JetBrains Mono', Consolas, monospace;
 }
 html.is-dark-board {
 	--x4-canvas: #0e0e0f;
+	--x4-danger: #ff8680;
+	--x4-pattern: rgb(255 255 255 / 16%);
 	--x4-surface: #1a1a1c;
 	--x4-surface-2: #151517;
 	--x4-surface-3: #232326;
@@ -347,16 +350,22 @@ html.is-dark-board {
 .x4-page-menu .board-page-row[data-current=true] { background: var(--x4-fill-2); font-weight: 550; }
 .x4-grip, .x4-chev { color: var(--x4-ink-3); }
 .x4-grip { cursor: grab; }
-.board-control-menu.x4-canvas-panel { width: min(326px, calc(100vw - 20px)); padding: 8px 16px; box-sizing: border-box; }
-.x4-canvas-panel .x4-cp-row { display: flex; align-items: center; justify-content: space-between; min-height: 46px; padding: 6px 0; gap: 8px; font-size: 13px; border-radius: 0; }
-.x4-cp-label, .x4-cp-bgs { display: flex; align-items: center; gap: 6px; }
-.x4-cp-bgs { padding: 6px 0; }
-.x4-canvas-panel .x4-cp-bgs .x4-cp-bg { flex: 1; flex-direction: column; gap: 5px; height: auto; min-width: 0; padding: 4px; font-size: 11px; color: var(--x4-ink-2); }
-.x4-cp-bg i { display: block; width: 100%; height: 36px; box-shadow: inset 0 0 0 1px var(--x4-line-2); border-radius: 8px; }
-.x4-cp-bg.is-on i { outline: 2px solid var(--x4-ink); outline-offset: 1px; }
-.x4-switch { display: flex; width: 34px; padding: 3px; box-sizing: border-box; border-radius: 99px; background: var(--x4-ink-4); }
-.x4-switch::before { content: ''; width: 16px; height: 16px; border-radius: 50%; background: var(--x4-surface); }
+.board-control-menu.x4-canvas-panel { width: min(320px, calc(100vw - 20px)); padding: 6px 16px 10px; box-sizing: border-box; border-radius: 16px; }
+.x4-canvas-panel .x4-seg > [role=menuitemradio] { min-height: 26px; }
+.x4-canvas-panel .x4-cp-row { display: flex; align-items: center; justify-content: space-between; height: auto; padding: 11px 0; gap: 10px; border-radius: 0; }
+.x4-canvas-panel > :not(:last-child) { border-bottom: 1px solid var(--x4-line); }
+.x4-cp-label { display: inline-flex; align-items: center; gap: 8px; color: var(--x4-ink-2); font-size: 12.5px; }
+.x4-cp-bgs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 12px 0; }
+.x4-canvas-panel .x4-cp-bgs .x4-cp-bg { flex-direction: column; gap: 6px; height: auto; min-width: 0; padding: 0; font-size: 11.5px; line-height: 1.4; color: var(--x4-ink-3); }
+.x4-canvas-panel .x4-cp-bgs .x4-cp-bg.is-on { color: var(--x4-ink); }
+.x4-cp-bg i { display: block; width: 100%; height: 44px; box-shadow: inset 0 0 0 1px var(--x4-line-2); border-radius: 10px; background-size: 8px 8px; }
+.x4-cp-bg i[data-pattern=dots] { background-image: radial-gradient(circle, var(--x4-pattern, rgb(0 0 0 / 16%)) .7px, transparent 1px); }
+.x4-cp-bg i[data-pattern=lines] { background-image: linear-gradient(var(--x4-pattern, #0002) 1px, transparent 1px), linear-gradient(90deg, var(--x4-pattern, #0002) 1px, transparent 1px); }
+.x4-cp-bg.is-on i { box-shadow: 0 0 0 2px var(--x4-surface), 0 0 0 3.5px var(--x4-ink); }
+.x4-switch { display: flex; flex: none; width: 30px; padding: 2px; box-sizing: border-box; border-radius: 99px; background: var(--x4-fill-2); }
+.x4-switch::before { content: ''; width: 14px; height: 14px; border-radius: 50%; background: var(--x4-surface); box-shadow: 0 1px 2px rgb(0 0 0 / 20%); }
 .x4-switch.is-on { background: var(--x4-ink); justify-content: flex-end; }
+.x4-switch.is-on::before { background: var(--x4-on-ink); }
 
 /* Dialogs, import status and notifications */
 [role=dialog].x4-dialog, .x4-license .license-card { width: min(460px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; box-sizing: border-box; border: 0; border-radius: 20px; padding: 22px; color: var(--x4-ink); background: var(--x4-surface); box-shadow: var(--x4-pop); font: 450 13px/1.45 var(--ds-font); }
@@ -373,7 +382,7 @@ html.is-dark-board {
 .x4-dlg-ft, .x4-license-ft, .x4-src, .x4-ln, .x4-prog-meta, .x4-toast, .x4-license-loading { display: flex; align-items: center; gap: 10px; }
 .x4-dlg-ft, .x4-license-ft { flex-wrap: wrap; justify-content: flex-end; margin-top: 20px; border-top: 1px solid var(--x4-line); padding-top: 16px; }
 .x4-dlg-note, .x4-license-ft > :first-child { flex: 1; font-size: 12px; color: var(--x4-ink-3); }
-.x4-btn.is-danger { background: var(--x4-danger); color: white; }
+.x4-btn.is-danger { background: var(--x4-danger-solid); color: white; }
 .x4-btn.is-danger:hover:not(:disabled) { filter: brightness(.9); }
 .x4-src { padding: 12px; border-radius: 12px; background: var(--x4-fill); }
 .x4-src-thumb, .x4-src-logo, .x4-ln-st { display: grid; place-items: center; flex: none; overflow: hidden; width: 40px; height: 40px; border-radius: 9px; background: var(--x4-surface); }
@@ -388,7 +397,11 @@ html.is-dark-board {
 @keyframes x4-scan { to { transform: translateX(185%); } }
 .x4-prog-meta { margin-top: 8px; justify-content: space-between; font-size: 12px; }
 .x4-ln-st { width: 18px; height: 18px; background: var(--x4-ok); color: white; }
-.x4-ln.is-warn .x4-ln-st { background: var(--x4-danger); }
+.x4-ln.is-warn .x4-ln-st { background: var(--x4-danger-solid); }
+.x4-ln > span:last-child, .x4-dlg-sub { overflow-wrap: anywhere; }
+html.is-dark-board .x4-input::placeholder { color: var(--x4-ink-3); opacity: 1; }
+html.is-dark-board :is(.x4-dialog, .x4-canvas-panel, .x4m-panel, .o4-panel, .x4-history-panel) { color-scheme: dark; }
+html.is-dark-board .x4-seg > .is-on { background: var(--x4-surface-3); }
 .x4-license-error { color: var(--x4-danger); }
 .x4-toasts { position: fixed; z-index: 3000; left: 50%; transform: translateX(-50%); bottom: 92px; display: grid; justify-items: center; gap: 8px; pointer-events: none; width: min(540px, 94vw); }
 .x4-toast { pointer-events: auto; max-width: 100%; box-sizing: border-box; padding: 8px 14px; min-height: 44px; background: var(--x4-ink); color: var(--x4-on-ink); font-size: 13px; border-radius: 22px; box-shadow: var(--x4-pop); }

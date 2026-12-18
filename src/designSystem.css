@@ -32,9 +32,9 @@
 	--ds-dark-border: rgb(255 255 255 / 11%);
 	--ds-dark-border-strong: rgb(255 255 255 / 22%);
 	--ds-dark-muted: rgb(255 255 255 / 9%);
-	--ds-dark-ink: #f4f4f5;
-	--ds-dark-ink-secondary: rgb(255 255 255 / 72%);
-	--ds-dark-ink-muted: rgb(255 255 255 / 50%);
+	--ds-dark-ink: #f3f3f1;
+	--ds-dark-ink-secondary: #c4c4c0;
+	--ds-dark-ink-muted: #8a8a86;
 
 	/* Functional accents */
 	--ds-spatial: #e92784;
@@ -2327,6 +2327,7 @@ body:has(.board-tidy-panel) .ui-dialog-overlay {
 	width: min(420px, calc(100vw - 28px));
 	padding: 24px;
 }
+.x4-dialog .sr-only,
 .board-action-dialog .sr-only {
 	position: absolute;
 	width: 1px;
