@@ -428,7 +428,7 @@ function LayersTab({ editor }: { editor: Editor }) {
 									</button>
 								) : null}
 								{row.container ? <span className="o4-gi" aria-hidden="true"><ShapeIcon shape={shape} /></span> : <Thumb editor={editor} shape={shape} />}
-								<span className="o4-nm">{getShapeSearchLabel(editor, shape)}</span>
+								<button type="button" className="o4-nm">{getShapeSearchLabel(editor, shape)}</button>
 								{row.container ? <span className="o4-n">{row.count}</span> : <span className="o4-meta">{typeTag(editor, shape)}</span>}
 								<RowActions editor={editor} shape={shape} readOnly={readOnly} />
 							</li>
@@ -496,7 +496,7 @@ function OutlineTab({ editor }: { editor: Editor }) {
 								{expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
 							</button>
 							<i className="o4-dot" style={dot ? { background: dot } : undefined} aria-hidden="true" />
-							<span className="o4-nm">{(shape.props as { name?: string }).name?.trim() || 'Frame'}</span>
+							<button type="button" className="o4-nm">{(shape.props as { name?: string }).name?.trim() || 'Frame'}</button>
 							<span className="o4-n">{count}</span>
 							<RowActions editor={editor} shape={shape} readOnly={readOnly} />
 						</li>
@@ -504,7 +504,7 @@ function OutlineTab({ editor }: { editor: Editor }) {
 							<li key={child.id} className={`o4-lrow${selectedSet.has(child.id) ? ' is-sel' : ''}${isHidden(child) ? ' is-hidden' : ''}${child.isLocked ? ' is-locked' : ''}`}
 								style={{ '--depth': 1 } as CSSProperties} onClick={(e) => clickRow(editor, child.id, e)}>
 								<Thumb editor={editor} shape={child} />
-								<span className="o4-nm">{getShapeSearchLabel(editor, child)}</span>
+								<button type="button" className="o4-nm">{getShapeSearchLabel(editor, child)}</button>
 								{isContainer(child) && <span className="o4-n">{childCount(child)}</span>}
 								<RowActions editor={editor} shape={child} readOnly={readOnly} />
 							</li>
@@ -516,7 +516,7 @@ function OutlineTab({ editor }: { editor: Editor }) {
 						title="Select everything that isn't in a frame">
 						<span className="o4-tw" aria-hidden="true" />
 						<span className="o4-ic" aria-hidden="true"><Image size={13} /></span>
-						<span className="o4-nm">Loose on the board</span>
+						<button type="button" className="o4-nm">Loose on the board</button>
 						<span className="o4-n">{data.loose.length}</span>
 					</li>
 				)}
@@ -529,7 +529,7 @@ function OutlineTab({ editor }: { editor: Editor }) {
 				<ul className="o4-tree">
 					<li className={`o4-vrow${active === 'overview' ? ' is-active' : ''}`} onClick={() => { goToViewpoint(editor, 'overview'); editor.focus() }}>
 						<OverviewThumb editor={editor} ids={viewpoints} />
-						<span className="o4-nm">Overview</span><kbd>0</kbd>
+						<button type="button" className="o4-nm">Overview</button><kbd>0</kbd>
 					</li>
 					{viewpoints.slice(0, MAX_VIEWPOINTS).map((id, i) => {
 						const shape = editor.getShape(id)
@@ -537,7 +537,7 @@ function OutlineTab({ editor }: { editor: Editor }) {
 						return (
 							<li key={id} className={`o4-vrow${active === id ? ' is-active' : ''}`} onClick={() => { goToViewpoint(editor, id); editor.focus() }}>
 								<ViewpointThumb editor={editor} frameId={id} />
-								<span className="o4-nm">{(shape.props as { name?: string }).name?.trim() || 'Frame'}</span><kbd>{i + 1}</kbd>
+								<button type="button" className="o4-nm">{(shape.props as { name?: string }).name?.trim() || 'Frame'}</button><kbd>{i + 1}</kbd>
 							</li>
 						)
 					})}
@@ -660,7 +660,7 @@ function SearchTab({ editor }: { editor: Editor }) {
 					return (
 						<li key={item.id} className={`o4-lrow${selectedSet.has(item.id) ? ' is-sel' : ''}`} onClick={(e) => clickRow(editor, item.id, e)}>
 							<Thumb editor={editor} shape={shape} />
-							<span className="o4-nm">{item.label}</span>
+							<button type="button" className="o4-nm">{item.label}</button>
 							<span className="o4-meta">{typeTag(editor, shape)}</span>
 						</li>
 					)
@@ -706,7 +706,7 @@ function SimilarTab({ editor }: { editor: Editor }) {
 						return (
 							<li key={idx} className="o4-lrow" onClick={() => { editor.select(...group.ids); editor.focus() }} title="Select this set">
 								{first ? <Thumb editor={editor} shape={first} /> : <span className="o4-ic" />}
-								<span className="o4-nm">{group.labels.slice(0, 2).join(', ')}</span>
+								<button type="button" className="o4-nm">{group.labels.slice(0, 2).join(', ')}</button>
 								<span className="o4-meta">{group.distance === 0 ? 'EXACT' : 'NEAR'} · {group.ids.length}</span>
 							</li>
 						)
@@ -725,7 +725,7 @@ function SimilarTab({ editor }: { editor: Editor }) {
 						return (
 							<li key={m.id} className={`o4-lrow${selectedSet.has(m.id) ? ' is-sel' : ''}`} onClick={(e) => clickRow(editor, m.id, e)}>
 								{shape ? <Thumb editor={editor} shape={shape} /> : <span className="o4-ic" />}
-								<span className="o4-nm">{m.label}</span>
+								<button type="button" className="o4-nm">{m.label}</button>
 								<span className="o4-meta">{m.similarity}%</span>
 							</li>
 						)

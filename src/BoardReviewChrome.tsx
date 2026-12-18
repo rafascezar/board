@@ -1,4 +1,22 @@
-import type { CSSProperties, ReactNode } from 'react'
+import { useRef, type CSSProperties, type ReactNode } from 'react'
+import type { Editor } from 'tldraw'
+
+// A transition between review stages must leave focus in the new dialog.
+export function useReviewFocus(editor: Editor) {
+	const opener = useRef<HTMLElement | null>(null)
+	return {
+		onOpenAutoFocus() {
+			const active = document.activeElement
+			opener.current = active instanceof HTMLButtonElement && !active.closest('[role="dialog"]') ? active : null
+		},
+		onCloseAutoFocus(event: Event) {
+			event.preventDefault()
+			if (document.querySelector('[role="dialog"][data-state="open"]')) return
+			if (opener.current?.isConnected && !opener.current.matches(':disabled')) opener.current.focus({ preventScroll: true })
+			else editor.focus()
+		},
+	}
+}
 
 /**
  * Shared chrome for the dark review stages (Cull, Compare, Video review, Compare takes):

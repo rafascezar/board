@@ -11,7 +11,7 @@ import {
 	type ReviewNote, type ReviewStroke,
 } from './boardVideoReview'
 import { openMediaReview } from './BoardCompare'
-import { ReviewIcon, ReviewKeys, ReviewRuler, ReviewSeg } from './BoardReviewChrome'
+import { useReviewFocus, ReviewIcon, ReviewKeys, ReviewRuler, ReviewSeg } from './BoardReviewChrome'
 
 /** Evenly spaced frames of a video, for timelines and scrub previews. */
 export function useFilmstrip(url: string | null, duration: number, count = 12) {
@@ -138,6 +138,7 @@ const k = (...keys: string[]) => <>{keys.map((key, i) => <kbd key={i}>{key}</kbd
 
 /** Video review (Explo_04 sb-review): dark stage, transport, filmstrip timeline, notes, marks, drawing, In / Out loop. */
 function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape }) {
+	const reviewFocus = useReviewFocus(editor)
 	const video = useRef<HTMLVideoElement>(null)
 	const player = useRef<HTMLDivElement>(null)
 	const timeline = useRef<HTMLDivElement>(null)
@@ -312,7 +313,7 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 	const totalFrames = frameAt(duration, fps)
 
 	return <Dialog open onOpenChange={open => { if (!open) close() }}>
-		<DialogContent className="x4r x4r-review" aria-describedby={undefined} onCloseAutoFocus={event => { event.preventDefault(); editor.focus() }}
+		<DialogContent className="x4r x4r-review" aria-describedby={undefined} {...reviewFocus}
 			onEscapeKeyDown={event => { if (noteTime !== null || drawing) { event.preventDefault(); cancelNote() } }}
 			onKeyDown={event => {
 				if (event.ctrlKey || event.metaKey || event.altKey || (event.target instanceof Element && event.target.closest('input:not([type="range"]), textarea'))) return

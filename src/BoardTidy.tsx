@@ -212,12 +212,21 @@ export function BoardTidyPanel({ editor, grid, onClose, onApply }: {
 
 	useEffect(() => {
 		const onKey = (event: KeyboardEvent) => {
-			if ((event.key !== 'Escape' && event.key !== 'Enter') || event.isComposing) return
-			if (document.querySelector('[data-radix-popper-content-wrapper]')) return
+			if (event.isComposing || !panel.current?.contains(event.target as Node)) return
+			if (event.key === 'Tab') {
+				const fields = panel.current.querySelectorAll<HTMLElement>('button:enabled, input:enabled')
+				const first = fields[0], last = fields[fields.length - 1]
+				if (event.target === (event.shiftKey ? first : last)) {
+					event.preventDefault()
+					const destination = event.shiftKey ? last : first
+					destination?.focus()
+				}
+				return
+			}
+			if (event.key !== 'Escape') return
 			event.preventDefault()
 			event.stopPropagation()
-			if (event.key === 'Escape') onClose()
-			else panel.current?.requestSubmit()
+			onClose()
 		}
 		window.addEventListener('keydown', onKey, true)
 		return () => window.removeEventListener('keydown', onKey, true)

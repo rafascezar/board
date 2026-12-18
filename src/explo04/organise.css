@@ -259,14 +259,16 @@ html.is-dark-board,
 .o4-lrow .o4-acts { display: none; flex: none; gap: 2px; color: var(--o4-ink-3); }
 .o4-lrow .o4-acts button { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: inherit; }
 .o4-lrow .o4-acts button:hover { background: var(--o4-fill-2); color: var(--o4-ink); }
+.o4-lrow:focus-within .o4-acts,
 .o4-lrow:hover .o4-acts,
 .o4-lrow.is-locked .o4-acts,
 .o4-lrow.is-hidden .o4-acts { display: inline-flex; }
+.o4-lrow:focus-within .o4-meta,
 .o4-lrow:hover .o4-meta,
 .o4-lrow.is-locked .o4-meta,
 .o4-lrow.is-hidden .o4-meta { display: none; }
 /* Locked/hidden rows keep only the toggle that is on. */
-.o4-lrow:not(:hover) .o4-acts button:not(.is-on) { display: none; }
+.o4-lrow:not(:hover):not(:focus-within) .o4-acts button:not(.is-on) { display: none; }
 .o4-lrow.is-hidden .o4-nm,
 .o4-lrow.is-hidden .o4-th,
 .o4-lrow.is-hidden .o4-ic,
@@ -516,3 +518,7 @@ html.is-dark-board,
 .o4-similar-menu .o4-r { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; padding-left: 12px; color: var(--o4-ink-3); font-size: 12px; }
 .o4-similar-menu .o4-pal { gap: 3px; }
 .o4-similar-menu .o4-pal i { width: 10px; height: 10px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 12%); }
+
+:is(.o4-lrow, .o4-vrow) button.o4-nm { padding: 0; text-align: left; border-radius: 4px; }
+.o4-lrow .o4-acts button { padding: 0; }
+.o4-panel .o4-lrow.is-sel button:focus-visible { outline-color: var(--o4-on-ink); }

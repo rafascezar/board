@@ -233,7 +233,7 @@
 	color: inherit;
 	cursor: pointer;
 }
-.board-canvas-controls button:hover { background: var(--board-lavender); }
+.board-canvas-controls button:where(:enabled):hover { background: var(--board-lavender); }
 .board-canvas-controls button:focus-visible,
 .board-page-trigger:focus-visible { outline: 2px solid #a077f2; outline-offset: 2px; }
 .board-canvas-controls button:disabled { opacity: .35; cursor: default; }

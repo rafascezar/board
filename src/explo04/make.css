@@ -15,7 +15,7 @@ button.x4m-ib {
 	background: transparent; color: var(--x4-ink-2); cursor: pointer;
 	transition: background-color 140ms ease, color 140ms ease;
 }
-button.x4m-ib:hover { background: var(--x4-fill); color: var(--x4-ink); }
+button.x4m-ib:enabled:hover { background: var(--x4-fill); color: var(--x4-ink); }
 button.x4m-ib[aria-pressed='true'], button.x4m-ib.is-on { background: var(--x4-ink); color: var(--x4-on-ink); }
 button.x4m-ib:disabled { color: var(--x4-ink-4); background: transparent; cursor: default; }
 .x4m-vsep { flex: none; width: 1px; height: 18px; margin: 0 4px; background: var(--x4-line-2); }
@@ -38,7 +38,7 @@ button.x4m-ib:disabled { color: var(--x4-ink-4); background: transparent; cursor
 	height: 26px; min-width: 0; min-height: 0; padding: 0 11px; border: 0; border-radius: 999px; background: transparent;
 	color: var(--x4-ink-3); font: inherit; font-size: 12.5px; font-weight: 500; letter-spacing: -.006em; white-space: nowrap; cursor: pointer;
 }
-.x4m-seg > button:hover { color: var(--x4-ink); background: transparent; }
+.x4m-seg > button:enabled:hover { color: var(--x4-ink); background: transparent; }
 .x4m-seg > button[aria-pressed='true'] { background: var(--x4-surface); color: var(--x4-ink); box-shadow: 0 0 0 1px var(--x4-line), 0 1px 2px rgb(0 0 0 / 6%); }
 html.is-dark-board .x4m-seg > button[aria-pressed='true'] { background: var(--x4-surface-3); }
 .x4m-stepper { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 999px; background: var(--x4-fill); }
@@ -46,7 +46,7 @@ html.is-dark-board .x4m-seg > button[aria-pressed='true'] { background: var(--x4
 	display: grid; place-items: center; width: 26px; height: 26px; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 50%;
 	background: transparent; color: var(--x4-ink-2); cursor: pointer;
 }
-.x4m-stepper > button:hover { background: var(--x4-surface); color: var(--x4-ink); }
+.x4m-stepper > button:enabled:hover { background: var(--x4-surface); color: var(--x4-ink); }
 .x4m-stepper > button:disabled { color: var(--x4-ink-4); background: transparent; cursor: default; }
 .x4m-stepper > input {
 	width: 34px; height: 26px; margin: 0; padding: 0; border: 0; outline: 0; background: transparent; box-shadow: none;
@@ -60,9 +60,9 @@ button.x4m-btn {
 	background: var(--x4-surface); box-shadow: inset 0 0 0 1px var(--x4-line-2); color: var(--x4-ink);
 	font: inherit; font-size: 12.5px; font-weight: 550; letter-spacing: -.006em; white-space: nowrap; cursor: pointer;
 }
-button.x4m-btn:hover { background: var(--x4-surface-2); }
+button.x4m-btn:enabled:hover { background: var(--x4-surface-2); }
 button.x4m-btn.is-primary { background: var(--x4-ink); color: var(--x4-on-ink); box-shadow: none; }
-button.x4m-btn.is-primary:hover { background: color-mix(in srgb, var(--x4-ink) 86%, var(--x4-surface)); }
+button.x4m-btn.is-primary:enabled:hover { background: color-mix(in srgb, var(--x4-ink) 86%, var(--x4-surface)); }
 button.x4m-btn:disabled { opacity: .45; cursor: default; }
 button.x4m-btn.is-primary kbd { background: rgb(255 255 255 / 14%); color: inherit; opacity: .75; }
 html.is-dark-board button.x4m-btn.is-primary kbd { background: rgb(0 0 0 / 10%); }
@@ -96,7 +96,7 @@ button.x4m-dot {
 	box-shadow: inset 0 0 0 1px rgb(0 0 0 / 10%); cursor: pointer;
 }
 html.is-dark-board button.x4m-dot { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 16%); }
-button.x4m-dot:hover::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--x4-line-2); }
+button.x4m-dot:enabled:hover::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--x4-line-2); }
 button.x4m-dot[aria-pressed='true']::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--x4-ink); }
 button.x4m-dot:focus-visible { outline: none; }
 button.x4m-dot:focus-visible::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--x4-ink); }
@@ -105,7 +105,7 @@ button.x4m-wt {
 	display: grid; place-items: center; flex: none; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 10px;
 	background: transparent; cursor: pointer;
 }
-button.x4m-wt:hover { background: var(--x4-fill); }
+button.x4m-wt:enabled:hover { background: var(--x4-fill); }
 button.x4m-wt[aria-pressed='true'] { background: var(--x4-fill-2); }
 button.x4m-wt i { display: block; width: 16px; border-radius: 9px; background: var(--x4-ink); }
 .x4m-lbl {

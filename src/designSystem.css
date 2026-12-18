@@ -668,8 +668,8 @@ body,
 	color: var(--ds-ink-secondary);
 	transition: background-color 140ms ease, color 140ms ease;
 }
-.board-selection-controls button:hover,
-.board-view-controls button:hover {
+.board-selection-controls button:enabled:hover,
+.board-view-controls button:enabled:hover {
 	background: var(--ds-surface-muted);
 	color: var(--ds-ink);
 }

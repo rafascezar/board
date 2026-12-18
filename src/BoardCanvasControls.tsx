@@ -208,6 +208,12 @@ function ArrangeMenu({ editor, grid, setGrid }: { editor: Editor; grid: GridSett
 	const multiple = ids.length > 1
 	const [open, setOpen] = useState(false)
 
+	const arrangeTrigger = useRef<HTMLButtonElement>(null)
+	function closeTidy() {
+		setOpen(false)
+		arrangeTrigger.current?.focus({ preventScroll: true })
+	}
+
 	function action(label: string, run: () => void, enabled = multiple, keys: string[] = [], icon?: React.ReactNode) {
 		return <Dropdown.Item key={label} disabled={!enabled} onSelect={() => {
 			editor.markHistoryStoppingPoint(label)
@@ -216,10 +222,10 @@ function ArrangeMenu({ editor, grid, setGrid }: { editor: Editor; grid: GridSett
 	}
 
 	return <><Dropdown.Root modal={false}>
-		<Dropdown.Trigger className="board-arrange" aria-label="Arrange" data-panel={open ? 'open' : undefined}>Arrange <ChevronDown className="board-arrange-chev" size={12} /></Dropdown.Trigger>
+		<Dropdown.Trigger ref={arrangeTrigger} className="board-arrange" aria-label="Arrange" data-panel={open ? 'open' : undefined}>Arrange <ChevronDown className="board-arrange-chev" size={12} /></Dropdown.Trigger>
 		<Dropdown.Portal>
 			<Dropdown.Content className="board-control-menu board-arrange-menu board-arrange-explo x4m-menu" align="start" alignOffset={-38} sideOffset={12}
-				collisionPadding={10} onCloseAutoFocus={event => { event.preventDefault(); editor.focus() }}>
+				collisionPadding={10} onCloseAutoFocus={event => { if (open) event.preventDefault() }}>
 				<Dropdown.Label className="x4m-msec">Align &amp; distribute</Dropdown.Label>
 				<Dropdown.Group className="x4m-mrow" aria-label="Align">
 					{alignments.map(([direction, name], index) => <Fragment key={direction}>
@@ -266,8 +272,8 @@ function ArrangeMenu({ editor, grid, setGrid }: { editor: Editor; grid: GridSett
 			</Dropdown.Content>
 		</Dropdown.Portal>
 	</Dropdown.Root>
-	{open && <BoardTidyPanel editor={editor} grid={grid} onClose={() => setOpen(false)}
-		onApply={next => { setGrid(next); setOpen(false) }} />}</>
+	{open && <BoardTidyPanel editor={editor} grid={grid} onClose={closeTidy}
+		onApply={next => { setGrid(next); closeTidy() }} />}</>
 }
 
 function ImageCropControls({ editor }: { editor: Editor }) {
@@ -808,7 +814,9 @@ export function BoardCanvasControls({
 
 			if (readOnly || !editor.getInstanceState().isFocused || !editor.isIn('select.idle')) return
 
-			if (!mod && !event.altKey && !event.shiftKey && event.key === 'Tab' && editor.getSelectedShapeIds().length > 0) {
+			// Keep Tab-to-rename on the canvas without stealing navigation from controls.
+			if (event.key === 'Tab' && targetEl?.closest('button, a, input, [role="tab"], [role="switch"], [role="slider"]')) return
+			if (!readOnly && !mod && !event.altKey && !event.shiftKey && event.key === 'Tab' && editor.getSelectedShapeIds().length > 0) {
 				event.preventDefault()
 				event.stopPropagation()
 				setRenameOpen(true)

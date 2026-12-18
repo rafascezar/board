@@ -9,7 +9,7 @@ import { reviewingVideoAtom } from './boardMediaState'
 import { grabVideoStillToCanvas } from './boardPowerTools'
 import { formatShortTimecode, formatSmpte, frameAt, getReview } from './boardVideoReview'
 import { useFilmstrip, useMeasuredFps } from './BoardVideoReviewWorkspace'
-import { ReviewIcon, ReviewKeys, ReviewRuler as Ruler, ReviewSeg, ReviewSwitch, type ReviewIconName } from './BoardReviewChrome'
+import { useReviewFocus, ReviewIcon, ReviewKeys, ReviewRuler as Ruler, ReviewSeg, ReviewSwitch, type ReviewIconName } from './BoardReviewChrome'
 
 /**
  * The image review stages (Explo_04 sb-cull, sb-compare, sb-takes): dark, full screen, capsule chrome.
@@ -120,12 +120,13 @@ const stopKeys = (event: { preventDefault: () => void; stopPropagation: () => vo
 const isField = (target: EventTarget | null) => target instanceof HTMLElement && !!target.closest('input:not([type="range"]), textarea, select, [contenteditable="true"]')
 
 export function BoardCompare({ editor, review, onClose }: { editor: Editor; review: MediaReview; onClose: () => void }) {
+	const reviewFocus = useReviewFocus(editor)
 	const { items } = review
 	const takes = review.kind === 'compare' && items.length >= 2 && items.every(item => item.type === 'video')
 	const kind = review.kind === 'cull' ? 'cull' : takes ? 'takes' : 'compare'
 	return <Dialog open onOpenChange={open => { if (!open) onClose() }}>
 		<DialogContent className={`x4r x4r-${kind}`} data-review={kind} aria-describedby={undefined}
-			onCloseAutoFocus={event => { event.preventDefault(); editor.focus() }}>
+			{...reviewFocus}>
 			{kind === 'cull' ? <Cull editor={editor} items={items} onClose={onClose} />
 				: kind === 'takes' ? <Takes editor={editor} items={items as TLVideoShape[]} onClose={onClose} />
 					: <Compare editor={editor} items={items} onClose={onClose} />}

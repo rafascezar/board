@@ -566,10 +566,12 @@ Rechecked the annotated Arrange reference against Live App Review. The developme
 
 The desktop review above establishes coverage, not exact parity. Keep each pass open until its live states have been compared with the references.
 
-1. [x] Compare shared desktop typography, spacing, icon sizes and component dimensions at 1512 ? 982. See measured scope below.
-2. [ ] Exercise hover, active, disabled and keyboard focus states, including shortcuts and dismissal.
+1. [x] Compare shared desktop typography, spacing, icon sizes and component dimensions at 1512 × 982. See measured scope below.
+2. [x] Exercise hover, active, disabled and keyboard focus states, including shortcuts and dismissal.
 3. [ ] Compare every panel and dialog in dark mode, including nested menus and error states.
 4. [ ] Verify drawing, arrows, frames and advanced media interactions with generated fixtures.
 5. [ ] Check responsive layouts, physical phones and packaged native desktop windows.
 
-**Pass 1 ? Shared desktop controls.** Chrome with generated media, 1512 ? 982. The Boards heading (40 px, weight 500) and Layers panel (340 ? 902) matched. Corrected and remeasured dock glyphs (18 px), header and Layers action glyphs (17 px), page trigger (13 px, weight 500), Pages menu (260 px wide), Arrange (272 ? 468 with 34 ? 30 alignment buttons), Tidy (340 ? 415 with 14 px heading), and video transport (1080 ? 40 with 16 px to Notes). Production build passed. Measurements cover these shared controls, not every icon path, content variation or state. Next is interaction-state verification.
+**Pass 1 · Shared desktop controls.** Chrome with generated media, 1512 × 982. The Boards heading (40 px, weight 500) and Layers panel (340 × 902) matched. Corrected and remeasured dock glyphs (18 px), header and Layers action glyphs (17 px), page trigger (13 px, weight 500), Pages menu (260 px wide), Arrange (272 × 468 with 34 × 30 alignment buttons), Tidy (340 × 415 with 14 px heading), and video transport (1080 × 40 with 16 px to Notes). Production build passed. Measurements cover these shared controls, not every icon path, content variation or state.
+
+**Pass 2 · Desktop interaction states.** Tested in isolated Chrome at 1512 × 982 with generated images. Verified Pen hover, press and selection, disabled Undo/Redo and distribution controls, keyboard switching of canvas mode, Layers action navigation and lock/unlock, canvas Tab rename, and Escape focus return from Arrange, Compare and Cull. In Tidy, Enter activates the focused layout, Tab wraps both ways and Escape closes the nested sort menu before the panel. Production build passed. This covers the tested desktop paths. The full dark-mode pass is next.
