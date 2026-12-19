@@ -2001,11 +2001,41 @@ html.is-dark-board .board-stroke-options button.board-stroke-color > span {
 	flex-direction: column;
 	align-items: stretch;
 	gap: 2px;
-	max-height: min(40%, 240px);
+	max-height: min(44%, 220px);
 	overflow-y: auto;
 	overscroll-behavior: contain;
+	color-scheme: dark;
+	scrollbar-width: thin;
+	scrollbar-color: rgb(255 255 255 / 24%) transparent;
 	font-family: var(--ds-font);
 }
+.board-video-marks::-webkit-scrollbar { width: 5px; }
+.board-video-marks::-webkit-scrollbar-track { background: transparent; }
+.board-video-marks::-webkit-scrollbar-thumb { background: rgb(255 255 255 / 24%); border-radius: 999px; }
+.board-video-notes-pill {
+	position: absolute;
+	left: 10px;
+	bottom: 10px;
+	z-index: 3;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 28px;
+	padding: 0 10px 0 5px;
+	border: 1px solid rgb(255 255 255 / 12%);
+	border-radius: 999px;
+	background: rgb(16 16 18 / 82%);
+	-webkit-backdrop-filter: blur(12px);
+	backdrop-filter: blur(12px);
+	color: #f3f3f1;
+	font-family: var(--ds-font);
+	font-size: 11.5px;
+	font-weight: 500;
+	pointer-events: auto;
+	cursor: pointer;
+	box-shadow: 0 6px 18px rgb(0 0 0 / 28%);
+}
+.board-video-notes-pill:hover { background: rgb(24 24 28 / 92%); }
 .board-video-mark {
 	display: flex;
 	align-items: center;

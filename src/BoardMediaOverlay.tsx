@@ -685,22 +685,38 @@ function VideoControl({
 				</form>
 			)}
 			{!playing && !composing && review.notes.length > 0 && (selected || reviewing || noteHere) && (
-				<div className="board-video-note board-video-marks" role="list" aria-label="Video marks"
-					onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()} onWheel={e => e.stopPropagation()}>
-					{review.notes.map((note, index) => (selected || reviewing || noteHere?.id === note.id) && (
-						<div key={note.id} className="board-video-mark" role="listitem" aria-current={noteHere?.id === note.id}
-							data-done={note.done || undefined}>
-							<button type="button" className="board-video-jump" onClick={() => jumpToMark(note)} title={note.text || 'Drawing'}>
-								<span className="board-video-note-n">{index + 1}</span>
-								<span className="board-video-note-text">{note.text || 'Drawing'}</span>
-								<span className="board-video-note-tc">{formatTimecode(note.t, fpsRef.current)}</span>
-							</button>
-							<button type="button" aria-label={note.done ? 'Reopen note' : 'Resolve note'} title={note.done ? 'Reopen' : 'Resolve'}
-								onClick={() => toggleNoteDone(editor, shape, note.id)}><Check size={12} /></button>
-							<button type="button" aria-label="Delete note" title="Delete note" onClick={() => deleteNote(editor, shape, note.id)}><Trash2 size={12} /></button>
-						</div>
-					))}
-				</div>
+				(bounds.width < 380 || bounds.height < 240) ? (
+					<button
+						type="button"
+						className="board-video-notes-pill"
+						title="Open video review notes"
+						onPointerDown={e => e.stopPropagation()}
+						onClick={e => {
+							e.stopPropagation()
+							reviewingVideoAtom.set({ editor, id: shape.id })
+						}}
+					>
+						<span className="board-video-note-n">{review.notes.length}</span>
+						<span>{review.notes.length === 1 ? 'note' : 'notes'}</span>
+					</button>
+				) : (
+					<div className="board-video-note board-video-marks" role="list" aria-label="Video marks"
+						onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()} onWheel={e => e.stopPropagation()}>
+						{review.notes.map((note, index) => (selected || reviewing || noteHere?.id === note.id) && (
+							<div key={note.id} className="board-video-mark" role="listitem" aria-current={noteHere?.id === note.id}
+								data-done={note.done || undefined}>
+								<button type="button" className="board-video-jump" onClick={() => jumpToMark(note)} title={note.text || 'Drawing'}>
+									<span className="board-video-note-n">{index + 1}</span>
+									<span className="board-video-note-text">{note.text || 'Drawing'}</span>
+									<span className="board-video-note-tc">{formatTimecode(note.t, fpsRef.current)}</span>
+								</button>
+								<button type="button" aria-label={note.done ? 'Reopen note' : 'Resolve note'} title={note.done ? 'Reopen' : 'Resolve'}
+									onClick={() => toggleNoteDone(editor, shape, note.id)}><Check size={12} /></button>
+								<button type="button" aria-label="Delete note" title="Delete note" onClick={() => deleteNote(editor, shape, note.id)}><Trash2 size={12} /></button>
+							</div>
+						))}
+					</div>
+				)
 			)}
 			{!playing && (
 				<button
