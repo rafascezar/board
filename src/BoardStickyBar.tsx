@@ -101,23 +101,34 @@ export function BoardStickyBar({ editor }: { editor: Editor }) {
 	const [openPop, setOpenPop] = useState<PopoverKind>(null)
 	const [authorInput, setAuthorInput] = useState(() => getStickyAuthorName())
 
+	const selectedKey = useValue(
+		'board selected sticky key',
+		() => {
+			if (editor.getIsReadonly()) return ''
+			const selected = editor.getSelectedShapes()
+			if (!selected.length || !selected.every((s) => s.type === 'note')) return ''
+			if (selected.some((s) => editor.isShapeOrAncestorLocked(s))) return ''
+			return selected.map((s) => s.id).join(',')
+		},
+		[editor],
+	)
 	const notes = useValue(
 		'board selected sticky notes',
 		() => {
-			if (editor.getIsReadonly()) return [] as TLNoteShape[]
-			const selected = editor.getSelectedShapes()
-			if (!selected.length || !selected.every((s) => s.type === 'note')) return [] as TLNoteShape[]
-			if (selected.some((s) => editor.isShapeOrAncestorLocked(s))) return [] as TLNoteShape[]
-			return selected as TLNoteShape[]
+			if (!selectedKey) return [] as TLNoteShape[]
+			return selectedKey
+				.split(',')
+				.map((id) => editor.getShape(id as TLNoteShape['id']))
+				.filter((s): s is TLNoteShape => s?.type === 'note')
 		},
-		[editor],
+		[editor, selectedKey],
 	)
 
 	const singleNote = notes.length === 1 ? notes[0] : null
 	const isEditing = useValue('board editing sticky', () => {
 		const id = editor.getEditingShapeId()
-		return Boolean(id && notes.some((n) => n.id === id))
-	}, [editor, notes])
+		return Boolean(id && selectedKey && selectedKey.split(',').includes(id))
+	}, [editor, selectedKey])
 
 	const interacting = useValue(
 		'board sticky interacting',
@@ -159,38 +170,41 @@ export function BoardStickyBar({ editor }: { editor: Editor }) {
 	const screenRect = useValue(
 		'board sticky screen rect',
 		() => {
-			if (!notes.length || interacting) return null
+			if (!selectedKey || interacting) return null
 			const pageBounds = editor.getSelectionRotatedPageBounds() ?? editor.getSelectionPageBounds()
 			if (!pageBounds) return null
 			const tl = editor.pageToViewport({ x: pageBounds.minX, y: pageBounds.minY })
 			const br = editor.pageToViewport({ x: pageBounds.maxX, y: pageBounds.maxY })
 			return {
-				left: Math.min(tl.x, br.x),
-				right: Math.max(tl.x, br.x),
-				top: Math.min(tl.y, br.y),
-				bottom: Math.max(tl.y, br.y),
-				cx: (tl.x + br.x) / 2,
-				cy: (tl.y + br.y) / 2,
-				w: Math.abs(br.x - tl.x),
-				h: Math.abs(br.y - tl.y),
+				left: Math.round(Math.min(tl.x, br.x)),
+				right: Math.round(Math.max(tl.x, br.x)),
+				top: Math.round(Math.min(tl.y, br.y)),
+				bottom: Math.round(Math.max(tl.y, br.y)),
+				cx: Math.round((tl.x + br.x) / 2),
+				cy: Math.round((tl.y + br.y) / 2),
+				w: Math.round(Math.abs(br.x - tl.x)),
+				h: Math.round(Math.abs(br.y - tl.y)),
 			}
 		},
-		[editor, notes, interacting],
+		[editor, selectedKey, interacting],
 	)
 
-	// Keep bar clamped inside viewport
+	// Keep bar clamped inside viewport — only update state when rounded coordinates actually change.
 	const [barPos, setBarPos] = useState<{ left: number; top: number } | null>(null)
 	useLayoutEffect(() => {
-		if (!screenRect) { setBarPos(null); return }
+		if (!screenRect) {
+			setBarPos((prev) => (prev === null ? prev : null))
+			return
+		}
 		const el = barRef.current
 		const bw = el?.offsetWidth || 380
 		const bh = el?.offsetHeight || 44
 		const vw = window.innerWidth
-		const left = Math.max(12 + bw / 2, Math.min(vw - 12 - bw / 2, screenRect.cx))
+		const left = Math.round(Math.max(12 + bw / 2, Math.min(vw - 12 - bw / 2, screenRect.cx)))
 		const aboveTop = screenRect.top - bh - 26
-		const top = aboveTop >= 68 ? aboveTop : Math.min(window.innerHeight - bh - 80, screenRect.bottom + 26)
-		setBarPos({ left, top })
-	}, [screenRect, openPop])
+		const top = Math.round(aboveTop >= 68 ? aboveTop : Math.min(window.innerHeight - bh - 80, screenRect.bottom + 26))
+		setBarPos((prev) => (prev && prev.left === left && prev.top === top ? prev : { left, top }))
+	}, [screenRect?.cx, screenRect?.top, screenRect?.bottom, openPop])
 
 	if (!notes.length || !screenRect) return null
 
@@ -599,15 +613,26 @@ export function BoardStickyDockBar({ editor }: { editor: Editor }) {
 
 /** Compact floating bar above a selected Sticky Stack pad: change pad color or delete. */
 export function BoardStickyStackBar({ editor }: { editor: Editor }) {
+	const stackKey = useValue(
+		'board selected sticky stack key',
+		() => {
+			if (editor.getIsReadonly()) return ''
+			const selected = editor.getSelectedShapes()
+			if (!selected.length || !selected.every((s) => s.type === 'board-sticky-stack')) return ''
+			return selected.map((s) => s.id).join(',')
+		},
+		[editor],
+	)
 	const stacks = useValue(
 		'board selected sticky stacks',
 		() => {
-			if (editor.getIsReadonly()) return [] as BoardStickyStackShape[]
-			const selected = editor.getSelectedShapes()
-			if (!selected.length || !selected.every((s) => s.type === 'board-sticky-stack')) return [] as BoardStickyStackShape[]
-			return selected as unknown as BoardStickyStackShape[]
+			if (!stackKey) return [] as BoardStickyStackShape[]
+			return stackKey
+				.split(',')
+				.map((id) => editor.getShape(id as BoardStickyStackShape['id']))
+				.filter((s): s is BoardStickyStackShape => s?.type === 'board-sticky-stack')
 		},
-		[editor],
+		[editor, stackKey],
 	)
 	const interacting = useValue(
 		'board stack interacting',
@@ -617,14 +642,14 @@ export function BoardStickyStackBar({ editor }: { editor: Editor }) {
 	const rect = useValue(
 		'board stack screen rect',
 		() => {
-			if (!stacks.length || interacting) return null
+			if (!stackKey || interacting) return null
 			const bounds = editor.getSelectionRotatedPageBounds() ?? editor.getSelectionPageBounds()
 			if (!bounds) return null
 			const tl = editor.pageToViewport({ x: bounds.minX, y: bounds.minY })
 			const br = editor.pageToViewport({ x: bounds.maxX, y: bounds.maxY })
-			return { cx: (tl.x + br.x) / 2, top: Math.min(tl.y, br.y), bottom: Math.max(tl.y, br.y) }
+			return { cx: Math.round((tl.x + br.x) / 2), top: Math.round(Math.min(tl.y, br.y)), bottom: Math.round(Math.max(tl.y, br.y)) }
 		},
-		[editor, stacks, interacting],
+		[editor, stackKey, interacting],
 	)
 
 	if (!stacks.length || !rect) return null
