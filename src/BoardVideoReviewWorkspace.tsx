@@ -149,9 +149,26 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 	const [exporting, setExporting] = useState(false)
 	useEffect(() => () => gifExport.current?.abort(), [])
 	const timeRef = useRef(getSavedVideoTime(shape))
-	const [url, setUrl] = useState<string | null>(null)
-	const [duration, setDuration] = useState(0)
-	const [size, setSize] = useState<{ w: number; h: number } | null>(null)
+	const assetId = shape.props.assetId
+	const initialCanvasSnap = useMemo(() => {
+		const el = document.querySelector(`[data-shape-id="${shape.id}"] video`) as HTMLVideoElement | null
+		let poster: string | undefined
+		if (el && el.readyState >= 2 && el.videoWidth && el.videoHeight) {
+			try {
+				const c = document.createElement('canvas')
+				c.width = el.videoWidth
+				c.height = el.videoHeight
+				c.getContext('2d')?.drawImage(el, 0, 0, c.width, c.height)
+				poster = c.toDataURL('image/jpeg', 0.85)
+			} catch { /* cross-origin */ }
+		}
+		const assetSrc = assetId ? (editor.getAsset(assetId)?.props as { src?: string | null } | undefined)?.src : null
+		const directSrc = el?.currentSrc || el?.src || (assetSrc && /^(blob:|data:|https?:|\/)/.test(assetSrc) ? assetSrc : null)
+		return { poster, directSrc: directSrc || null, duration: el && Number.isFinite(el.duration) && el.duration > 0 ? el.duration : 0, size: el && el.videoWidth ? { w: el.videoWidth, h: el.videoHeight } : null }
+	}, [editor, shape.id, assetId])
+	const [url, setUrl] = useState<string | null>(initialCanvasSnap.directSrc)
+	const [duration, setDuration] = useState(initialCanvasSnap.duration)
+	const [size, setSize] = useState<{ w: number; h: number } | null>(initialCanvasSnap.size)
 	const [time, setTime] = useState(timeRef.current)
 	const [playing, setPlaying] = useState(false)
 	const [unavailable, setUnavailable] = useState(false)
@@ -195,7 +212,6 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 		: undefined
 	const filmstrip = useFilmstrip(url, duration, 18)
 	const thumbs = useFrameThumbs(url, useMemo(() => review.notes.map(note => note.t), [review.notes]))
-	const assetId = shape.props.assetId
 	const name = getShapeSearchLabel(editor, shape)
 	const others = useValue('board other takes', () => editor.getCurrentPageShapes()
 		.filter((other): other is TLVideoShape => other.type === 'video' && other.id !== shape.id), [editor, shape.id])
@@ -439,7 +455,7 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 
 			<section className="x4r-review-main" aria-label="Video and timeline">
 				<div className="x4r-player" ref={player} onClick={event => { if (!drawing && event.target === event.currentTarget.querySelector('video')) togglePlay() }}>
-					{url ? <video ref={video} src={url} playsInline preload="auto"
+					{url ? <video ref={video} src={url} poster={initialCanvasSnap.poster} playsInline preload="auto"
 						onLoadedMetadata={event => {
 							const clip = event.currentTarget
 							if (clip.videoWidth) setSize({ w: clip.videoWidth, h: clip.videoHeight })
