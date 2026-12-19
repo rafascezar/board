@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Editor } from 'tldraw'
 
 // A transition between review stages must leave focus in the new dialog.
@@ -74,36 +74,22 @@ export function ReviewIcon({ name, size = 16, className }: { name: ReviewIconNam
 	</svg>
 }
 
-const DIM_STORAGE_KEY = 'board.review.dimOverride'
+const STAGE_THEME_KEY = 'board.review.stageTheme'
 
-/** Follows the board's Light/Dark theme by default, with a per-session Dim Stage override toggle. */
+/** Darkroom by default for review stages, with a persistent Light/Dark toggle saved in localStorage. */
 export function useReviewStageTheme() {
-	const [boardDark, setBoardDark] = useState(() => document.documentElement.classList.contains('is-dark-board'))
-	const [override, setOverride] = useState<'dark' | 'light' | null>(() => {
+	const [theme, setTheme] = useState<'dark' | 'light'>(() => {
 		try {
-			const saved = sessionStorage.getItem(DIM_STORAGE_KEY)
-			return saved === 'dark' || saved === 'light' ? saved : null
-		} catch { return null }
+			return localStorage.getItem(STAGE_THEME_KEY) === 'light' ? 'light' : 'dark'
+		} catch { return 'dark' }
 	})
-	useEffect(() => {
-		const el = document.documentElement
-		const sync = () => setBoardDark(el.classList.contains('is-dark-board'))
-		sync()
-		const observer = new MutationObserver(sync)
-		observer.observe(el, { attributes: true, attributeFilter: ['class'] })
-		return () => observer.disconnect()
-	}, [])
-	const isDark = override ? override === 'dark' : boardDark
+	const isDark = theme === 'dark'
 	const toggle = () => {
 		const next: 'dark' | 'light' = isDark ? 'light' : 'dark'
-		const nextOverride = (next === 'dark') === boardDark ? null : next
-		setOverride(nextOverride)
-		try {
-			if (nextOverride) sessionStorage.setItem(DIM_STORAGE_KEY, nextOverride)
-			else sessionStorage.removeItem(DIM_STORAGE_KEY)
-		} catch { /* ignore */ }
+		setTheme(next)
+		try { localStorage.setItem(STAGE_THEME_KEY, next) } catch { /* ignore */ }
 	}
-	return { theme: isDark ? 'dark' as const : 'light' as const, isDark, toggle }
+	return { theme, isDark, toggle }
 }
 
 export function ReviewDimToggle({ isDark, onToggle }: { isDark: boolean; onToggle: () => void }) {
