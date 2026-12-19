@@ -162,7 +162,7 @@ function hitTestReviewStroke(raw: ReviewStroke, px: number, py: number, w: numbe
 function translateReviewStroke(raw: ReviewStroke, dx: number, dy: number): RichReviewStroke | null {
 	const s = normalizeReviewStroke(raw)
 	if (!s) return null
-	const points = s.points.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy }))
+	const points = s.points.map((p) => (p.p !== undefined ? { x: p.x + dx, y: p.y + dy, p: p.p } : { x: p.x + dx, y: p.y + dy }))
 	let shape: ReviewSnappedShape | undefined = s.shape
 	if (shape) {
 		if (shape.kind === 'line' || shape.kind === 'arrow') {
@@ -173,7 +173,14 @@ function translateReviewStroke(raw: ReviewStroke, dx: number, dy: number): RichR
 			shape = { ...shape, x: shape.x + dx, y: shape.y + dy }
 		}
 	}
-	return { ...s, points, ...(shape ? { shape } : {}) }
+	return {
+		tool: s.tool,
+		color: s.color,
+		weight: s.weight,
+		...(typeof s.thickness === 'number' && Number.isFinite(s.thickness) ? { thickness: s.thickness } : {}),
+		points,
+		...(shape ? { shape } : {}),
+	}
 }
 
 export function BoardReviewDrawing({
@@ -521,7 +528,10 @@ export function BoardReviewDrawing({
 						setIsDraggingStroke(false)
 						if (Math.abs(drag.dx) > 0.0005 || Math.abs(drag.dy) > 0.0005) {
 							const moved = translateReviewStroke(drag.orig, drag.dx, drag.dy)
-							if (moved) onMoveStroke?.(drag.index, moved)
+							if (moved) {
+								strokesRef.current = strokesRef.current.map((s, i) => (i === drag.index ? moved : s))
+								onMoveStroke?.(drag.index, moved)
+							}
 						}
 						render()
 						return

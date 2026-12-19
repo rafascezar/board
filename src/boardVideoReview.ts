@@ -33,9 +33,9 @@ export function normalizeReviewStroke(stroke: ReviewStroke): RichReviewStroke | 
 			tool: stroke.tool === 'highlight' || stroke.tool === 'arrow' ? stroke.tool : 'draw',
 			color: typeof stroke.color === 'string' && stroke.color ? stroke.color : '#e5484d',
 			weight: stroke.weight === 's' || stroke.weight === 'l' ? stroke.weight : 'm',
-			thickness: typeof stroke.thickness === 'number' && Number.isFinite(stroke.thickness) ? stroke.thickness : undefined,
+			...(typeof stroke.thickness === 'number' && Number.isFinite(stroke.thickness) ? { thickness: stroke.thickness } : {}),
 			points: stroke.points,
-			shape: stroke.shape,
+			...(stroke.shape ? { shape: stroke.shape } : {}),
 		}
 	}
 	return null
@@ -52,7 +52,13 @@ export function getReview(shape: TLShape | undefined | null): VideoReview {
 	const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null)
 	const notes = Array.isArray(raw.notes)
 		? raw.notes.filter((n): n is ReviewNote => !!n && typeof n.id === 'string' && typeof n.text === 'string' && num(n.t) !== null)
-			.map(n => (n.out !== undefined && !(num(n.out) !== null && n.out! > n.t) ? { ...n, out: undefined } : n))
+			.map(n => {
+				if (n.out !== undefined && !(num(n.out) !== null && n.out! > n.t)) {
+					const { out: _drop, ...rest } = n
+					return rest
+				}
+				return n
+			})
 		: []
 	return { in: num(raw.in), out: num(raw.out), notes: [...notes].sort((a, b) => a.t - b.t) }
 }
