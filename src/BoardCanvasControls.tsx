@@ -994,7 +994,7 @@ export function BoardCanvasControls({
 					{id === 'draw'
 						? <MakeIcon name={activeTool === 'highlight' ? 'highlighter' : activeTool === 'eraser' ? 'eraser' : 'pen'} size={18} />
 						: <Icon size={17} strokeWidth={1.7} />}
-					{id === 'draw' && <i className="board-pen-dot" aria-hidden="true" />}<span>{label}</span>
+					<span>{label}</span>
 				</button>
 				{id === 'frame' && <button type="button" className="board-tool" aria-label="Lasso selection" title="Lasso selection"
 					data-tip="Lasso selection" aria-pressed={lasso} onClick={() => { editor.setCurrentTool('select'); setLasso(value => !value) }}>
