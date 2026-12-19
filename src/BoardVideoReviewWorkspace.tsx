@@ -585,7 +585,7 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 							<div className="x4r-note-body">
 								<button type="button" className="x4r-note-t" aria-label={`Go to note ${noteNumber(note)}`} onClick={() => { video.current?.pause(); setActiveId(note.id); seek(note.t) }}>
 									{note.out !== undefined ? <>{short(note.t)} → {short(note.out)} <span className="x4r-dim">{spanFrames(note.t, note.out)} f</span></> : display === 'TC' ? formatSmpte(note.t, fps) : short(note.t)}
-									{note.done && <ReviewIcon name="check" size={12} />}
+									{note.done && <span className="x4r-done-badge"><ReviewIcon name="check" size={11} />Resolved</span>}
 									{note.strokes?.length ? <ReviewIcon name="pen" size={12} /> : null}
 								</button>
 								{editingId === note.id ? <form className="x4r-note-edit" onSubmit={event => {
@@ -613,7 +613,7 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 											const to = note.out !== undefined ? note.out : Math.min(duration, from + 2)
 											void exportClip(from, to)
 										}}><ReviewIcon name="film" size={13} />GIF</button>}
-									{!readOnly && <button type="button" className="x4r-chip" onClick={() => toggleNoteDone(editor, shape, note.id)}><ReviewIcon name="check" size={13} />{note.done ? 'Reopen' : 'Resolve'}</button>}
+									{!readOnly && <button type="button" className={`x4r-chip${note.done ? '' : ' is-resolve'}`} onClick={() => toggleNoteDone(editor, shape, note.id)}><ReviewIcon name="check" size={13} />{note.done ? 'Reopen' : 'Resolve'}</button>}
 									{!readOnly && <button type="button" className="x4r-ib is-24" aria-label="Delete note" title="Delete note" onClick={() => deleteNote(editor, shape, note.id)}><ReviewIcon name="trash" size={13} /></button>}
 								</div>}
 							</div>

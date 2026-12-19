@@ -506,7 +506,11 @@
 .x4r-mk::before { content: ''; position: absolute; left: 50%; top: -12px; width: 1px; height: 12px; background: rgb(255 255 255 / 35%); }
 .x4r-mk:hover { color: var(--x4-ink); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 30%); }
 .x4r-mk[data-on='true'] { background: #f3f3f1; box-shadow: none; color: #111; }
-.x4r-mk[data-done='true'] { opacity: .45; }
+.x4r-mk[data-done='true'] {
+	background: rgb(52 211 153 / 14%); color: #4ade80;
+	box-shadow: inset 0 0 0 1px rgb(52 211 153 / 32%); opacity: .85;
+}
+.x4r-mk[data-done='true'][data-on='true'] { background: #34d399; color: #0b0b0c; box-shadow: none; opacity: 1; }
 .x4r-mk-tip {
 	position: absolute; left: 50%; bottom: calc(100% + 10px); z-index: 12;
 	display: flex; align-items: center; gap: 7px; max-width: 240px; height: 28px; padding: 0 10px;
@@ -534,8 +538,24 @@
 .x4r-note { display: grid; grid-template-columns: 22px minmax(0, 1fr) 64px; gap: 10px; padding: 12px 14px; border-top: 1px solid var(--x4-line); cursor: pointer; }
 .x4r-note:hover { background: rgb(255 255 255 / 2.5%); }
 .x4r-note[data-on='true'] { background: rgb(255 255 255 / 4%); box-shadow: inset 2px 0 0 #f3f3f1; }
+.x4r-note[data-done='true'] { background: rgb(52 211 153 / 3.5%); }
+.x4r-note[data-done='true']:hover { background: rgb(52 211 153 / 6%); }
+.x4r-note[data-done='true'][data-on='true'] { background: rgb(52 211 153 / 8%); box-shadow: inset 2px 0 0 #34d399; }
 .x4r-note-no { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--x4-surface-3); color: var(--x4-ink-2); font-size: 11px; font-weight: 600; }
 .x4r-note[data-on='true'] .x4r-note-no { background: #f3f3f1; color: #111; }
+.x4r-note[data-done='true'] .x4r-note-no {
+	background: rgb(52 211 153 / 15%); color: #4ade80; box-shadow: inset 0 0 0 1px rgb(52 211 153 / 28%);
+}
+.x4r-note[data-done='true'][data-on='true'] .x4r-note-no { background: #34d399; color: #0b0b0c; box-shadow: none; }
+.x4r-done-badge {
+	display: inline-flex; align-items: center; gap: 3px; height: 17px; padding: 0 6px 0 5px;
+	border-radius: 999px; background: rgb(52 211 153 / 13%); color: #4ade80;
+	font-family: var(--ds-font); font-size: 10.5px; font-weight: 550; letter-spacing: -.004em;
+}
+.x4r-note[data-done='true'] .x4r-note-th { opacity: .65; }
+.x4r-chip.is-resolve:hover:not(:disabled) {
+	background: rgb(52 211 153 / 12%); color: #4ade80; box-shadow: inset 0 0 0 1px rgb(52 211 153 / 34%);
+}
 .x4r-note-t {
 	display: flex; align-items: center; gap: 6px; margin: 0 0 3px; padding: 0; border: 0; background: none;
 	color: var(--x4-ink-3); font: 400 11px/1.4 var(--x4-mono); letter-spacing: 0; text-align: left; cursor: pointer;
