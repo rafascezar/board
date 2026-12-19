@@ -46,6 +46,7 @@ import { BoardImageShapeUtil, BoardVideoShapeUtil } from './BoardImageShape'
 import { BoardArrowShapeUtil, BoardDrawShapeUtil, BoardHighlightShapeUtil } from './BoardInkShapes'
 import { BoardFrameShapeUtil, registerFrameAutoGrow } from './BoardFrameShape'
 import { BoardNoteShapeUtil, registerBoardStickyNotes } from './BoardNoteShape'
+import { BoardStickyStackShapeUtil } from './BoardStickyStackShape'
 import { BoardContextMenu } from './BoardContextMenu'
 import { getGifController } from './gifDecoder'
 import { BoardLinkCardShapeUtil, parseLinkEmbed, fetchLinkMetadata } from './BoardLinkCardShape'
@@ -165,6 +166,7 @@ const BOARD_SHAPE_UTILS = [
 	BoardHighlightShapeUtil,
 	BoardArrowShapeUtil,
 	BoardNoteShapeUtil,
+	BoardStickyStackShapeUtil,
 ]
 const BOARD_OPTIONS = { maxShapesPerPage: 50_000 }
 // Passed at mount (not only in onMount) so tldraw sizes its pattern tiles once for Board's zoom range.

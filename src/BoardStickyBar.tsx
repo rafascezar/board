@@ -4,6 +4,7 @@ import {
 	Bold,
 	ChevronDown,
 	Columns2,
+	Layers,
 	Link2,
 	List,
 	ListChecks,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react'
 import {
 	STICKY_COLORS,
+	getLastStickyColor,
 	getStickyAuthor,
 	getStickyAuthorName,
 	getStickyColorDef,
@@ -27,6 +29,7 @@ import {
 	spawnAdjacentSticky,
 	type StickyColorId,
 } from './BoardNoteShape'
+import { createStickyStack, type BoardStickyStackShape } from './BoardStickyStackShape'
 
 const FONT_OPTIONS: { id: TLNoteShape['props']['font']; label: string }[] = [
 	{ id: 'sans', label: 'Sans' },
@@ -547,5 +550,132 @@ export function BoardStickyBar({ editor }: { editor: Editor }) {
 				</div>
 			)}
 		</>
+	)
+}
+
+/** Floating bar above the bottom dock when Sticky tool (N) is active: 10 pastel colors + Drop Stack pad. */
+export function BoardStickyDockBar({ editor }: { editor: Editor }) {
+	const [activeColor, setActiveColor] = useState<StickyColorId>(() => getLastStickyColor())
+
+	const pickColor = (id: StickyColorId) => {
+		setActiveColor(id)
+		setLastStickyColor(id)
+	}
+
+	return (
+		<div
+			className="x4m-topts board-sticky-dock-bar"
+			role="toolbar"
+			aria-label="Sticky note color and stack"
+			onPointerDown={(e) => e.stopPropagation()}
+		>
+			<div className="board-sticky-dock-colors" role="group" aria-label="Sticky color">
+				{STICKY_COLORS.map((c) => (
+					<button
+						key={c.id}
+						type="button"
+						className={`board-sticky-dock-swatch${activeColor === c.id ? ' is-active' : ''}`}
+						style={{ backgroundColor: c.fill }}
+						title={c.label}
+						aria-label={c.label}
+						aria-pressed={activeColor === c.id}
+						onClick={() => pickColor(c.id)}
+					/>
+				))}
+			</div>
+			<span className="x4m-vsep" aria-hidden="true" />
+			<button
+				type="button"
+				className="board-sticky-stack-btn"
+				title="Drop a real-world sticky pad onto the board"
+				onClick={() => createStickyStack(editor, activeColor)}
+			>
+				<Layers size={15} />
+				<span>Stack</span>
+			</button>
+		</div>
+	)
+}
+
+/** Compact floating bar above a selected Sticky Stack pad: change pad color or delete. */
+export function BoardStickyStackBar({ editor }: { editor: Editor }) {
+	const stacks = useValue(
+		'board selected sticky stacks',
+		() => {
+			if (editor.getIsReadonly()) return [] as BoardStickyStackShape[]
+			const selected = editor.getSelectedShapes()
+			if (!selected.length || !selected.every((s) => s.type === 'board-sticky-stack')) return [] as BoardStickyStackShape[]
+			return selected as unknown as BoardStickyStackShape[]
+		},
+		[editor],
+	)
+	const interacting = useValue(
+		'board stack interacting',
+		() => editor.isInAny('select.translating', 'select.resizing', 'select.rotating', 'select.brushing'),
+		[editor],
+	)
+	const rect = useValue(
+		'board stack screen rect',
+		() => {
+			if (!stacks.length || interacting) return null
+			const bounds = editor.getSelectionRotatedPageBounds() ?? editor.getSelectionPageBounds()
+			if (!bounds) return null
+			const tl = editor.pageToViewport({ x: bounds.minX, y: bounds.minY })
+			const br = editor.pageToViewport({ x: bounds.maxX, y: bounds.maxY })
+			return { cx: (tl.x + br.x) / 2, top: Math.min(tl.y, br.y), bottom: Math.max(tl.y, br.y) }
+		},
+		[editor, stacks, interacting],
+	)
+
+	if (!stacks.length || !rect) return null
+	const activeColor = stacks[0].props.color
+	const top = rect.top - 56 >= 68 ? rect.top - 56 : Math.min(window.innerHeight - 120, rect.bottom + 16)
+
+	return (
+		<div
+			className="board-sticky-bar is-stack-bar"
+			role="toolbar"
+			aria-label="Sticky stack options"
+			style={{ left: `${Math.max(190, Math.min(window.innerWidth - 190, rect.cx))}px`, top: `${top}px` }}
+			onPointerDown={(e) => e.stopPropagation()}
+		>
+			<div className="board-sticky-pop-inline" role="group" aria-label="Stack color">
+				{STICKY_COLORS.map((c) => (
+					<button
+						key={c.id}
+						type="button"
+						className={`board-sticky-swatch${activeColor === c.id ? ' is-active' : ''}`}
+						style={{ backgroundColor: c.fill }}
+						title={c.label}
+						aria-label={c.label}
+						aria-pressed={activeColor === c.id}
+						onClick={() => {
+							setLastStickyColor(c.id)
+							editor.markHistoryStoppingPoint('Sticky stack color')
+							editor.updateShapes(
+								stacks.map((s) => ({
+									id: s.id,
+									type: 'board-sticky-stack' as const,
+									props: { color: c.id },
+								})),
+							)
+						}}
+					/>
+				))}
+			</div>
+			<span className="board-sticky-sep" aria-hidden="true" />
+			<button
+				type="button"
+				className="board-sticky-btn is-danger"
+				title="Delete sticky stack"
+				aria-label="Delete sticky stack"
+				onClick={() => {
+					editor.markHistoryStoppingPoint('Delete sticky stack')
+					editor.deleteShapes(stacks.map((s) => s.id))
+				}}
+			>
+				<Trash2 size={15} />
+			</button>
+		</div>
 	)
 }

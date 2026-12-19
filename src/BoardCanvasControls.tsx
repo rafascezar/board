@@ -32,7 +32,7 @@ import { openMediaReview, type CompareItem, type MediaReview } from './BoardComp
 import { BoardImageTools } from './BoardImageTools'
 import { BoardLasso } from './BoardLasso'
 import { BoardDrawOptions } from './BoardDrawOptions'
-import { BoardStickyBar } from './BoardStickyBar'
+import { BoardStickyBar, BoardStickyDockBar, BoardStickyStackBar } from './BoardStickyBar'
 import { BoardTidyPanel, defaultGrid, tidyGrid, type GridSettings } from './BoardTidy'
 import { MakeIcon } from './boardMakeIcons'
 
@@ -430,8 +430,8 @@ function useFloatingSelectionBar(editor: Editor, ref: RefObject<HTMLDivElement |
 			const idle = editor.isInAny('select.idle', 'select.pointing_selection', 'select.pointing_shape',
 				'select.pointing_canvas') && !editor.getEditingShapeId()
 			const selected = editor.getSelectedShapes()
-			const onlyNotes = selected.length > 0 && selected.every((s) => s.type === 'note') && !editor.getIsReadonly()
-			if (!bounds || !idle || onlyNotes) {
+			const onlyNotesOrStacks = selected.length > 0 && selected.every((s) => s.type === 'note' || s.type === 'board-sticky-stack') && !editor.getIsReadonly()
+			if (!bounds || !idle || onlyNotesOrStacks) {
 				el.dataset.visible = 'false'
 				return
 			}
@@ -990,7 +990,10 @@ export function BoardCanvasControls({
 		{lasso && <BoardLasso editor={editor} onClose={() => setLasso(false)} />}
 		{!lasso && !readOnly && (activeTool === 'draw' || activeTool === 'highlight' || activeTool === 'eraser') &&
 			<BoardDrawOptions editor={editor} activeTool={activeTool} onSelectTool={selectTool} />}
+		{!lasso && !readOnly && activeTool === 'note' &&
+			<BoardStickyDockBar editor={editor} />}
 		{!lasso && <BoardStickyBar editor={editor} />}
+		{!lasso && <BoardStickyStackBar editor={editor} />}
 		<div className="board-tool-rail" role="toolbar" aria-label="Tools">
 			{dockTools.map(({ id, label, shortcut, icon: Icon, group }, i) => <Fragment key={id}>
 				{i > 0 && dockTools[i - 1].group !== group && <span className="board-tool-divider" aria-hidden="true" />}
