@@ -774,13 +774,21 @@ html.is-dark-board .board-arrow-routes .x4-seg > button[aria-pressed=true] { bac
 	clip-path: polygon(0 0, 100% 0, 100% calc(100% - 22px), calc(100% - 22px) 100%, 0 100%);
 	overflow: hidden;
 }
+.board-sticky.is-wide {
+	width: 304px !important;
+}
 .board-sticky.is-wide .tl-note__container {
 	width: 304px !important;
 }
 .board-sticky .tl-note__scrim {
 	display: none !important;
 }
+.board-sticky .tl-text-label {
+	align-items: flex-start !important;
+	justify-content: flex-start !important;
+}
 .board-sticky .tl-text-label__inner {
+	width: 100% !important;
 	padding: 16px 16px 34px !important;
 	color: var(--sticky-ink, #332908) !important;
 	text-align: left !important;
@@ -835,7 +843,7 @@ html.is-dark-board .board-arrow-routes .x4-seg > button[aria-pressed=true] { bac
 	box-shadow: -2px -2px 5px rgb(0 0 0 / 10%);
 }
 
-/* Floating FigJam-inspired Sticky Toolbar (Board Swiss pill styling) */
+/* Floating Sticky Toolbar (matches Board's Light/Dark Swiss pill theme) */
 .board-sticky-bar {
 	position: fixed;
 	z-index: 42;
@@ -843,16 +851,21 @@ html.is-dark-board .board-arrow-routes .x4-seg > button[aria-pressed=true] { bac
 	display: inline-flex;
 	align-items: center;
 	gap: 2px;
-	height: 42px;
-	padding: 4px 6px;
-	border-radius: 14px;
-	background: #18181b;
-	color: #f4f4f5;
-	box-shadow: 0 0 0 1px rgb(255 255 255 / 10%), 0 14px 36px -10px rgb(0 0 0 / 42%);
+	height: 44px;
+	padding: 5px 6px;
+	border-radius: 16px;
+	background: var(--x4-surface);
+	color: var(--x4-ink);
+	box-shadow: var(--x4-pop);
 	pointer-events: auto;
 	font-family: var(--ds-font);
 	font-size: 12.5px;
 	user-select: none;
+}
+.board-sticky-anchor {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
 }
 .board-canvas-controls .board-sticky-btn {
 	display: inline-flex;
@@ -865,30 +878,34 @@ html.is-dark-board .board-arrow-routes .x4-seg > button[aria-pressed=true] { bac
 	min-width: 32px;
 	padding: 0 7px;
 	border: 0;
-	border-radius: 9px;
+	border-radius: 10px;
 	background: transparent;
-	color: rgb(244 244 245 / 82%);
+	color: var(--x4-ink-2);
 	font: inherit;
 	font-weight: 500;
 	cursor: pointer;
 	transition: background-color 120ms ease, color 120ms ease;
 }
-.board-sticky-btn:hover {
-	background: rgb(255 255 255 / 11%);
-	color: #ffffff;
+.board-canvas-controls .board-sticky-btn:hover {
+	background: var(--x4-fill);
+	color: var(--x4-ink);
 }
-.board-sticky-btn.is-on {
-	background: rgb(255 255 255 / 16%);
-	color: #ffffff;
+.board-canvas-controls .board-sticky-btn.is-on {
+	background: var(--x4-fill-2);
+	color: var(--x4-ink);
 }
-.board-sticky-btn.is-danger:hover {
+.board-canvas-controls .board-sticky-btn.is-danger:hover {
+	background: rgb(239 68 68 / 12%);
+	color: #dc2626;
+}
+html.is-dark-board .board-canvas-controls .board-sticky-btn.is-danger:hover {
 	background: rgb(239 68 68 / 18%);
 	color: #fca5a5;
 }
-.board-sticky-btn.is-swatch-btn {
+.board-canvas-controls .board-sticky-btn.is-swatch-btn {
 	padding: 0 8px 0 6px;
 }
-.board-sticky-btn.is-text {
+.board-canvas-controls .board-sticky-btn.is-text {
 	padding: 0 8px;
 }
 .board-sticky-dot {
@@ -896,31 +913,34 @@ html.is-dark-board .board-arrow-routes .x4-seg > button[aria-pressed=true] { bac
 	width: 18px;
 	height: 18px;
 	border-radius: 50%;
-	box-shadow: inset 0 0 0 1px rgb(0 0 0 / 18%);
+	box-shadow: inset 0 0 0 1px rgb(0 0 0 / 16%);
 }
 .board-sticky-sep {
 	width: 1px;
 	height: 18px;
 	margin: 0 3px;
-	background: rgb(255 255 255 / 14%);
+	background: var(--x4-line-2);
 	flex: none;
 }
 
-/* Sticky Bar Popovers (Colors, Font, Size, Author) */
+/* Sticky Bar Popovers (Colors, Font, Size, Author — anchored cleanly above each button) */
 .board-sticky-pop {
 	position: absolute;
-	bottom: calc(100% + 10px);
-	left: 0;
+	bottom: calc(100% + 12px);
+	left: 50%;
+	transform: translateX(-50%);
 	z-index: 44;
 	border-radius: 14px;
-	background: #18181b;
-	color: #f4f4f5;
-	box-shadow: 0 0 0 1px rgb(255 255 255 / 11%), 0 18px 40px -10px rgb(0 0 0 / 50%);
+	background: var(--x4-surface);
+	color: var(--x4-ink);
+	box-shadow: var(--x4-pop);
 }
 .board-sticky-pop.is-colors {
+	left: -6px;
+	transform: none;
 	display: flex;
 	align-items: center;
-	gap: 8px;
+	gap: 7px;
 	padding: 8px 10px;
 }
 .board-canvas-controls .board-sticky-swatch {
@@ -935,44 +955,48 @@ html.is-dark-board .board-arrow-routes .x4-seg > button[aria-pressed=true] { bac
 	box-shadow: inset 0 0 0 1px rgb(0 0 0 / 16%);
 	transition: transform 110ms ease, box-shadow 110ms ease;
 }
-.board-sticky-swatch:hover {
+.board-canvas-controls .board-sticky-swatch:hover {
 	transform: scale(1.12);
 }
-.board-sticky-swatch.is-active {
-	box-shadow: 0 0 0 2px #18181b, 0 0 0 4px #ffffff;
+.board-canvas-controls .board-sticky-swatch.is-active {
+	box-shadow: 0 0 0 2px var(--x4-surface), 0 0 0 4px var(--x4-ink);
 }
 .board-sticky-pop.is-menu {
-	left: 52px;
 	display: grid;
 	gap: 2px;
-	min-width: 118px;
+	min-width: 112px;
 	padding: 5px;
 }
-.board-sticky-pop.is-menu button {
+.board-canvas-controls .board-sticky-pop.is-menu button {
 	display: flex;
+	flex-direction: row;
 	align-items: center;
+	justify-content: flex-start;
 	height: 30px;
+	min-height: 30px;
+	min-width: 0;
 	padding: 0 10px;
 	border: 0;
 	border-radius: 8px;
 	background: transparent;
-	color: rgb(244 244 245 / 82%);
+	color: var(--x4-ink-2);
 	font: inherit;
 	font-weight: 500;
 	text-align: left;
 	cursor: pointer;
 }
-.board-sticky-pop.is-menu button:hover {
-	background: rgb(255 255 255 / 10%);
-	color: #ffffff;
+.board-canvas-controls .board-sticky-pop.is-menu button:hover {
+	background: var(--x4-fill);
+	color: var(--x4-ink);
 }
-.board-sticky-pop.is-menu button.is-active {
-	background: rgb(255 255 255 / 16%);
-	color: #ffffff;
+.board-canvas-controls .board-sticky-pop.is-menu button.is-active {
+	background: var(--x4-fill-2);
+	color: var(--x4-ink);
 }
 .board-sticky-pop.is-author {
 	left: auto;
-	right: 36px;
+	right: -12px;
+	transform: none;
 	width: 224px;
 	padding: 10px 12px;
 	display: grid;
@@ -982,45 +1006,47 @@ html.is-dark-board .board-arrow-routes .x4-seg > button[aria-pressed=true] { bac
 	display: grid;
 	gap: 5px;
 	font-size: 11.5px;
-	color: rgb(244 244 245 / 66%);
+	color: var(--x4-ink-3);
 }
 .board-sticky-pop.is-author input {
 	height: 30px;
 	padding: 0 9px;
-	border: 1px solid rgb(255 255 255 / 16%);
+	border: 1px solid var(--x4-line-2);
 	border-radius: 8px;
-	background: #242429;
-	color: #ffffff;
+	background: var(--x4-surface-2);
+	color: var(--x4-ink);
 	font: inherit;
 	font-size: 12.5px;
 	outline: none;
 }
 .board-sticky-pop.is-author input:focus {
-	border-color: rgb(255 255 255 / 44%);
+	border-color: var(--x4-ink);
 }
 .board-sticky-author-acts {
 	display: flex;
 	justify-content: space-between;
 	gap: 6px;
 }
-.board-sticky-author-acts button {
+.board-canvas-controls .board-sticky-author-acts button {
 	height: 28px;
+	min-height: 28px;
+	min-width: 0;
 	padding: 0 10px;
 	border: 0;
 	border-radius: 8px;
-	background: rgb(255 255 255 / 10%);
-	color: #f4f4f5;
+	background: var(--x4-fill);
+	color: var(--x4-ink);
 	font: inherit;
 	font-size: 12px;
 	font-weight: 500;
 	cursor: pointer;
 }
-.board-sticky-author-acts button:hover {
-	background: rgb(255 255 255 / 16%);
+.board-canvas-controls .board-sticky-author-acts button:hover {
+	background: var(--x4-fill-2);
 }
-.board-sticky-author-acts button.is-primary {
-	background: #ffffff;
-	color: #111112;
+.board-canvas-controls .board-sticky-author-acts button.is-primary {
+	background: var(--x4-ink);
+	color: var(--x4-surface);
 }
 
 /* 4 Side Quick-Add Dots around selected sticky */

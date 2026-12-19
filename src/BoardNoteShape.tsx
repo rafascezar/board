@@ -136,6 +136,24 @@ export class BoardNoteShapeUtil extends NoteShapeUtil {
 		return new Group2d({ children: [new Rectangle2d({ width: w, height: h, isFilled: true })] })
 	}
 
+	override indicator(shape: TLNoteShape) {
+		const wide = isStickyWide(shape)
+		if (!wide) return super.indicator(shape)
+		const w = STICKY_WIDE_WIDTH * shape.props.scale
+		const h = (STICKY_BASE_SIZE + shape.props.growY) * shape.props.scale
+		return <rect width={w} height={h} rx={5} />
+	}
+
+	override getIndicatorPath(shape: TLNoteShape) {
+		const wide = isStickyWide(shape)
+		if (!wide) return super.getIndicatorPath(shape)
+		const w = STICKY_WIDE_WIDTH * shape.props.scale
+		const h = (STICKY_BASE_SIZE + shape.props.growY) * shape.props.scale
+		const path = new Path2D()
+		path.roundRect(0, 0, w, h, 5)
+		return path
+	}
+
 	override component(shape: TLNoteShape) {
 		const content = super.component(shape)
 		const color = getStickyColorDef(shape)

@@ -201,8 +201,8 @@ export function BoardStickyBar({ editor }: { editor: Editor }) {
 		const bh = el?.offsetHeight || 44
 		const vw = window.innerWidth
 		const left = Math.round(Math.max(12 + bw / 2, Math.min(vw - 12 - bw / 2, screenRect.cx)))
-		const aboveTop = screenRect.top - bh - 26
-		const top = Math.round(aboveTop >= 68 ? aboveTop : Math.min(window.innerHeight - bh - 80, screenRect.bottom + 26))
+		const aboveTop = screenRect.top - bh - 36
+		const top = Math.round(aboveTop >= 68 ? aboveTop : Math.min(window.innerHeight - bh - 80, screenRect.bottom + 36))
 		setBarPos((prev) => (prev && prev.left === left && prev.top === top ? prev : { left, top }))
 	}, [screenRect?.cx, screenRect?.top, screenRect?.bottom, openPop])
 
@@ -311,128 +311,100 @@ export function BoardStickyBar({ editor }: { editor: Editor }) {
 				style={barPos ? { left: `${barPos.left}px`, top: `${barPos.top}px` } : { left: `${screenRect.cx}px`, top: `${Math.max(68, screenRect.top - 68)}px` }}
 				onPointerDown={(e) => e.stopPropagation()}
 			>
-				{/* Color Swatch Popover */}
-				{openPop === 'color' && (
-					<div className="board-sticky-pop is-colors" role="group" aria-label="Sticky colors">
-						{STICKY_COLORS.map((c) => (
-							<button
-								key={c.id}
-								type="button"
-								className={`board-sticky-swatch${activeColor.id === c.id ? ' is-active' : ''}`}
-								style={{ backgroundColor: c.fill }}
-								title={c.label}
-								aria-label={c.label}
-								aria-pressed={activeColor.id === c.id}
-								onClick={() => applyColor(c.id)}
-							/>
-						))}
-					</div>
-				)}
-
-				{/* Font Popover */}
-				{openPop === 'font' && (
-					<div className="board-sticky-pop is-menu" role="menu" aria-label="Font">
-						{FONT_OPTIONS.map((f) => (
-							<button
-								key={f.id}
-								type="button"
-								role="menuitemradio"
-								aria-checked={first.props.font === f.id}
-								className={first.props.font === f.id ? 'is-active' : undefined}
-								onClick={() => applyFont(f.id)}
-							>
-								{f.label}
-							</button>
-						))}
-					</div>
-				)}
-
-				{/* Size Popover */}
-				{openPop === 'size' && (
-					<div className="board-sticky-pop is-menu" role="menu" aria-label="Text size">
-						{SIZE_OPTIONS.map((s) => (
-							<button
-								key={s.id}
-								type="button"
-								role="menuitemradio"
-								aria-checked={first.props.size === s.id}
-								className={first.props.size === s.id ? 'is-active' : undefined}
-								onClick={() => applySize(s.id)}
-							>
-								{s.label}
-							</button>
-						))}
-					</div>
-				)}
-
-				{/* Author Popover */}
-				{openPop === 'author' && (
-					<form
-						className="board-sticky-pop is-author"
-						onSubmit={(e) => {
-							e.preventDefault()
-							saveAuthorName(authorInput)
-						}}
-					>
-						<label>
-							<span>Author stamp</span>
-							<input
-								type="text"
-								value={authorInput}
-								onChange={(e) => setAuthorInput(e.target.value)}
-								placeholder="Rafa Cezar"
-								autoFocus
-							/>
-						</label>
-						<div className="board-sticky-author-acts">
-							<button type="button" onClick={() => { toggleAuthor(); setOpenPop(null) }}>
-								{activeAuthor ? 'Hide stamp' : 'Show stamp'}
-							</button>
-							<button type="submit" className="is-primary">Save</button>
+				{/* Color Trigger + Popover */}
+				<span className="board-sticky-anchor">
+					{openPop === 'color' && (
+						<div className="board-sticky-pop is-colors" role="group" aria-label="Sticky colors">
+							{STICKY_COLORS.map((c) => (
+								<button
+									key={c.id}
+									type="button"
+									className={`board-sticky-swatch${activeColor.id === c.id ? ' is-active' : ''}`}
+									style={{ backgroundColor: c.fill }}
+									title={c.label}
+									aria-label={c.label}
+									aria-pressed={activeColor.id === c.id}
+									onClick={() => applyColor(c.id)}
+								/>
+							))}
 						</div>
-					</form>
-				)}
-
-				{/* Color Trigger */}
-				<button
-					type="button"
-					className="board-sticky-btn is-swatch-btn"
-					aria-label="Sticky color"
-					title="Color"
-					aria-expanded={openPop === 'color'}
-					onClick={() => setOpenPop((p) => (p === 'color' ? null : 'color'))}
-				>
-					<i className="board-sticky-dot" style={{ backgroundColor: activeColor.fill }} />
-					<ChevronDown size={12} />
-				</button>
+					)}
+					<button
+						type="button"
+						className="board-sticky-btn is-swatch-btn"
+						aria-label="Sticky color"
+						title="Color"
+						aria-expanded={openPop === 'color'}
+						onClick={() => setOpenPop((p) => (p === 'color' ? null : 'color'))}
+					>
+						<i className="board-sticky-dot" style={{ backgroundColor: activeColor.fill }} />
+						<ChevronDown size={12} />
+					</button>
+				</span>
 
 				<span className="board-sticky-sep" aria-hidden="true" />
 
-				{/* Font Trigger */}
-				<button
-					type="button"
-					className="board-sticky-btn is-text"
-					aria-label="Font family"
-					title="Font"
-					aria-expanded={openPop === 'font'}
-					onClick={() => setOpenPop((p) => (p === 'font' ? null : 'font'))}
-				>
-					<span>Aa</span>
-					<ChevronDown size={12} />
-				</button>
+				{/* Font Trigger + Popover */}
+				<span className="board-sticky-anchor">
+					{openPop === 'font' && (
+						<div className="board-sticky-pop is-menu" role="menu" aria-label="Font">
+							{FONT_OPTIONS.map((f) => (
+								<button
+									key={f.id}
+									type="button"
+									role="menuitemradio"
+									aria-checked={first.props.font === f.id}
+									className={first.props.font === f.id ? 'is-active' : undefined}
+									onClick={() => applyFont(f.id)}
+								>
+									{f.label}
+								</button>
+							))}
+						</div>
+					)}
+					<button
+						type="button"
+						className="board-sticky-btn is-text"
+						aria-label="Font family"
+						title="Font"
+						aria-expanded={openPop === 'font'}
+						onClick={() => setOpenPop((p) => (p === 'font' ? null : 'font'))}
+					>
+						<span>Aa</span>
+						<ChevronDown size={12} />
+					</button>
+				</span>
 
-				{/* Size Trigger */}
-				<button
-					type="button"
-					className="board-sticky-btn is-text"
-					aria-label="Text size"
-					title="Text size"
-					aria-expanded={openPop === 'size'}
-					onClick={() => setOpenPop((p) => (p === 'size' ? null : 'size'))}
-				>
-					<span>{sizeLabel}</span>
-					<ChevronDown size={12} />
-				</button>
+				{/* Size Trigger + Popover */}
+				<span className="board-sticky-anchor">
+					{openPop === 'size' && (
+						<div className="board-sticky-pop is-menu" role="menu" aria-label="Text size">
+							{SIZE_OPTIONS.map((s) => (
+								<button
+									key={s.id}
+									type="button"
+									role="menuitemradio"
+									aria-checked={first.props.size === s.id}
+									className={first.props.size === s.id ? 'is-active' : undefined}
+									onClick={() => applySize(s.id)}
+								>
+									{s.label}
+								</button>
+							))}
+						</div>
+					)}
+					<button
+						type="button"
+						className="board-sticky-btn is-text"
+						aria-label="Text size"
+						title="Text size"
+						aria-expanded={openPop === 'size'}
+						onClick={() => setOpenPop((p) => (p === 'size' ? null : 'size'))}
+					>
+						<span>{sizeLabel}</span>
+						<ChevronDown size={12} />
+					</button>
+				</span>
 
 				{singleNote && (
 					<>
@@ -485,17 +457,45 @@ export function BoardStickyBar({ editor }: { editor: Editor }) {
 					<RotateCcw size={14} />
 				</button>
 
-				{/* Author Stamp */}
-				<button
-					type="button"
-					className={`board-sticky-btn${activeAuthor ? ' is-on' : ''}`}
-					title={activeAuthor ? `Author: ${activeAuthor} (click to edit/hide)` : 'Show author stamp'}
-					aria-label="Author stamp"
-					aria-pressed={Boolean(activeAuthor)}
-					onClick={() => setOpenPop((p) => (p === 'author' ? null : 'author'))}
-				>
-					<UserRound size={15} />
-				</button>
+				{/* Author Stamp Trigger + Popover */}
+				<span className="board-sticky-anchor">
+					{openPop === 'author' && (
+						<form
+							className="board-sticky-pop is-author"
+							onSubmit={(e) => {
+								e.preventDefault()
+								saveAuthorName(authorInput)
+							}}
+						>
+							<label>
+								<span>Author stamp</span>
+								<input
+									type="text"
+									value={authorInput}
+									onChange={(e) => setAuthorInput(e.target.value)}
+									placeholder="Rafa Cezar"
+									autoFocus
+								/>
+							</label>
+							<div className="board-sticky-author-acts">
+								<button type="button" onClick={() => { toggleAuthor(); setOpenPop(null) }}>
+									{activeAuthor ? 'Hide stamp' : 'Show stamp'}
+								</button>
+								<button type="submit" className="is-primary">Save</button>
+							</div>
+						</form>
+					)}
+					<button
+						type="button"
+						className={`board-sticky-btn${activeAuthor ? ' is-on' : ''}`}
+						title={activeAuthor ? `Author: ${activeAuthor} (click to edit/hide)` : 'Show author stamp'}
+						aria-label="Author stamp"
+						aria-pressed={Boolean(activeAuthor)}
+						onClick={() => setOpenPop((p) => (p === 'author' ? null : 'author'))}
+					>
+						<UserRound size={15} />
+					</button>
+				</span>
 
 				<span className="board-sticky-sep" aria-hidden="true" />
 
