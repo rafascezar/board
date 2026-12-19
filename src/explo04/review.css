@@ -452,6 +452,7 @@
 .x4r-review-main { position: absolute; left: 24px; top: 72px; right: 408px; bottom: 0; display: flex; flex-direction: column; padding-bottom: 84px; }
 .x4r-player { position: relative; display: grid; place-items: center; flex: 1 1 auto; min-height: 200px; overflow: hidden; border-radius: 6px; background: #000; }
 .x4r-player video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; cursor: pointer; }
+.x4r-scrub-canvas { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; object-fit: contain; pointer-events: none; opacity: 0; }
 .x4r-player:fullscreen { border-radius: 0; }
 .x4r-hud {
 	position: absolute; left: 50%; top: 50%; z-index: 6; display: inline-flex; align-items: center; justify-content: center;

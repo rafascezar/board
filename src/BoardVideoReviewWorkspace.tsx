@@ -12,6 +12,7 @@ import {
 } from './boardVideoReview'
 import { openMediaReview } from './BoardCompare'
 import { useReviewFocus, ReviewIcon, ReviewKeys, ReviewRuler, ReviewSeg } from './BoardReviewChrome'
+import { useFrameAccurateVideo } from './useFrameAccurateVideo'
 
 /** Evenly spaced frames of a video, for timelines and scrub previews. */
 export function useFilmstrip(url: string | null, duration: number, count = 12) {
@@ -140,6 +141,7 @@ const k = (...keys: string[]) => <>{keys.map((key, i) => <kbd key={i}>{key}</kbd
 function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape }) {
 	const reviewFocus = useReviewFocus(editor)
 	const video = useRef<HTMLVideoElement>(null)
+	const scrubCanvas = useRef<HTMLCanvasElement>(null)
 	const player = useRef<HTMLDivElement>(null)
 	const timeline = useRef<HTMLDivElement>(null)
 	const gifExport = useRef<AbortController | null>(null)
@@ -209,13 +211,21 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 	useEffect(() => () => persistVideoTime(editor, shape.id, timeRef.current), [editor, shape.id])
 	useEffect(() => { if (video.current) { video.current.playbackRate = rate; video.current.muted = muted; video.current.volume = volume } }, [rate, muted, volume, url])
 
-	const seek = (value: number) => {
-		const clip = video.current
-		if (!clip || !duration) return
-		clip.currentTime = Math.max(0, Math.min(duration, value))
-		timeRef.current = clip.currentTime
-		setTime(clip.currentTime)
-	}
+	const { seek, stepFrames } = useFrameAccurateVideo({
+		videoRef: video,
+		canvasRef: scrubCanvas,
+		url,
+		duration,
+		fps,
+		playing,
+		loop,
+		rangeIn: review.in,
+		rangeOut: review.out,
+		onTime: (t) => {
+			timeRef.current = t
+			setTime(t)
+		},
+	})
 	const togglePlay = () => {
 		const clip = video.current
 		if (!clip) return
@@ -224,10 +234,7 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 			void clip.play().catch(() => setStatus('Could not play this video.'))
 		} else clip.pause()
 	}
-	const step = (frames: number) => {
-		video.current?.pause()
-		seek(timeRef.current + frames / fpsRef.current)
-	}
+	const step = (frames: number) => stepFrames(frames, timeRef.current)
 	const beginNote = (draw = false) => {
 		if (readOnly || !duration) return
 		video.current?.pause()
@@ -309,7 +316,9 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 	}
 	const fromPointer = (clientX: number) => {
 		const rect = timeline.current!.getBoundingClientRect()
-		return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)) * duration
+		const raw = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)) * duration
+		const rate = Math.round(fpsRef.current) || 30
+		return Math.min(duration, Math.round(raw * rate) / rate)
 	}
 	const dragHandle = (which: 'in' | 'out') => (event: ReactPointerEvent<HTMLSpanElement>) => {
 		if (readOnly || event.button !== 0) return
@@ -446,6 +455,7 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 						onError={() => setStatus('This video could not be loaded.')}
 						onEnded={() => { if (loop) { seek(review.in ?? 0); void video.current?.play().catch(() => {}) } }} />
 						: <span className="x4r-media-status" role="status">{unavailable ? 'Original video unavailable' : 'Loading video…'}</span>}
+					<canvas ref={scrubCanvas} className="x4r-scrub-canvas" aria-hidden="true" />
 					{hud && <span key={hud.n} className="x4r-hud" role="status">{hud.label}</span>}
 					{(drawing || strokes.length > 0) && (
 						<BoardReviewDrawing

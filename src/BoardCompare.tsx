@@ -10,6 +10,7 @@ import { grabVideoStillToCanvas } from './boardPowerTools'
 import { formatShortTimecode, formatSmpte, frameAt, getReview } from './boardVideoReview'
 import { useFilmstrip, useMeasuredFps } from './BoardVideoReviewWorkspace'
 import { useReviewFocus, ReviewIcon, ReviewKeys, ReviewRuler as Ruler, ReviewSeg, ReviewSwitch, type ReviewIconName } from './BoardReviewChrome'
+import { useFrameAccurateVideo } from './useFrameAccurateVideo'
 
 /**
  * The image review stages (Explo_04 sb-cull, sb-compare, sb-takes): dark, full screen, capsule chrome.
@@ -538,6 +539,8 @@ function Takes({ editor, items, onClose }: { editor: Editor; items: TLVideoShape
 	const bUrl = useMediaSource(editor, b)
 	const va = useRef<HTMLVideoElement>(null)
 	const vb = useRef<HTMLVideoElement>(null)
+	const canvasA = useRef<HTMLCanvasElement>(null)
+	const canvasB = useRef<HTMLCanvasElement>(null)
 	const track = useRef<HTMLDivElement>(null)
 	const [offset, setOffset] = useState(0)
 	const [time, setTime] = useState(0)
@@ -592,19 +595,47 @@ function Takes({ editor, items, onClose }: { editor: Editor; items: TLVideoShape
 		const tick = () => { sync(); frame = requestAnimationFrame(tick) }
 		frame = requestAnimationFrame(tick)
 		return () => cancelAnimationFrame(frame)
-	})
+	}, [playing, linked, offset, fps, aUrl, bUrl])
 	useEffect(() => {
 		for (const video of [va.current, vb.current]) if (video) { video.playbackRate = rate; video.muted = muted }
 	}, [rate, muted, aUrl, bUrl])
 
+	const { seek: seekA, stepFrames: stepA } = useFrameAccurateVideo({
+		videoRef: va,
+		canvasRef: canvasA,
+		url: aUrl ?? null,
+		duration: durA,
+		fps,
+		playing,
+		loop,
+		rangeIn: null,
+		rangeOut: null,
+		onTime: (t) => setTime(t),
+	})
+	const { seek: seekB } = useFrameAccurateVideo({
+		videoRef: vb,
+		canvasRef: canvasB,
+		url: bUrl ?? null,
+		duration: durB,
+		fps,
+		playing,
+		loop: false,
+		rangeIn: null,
+		rangeOut: null,
+		onTime: (t) => setTimeB(t),
+	})
 	const seek = (t: number) => {
-		const first = va.current
-		if (!first || first.readyState < 1) return
-		first.currentTime = Math.max(0, Math.min(first.duration || 0, t))
-		setTime(first.currentTime)
-		sync(true)
+		seekA(t)
+		if (linked) seekB(Math.max(0, t - offset / fps))
 	}
-	const step = (frames: number) => { va.current?.pause(); seek(time + frames / fps) }
+	const step = (frames: number) => {
+		stepA(frames, time)
+		if (linked) {
+			const rate = Math.round(fps) || 30
+			const nextA = Math.max(0, Math.min(durA, (Math.round(time * rate) + frames + 0.001) / rate))
+			seekB(Math.max(0, nextA - offset / fps))
+		}
+	}
 	const toggle = () => {
 		const video = va.current
 		if (!video) return
@@ -635,6 +666,7 @@ function Takes({ editor, items, onClose }: { editor: Editor; items: TLVideoShape
 				onPlay={isA ? () => { setPlaying(true); sync() } : undefined}
 				onPause={isA ? () => { setPlaying(false); sync() } : undefined} />
 				: <span className="x4r-media-status" role="status">{(isA ? aUrl : bUrl) === null ? 'Video unavailable' : 'Loading…'}</span>}
+			<canvas ref={isA ? canvasA : canvasB} className="x4r-scrub-canvas" aria-hidden="true" />
 			<span className="x4r-tc">{formatSmpte(t, fps)}<span>F {frameAt(t, fps)}</span></span>
 			{isA && noteA && <span className={`x4r-note-chip${stacked ? ' is-stacked' : ''}`}><i>{noteA.n}</i>{noteA.text}</span>}
 		</div>
