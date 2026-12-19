@@ -45,6 +45,7 @@ import { boardGrid, CanvasMenu, getBoardBackground, getGridStyle, type BoardSett
 import { BoardImageShapeUtil, BoardVideoShapeUtil } from './BoardImageShape'
 import { BoardArrowShapeUtil, BoardDrawShapeUtil, BoardHighlightShapeUtil } from './BoardInkShapes'
 import { BoardFrameShapeUtil, registerFrameAutoGrow } from './BoardFrameShape'
+import { BoardNoteShapeUtil, registerBoardStickyNotes } from './BoardNoteShape'
 import { BoardContextMenu } from './BoardContextMenu'
 import { getGifController } from './gifDecoder'
 import { BoardLinkCardShapeUtil, parseLinkEmbed, fetchLinkMetadata } from './BoardLinkCardShape'
@@ -163,6 +164,7 @@ const BOARD_SHAPE_UTILS = [
 	BoardDrawShapeUtil,
 	BoardHighlightShapeUtil,
 	BoardArrowShapeUtil,
+	BoardNoteShapeUtil,
 ]
 const BOARD_OPTIONS = { maxShapesPerPage: 50_000 }
 // Passed at mount (not only in onMount) so tldraw sizes its pattern tiles once for Board's zoom range.
@@ -880,6 +882,7 @@ function App() {
 			installHydratedAssetResolver(editor, activeBoard.persistenceKey)
 		}
 		registerFrameAutoGrow(editor)
+		registerBoardStickyNotes(editor)
 		if (getUserPreferences().isSnapMode == null) editor.user.updateUserPreferences({ isSnapMode: true })
 		const settings = activeBoard?.settings ?? { background: '#f8fafc', gridEnabled: false, gridSize: 20 }
 		editor.updateDocumentSettings({ name: activeBoard?.name ?? BOARD_NAME, gridSize: settings.gridSize })
