@@ -1024,14 +1024,9 @@ html.is-dark-board .board-arrow-routes .x4-seg > button[aria-pressed=true] { bac
 }
 
 /* 4 Side Quick-Add Dots around selected sticky */
-.board-sticky-dots {
-	position: fixed;
-	inset: 0;
-	pointer-events: none;
-	z-index: 38;
-}
 .board-canvas-controls .board-sticky-qdot {
 	position: fixed;
+	z-index: 38;
 	transform: translate(-50%, -50%);
 	display: grid;
 	place-items: center;

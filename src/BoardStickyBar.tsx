@@ -514,9 +514,9 @@ export function BoardStickyBar({ editor }: { editor: Editor }) {
 				</button>
 			</div>
 
-			{/* 4 Side Quick-Add Dots (↑ ↓ ← →) */}
+			{/* 4 Side Quick-Add Dots (↑ ↓ ← →) — rendered without a full-screen wrapper so canvas clicks are never blocked */}
 			{showDots && singleNote && (
-				<div className="board-sticky-dots" aria-label="Quick add adjacent sticky">
+				<>
 					<button
 						type="button"
 						className="board-sticky-qdot"
@@ -561,7 +561,7 @@ export function BoardStickyBar({ editor }: { editor: Editor }) {
 					>
 						<Plus size={12} strokeWidth={2.4} />
 					</button>
-				</div>
+				</>
 			)}
 		</>
 	)
