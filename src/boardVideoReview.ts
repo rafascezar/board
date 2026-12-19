@@ -74,6 +74,12 @@ export function setRangePoint(editor: Editor, shape: TLVideoShape, which: 'in' |
 	writeReview(editor, shape.id, next, which === 'in' ? 'Set in point' : 'Set out point')
 }
 
+export function setRange(editor: Editor, shape: TLVideoShape, nextIn: number, nextOut: number) {
+	if (nextOut <= nextIn) return
+	const review = getReview(shape)
+	writeReview(editor, shape.id, { ...review, in: nextIn, out: nextOut }, 'Move loop range')
+}
+
 export function clearRange(editor: Editor, shape: TLVideoShape) {
 	const review = getReview(shape)
 	if (review.in === null && review.out === null) return

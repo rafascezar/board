@@ -7,7 +7,7 @@ import { sanitizeDownloadFileName, stripFileExtension } from './boardNaming'
 import { getSavedVideoTime, persistVideoTime, reviewingVideoAtom } from './boardMediaState'
 import { grabVideoStillToCanvas } from './boardPowerTools'
 import {
-	addNote, clearRange, deleteNote, formatShortTimecode, formatSmpte, frameAt, getReview, setRangePoint, toggleNoteDone, updateNoteText,
+	addNote, clearRange, deleteNote, formatShortTimecode, formatSmpte, frameAt, getReview, setRange, setRangePoint, toggleNoteDone, updateNoteText,
 	type ReviewNote, type ReviewStroke,
 } from './boardVideoReview'
 import { openMediaReview } from './BoardCompare'
@@ -164,7 +164,7 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 	const [muted, setMuted] = useState(false)
 	const [volume, setVolume] = useState(1)
 	const [activeId, setActiveId] = useState<string | null>(null)
-	const [dragRange, setDragRange] = useState<{ which: 'in' | 'out'; t: number } | null>(null)
+	const [dragRange, setDragRange] = useState<{ in: number; out: number } | null>(null)
 	const [hoverTime, setHoverTime] = useState<number | null>(null)
 	const [hoverNoteId, setHoverNoteId] = useState<string | null>(null)
 	const [hud, setHud] = useState<{ label: string; n: number } | null>(null)
@@ -181,8 +181,8 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 	fpsRef.current = fps
 	const review = getReview(shape)
 	const readOnly = editor.getIsReadonly() || editor.isShapeOrAncestorLocked(shape)
-	const rangeIn = dragRange?.which === 'in' ? dragRange.t : review.in
-	const rangeOut = dragRange?.which === 'out' ? dragRange.t : review.out
+	const rangeIn = dragRange ? dragRange.in : review.in
+	const rangeOut = dragRange ? dragRange.out : review.out
 	const hasRange = rangeIn !== null || rangeOut !== null
 	const spanIn = rangeIn ?? 0
 	const spanOut = rangeOut ?? duration
@@ -316,11 +316,13 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 		event.stopPropagation()
 		const el = event.currentTarget
 		el.setPointerCapture(event.pointerId)
-		let last = which === 'in' ? spanIn : spanOut
+		const baseIn = spanIn
+		const baseOut = spanOut
+		let last = which === 'in' ? baseIn : baseOut
 		const onMove = (move: PointerEvent) => {
 			const t = fromPointer(move.clientX)
-			last = which === 'in' ? Math.min(t, spanOut - 1 / fps) : Math.max(t, spanIn + 1 / fps)
-			setDragRange({ which, t: last })
+			last = which === 'in' ? Math.min(t, baseOut - 1 / fps) : Math.max(t, baseIn + 1 / fps)
+			setDragRange(which === 'in' ? { in: last, out: baseOut } : { in: baseIn, out: last })
 			seek(last)
 		}
 		const onUp = () => {
@@ -329,6 +331,36 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 			el.removeEventListener('pointercancel', onUp)
 			setDragRange(null)
 			setRangePoint(editor, shape, which, Math.max(0, Math.min(duration, last)))
+		}
+		el.addEventListener('pointermove', onMove)
+		el.addEventListener('pointerup', onUp)
+		el.addEventListener('pointercancel', onUp)
+	}
+	const dragWholeRange = (event: ReactPointerEvent<HTMLSpanElement>) => {
+		if (readOnly || event.button !== 0 || !duration) return
+		event.stopPropagation()
+		const el = event.currentTarget
+		el.setPointerCapture(event.pointerId)
+		const startX = event.clientX
+		const rect = timeline.current!.getBoundingClientRect()
+		const startIn = spanIn
+		const startOut = spanOut
+		const len = startOut - startIn
+		let curIn = startIn
+		let curOut = startOut
+		const onMove = (move: PointerEvent) => {
+			const dt = ((move.clientX - startX) / rect.width) * duration
+			curIn = Math.max(0, Math.min(duration - len, startIn + dt))
+			curOut = curIn + len
+			setDragRange({ in: curIn, out: curOut })
+			seek(dt >= 0 ? curOut : curIn)
+		}
+		const onUp = () => {
+			el.removeEventListener('pointermove', onMove)
+			el.removeEventListener('pointerup', onUp)
+			el.removeEventListener('pointercancel', onUp)
+			setDragRange(null)
+			setRange(editor, shape, curIn, curOut)
 		}
 		el.addEventListener('pointermove', onMove)
 		el.addEventListener('pointerup', onUp)
@@ -468,7 +500,7 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 
 				<div className="x4r-tl" ref={timeline}
 					onPointerDown={event => {
-						if (event.button !== 0 || !duration || (event.target as Element).closest('button, .x4r-range-h')) return
+						if (event.button !== 0 || !duration || (event.target as Element).closest('button, .x4r-range-h, .x4r-range-move')) return
 						event.currentTarget.setPointerCapture(event.pointerId)
 						video.current?.pause()
 						seek(fromPointer(event.clientX))
@@ -483,6 +515,10 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 					<ReviewRuler from={0} to={Math.max(duration, 0.001)} fps={fps} />
 					<div className="x4r-strip is-review">{filmstrip.map((frame, index) => <img key={index} src={frame} alt="" draggable={false} />)}</div>
 					{hasRange && <span className="x4r-range" style={{ left: `${pct(spanIn)}%`, width: `${pct(spanOut) - pct(spanIn)}%` }}>
+						{!readOnly && <>
+							<span className="x4r-range-move is-top" onPointerDown={dragWholeRange} title="Drag to move In – Out range" />
+							<span className="x4r-range-move is-bottom" onPointerDown={dragWholeRange} title="Drag to move In – Out range" />
+						</>}
 						<span className="x4r-range-h is-in" onPointerDown={dragHandle('in')} title="Drag In point" />
 						<span className="x4r-range-h is-out" onPointerDown={dragHandle('out')} title="Drag Out point" />
 					</span>}
