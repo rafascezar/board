@@ -1820,6 +1820,10 @@ html.is-dark-board .board-stroke-options button.board-stroke-color > span {
 	pointer-events: auto;
 	touch-action: none;
 }
+.board-review-drawing[data-movable='true'] {
+	pointer-events: auto;
+	touch-action: none;
+}
 .board-video-workspace.ui-dialog-content {
 	display: grid;
 	grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(270px, 25%);

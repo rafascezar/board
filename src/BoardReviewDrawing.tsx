@@ -159,17 +159,38 @@ function hitTestReviewStroke(raw: ReviewStroke, px: number, py: number, w: numbe
 	return false
 }
 
+function translateReviewStroke(raw: ReviewStroke, dx: number, dy: number): RichReviewStroke | null {
+	const s = normalizeReviewStroke(raw)
+	if (!s) return null
+	const points = s.points.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy }))
+	let shape: ReviewSnappedShape | undefined = s.shape
+	if (shape) {
+		if (shape.kind === 'line' || shape.kind === 'arrow') {
+			shape = { ...shape, x1: shape.x1 + dx, y1: shape.y1 + dy, x2: shape.x2 + dx, y2: shape.y2 + dy }
+		} else if (shape.kind === 'ellipse') {
+			shape = { ...shape, cx: shape.cx + dx, cy: shape.cy + dy }
+		} else {
+			shape = { ...shape, x: shape.x + dx, y: shape.y + dy }
+		}
+	}
+	return { ...s, points, ...(shape ? { shape } : {}) }
+}
+
 export function BoardReviewDrawing({
 	strokes,
 	onDraw,
 	onErase,
 	onUndo,
+	onMoveStroke,
+	onClickEmpty,
 	showToolbar = false,
 }: {
 	strokes: ReviewStroke[]
 	onDraw?: (stroke: ReviewStroke) => void
 	onErase?: (index: number) => void
 	onUndo?: () => void
+	onMoveStroke?: (index: number, next: ReviewStroke) => void
+	onClickEmpty?: () => void
 	showToolbar?: boolean
 }) {
 	const canvas = useRef<HTMLCanvasElement>(null)
@@ -193,6 +214,17 @@ export function BoardReviewDrawing({
 		lastY: number
 	} | null>(null)
 	const erasingRef = useRef<number | null>(null)
+	const draggingRef = useRef<{
+		id: number
+		index: number
+		startX: number
+		startY: number
+		orig: ReviewStroke
+		dx: number
+		dy: number
+	} | null>(null)
+	const [hoverStrokeIdx, setHoverStrokeIdx] = useState<number | null>(null)
+	const [isDraggingStroke, setIsDraggingStroke] = useState(false)
 	const strokesRef = useRef(strokes)
 	strokesRef.current = strokes
 
@@ -236,8 +268,10 @@ export function BoardReviewDrawing({
 			el.height = h
 		}
 		ctx.clearRect(0, 0, w, h)
-		for (const raw of strokesRef.current) {
-			const norm = normalizeReviewStroke(raw)
+		for (let i = 0; i < strokesRef.current.length; i++) {
+			const drag = draggingRef.current
+			const raw = drag && drag.index === i ? translateReviewStroke(drag.orig, drag.dx, drag.dy) : strokesRef.current[i]
+			const norm = raw ? normalizeReviewStroke(raw) : null
 			if (norm) drawRichStroke(ctx, norm, w, h, scale)
 		}
 		if (active.current) {
@@ -358,8 +392,27 @@ export function BoardReviewDrawing({
 		}
 	}
 
+	const hitStrokeIndex = (event: PointerEvent<HTMLCanvasElement>): number => {
+		const el = canvas.current
+		if (!el) return -1
+		const rect = el.getBoundingClientRect()
+		const px = event.clientX - rect.left
+		const py = event.clientY - rect.top
+		for (let i = strokesRef.current.length - 1; i >= 0; i--) {
+			if (hitTestReviewStroke(strokesRef.current[i], px, py, rect.width, rect.height, 14)) return i
+		}
+		return -1
+	}
+
 	const interactive = Boolean(onDraw)
-	const liveCursor = interactive ? buildPenCursorCss(tool, activePreset.color) : undefined
+	const canMove = Boolean(onMoveStroke) && strokes.length > 0
+	const liveCursor = isDraggingStroke
+		? 'grabbing'
+		: (!interactive && hoverStrokeIdx !== null)
+			? 'grab'
+			: interactive
+				? buildPenCursorCss(tool, activePreset.color)
+				: undefined
 
 	return (
 		<>
@@ -367,10 +420,36 @@ export function BoardReviewDrawing({
 				ref={canvas}
 				className={`board-review-drawing ${tool === 'eraser' ? 'is-eraser' : ''}`}
 				data-drawing={interactive}
+				data-movable={!interactive && canMove}
 				style={liveCursor ? { cursor: liveCursor } : undefined}
 				aria-label="Frame drawing"
 				onPointerDown={(event) => {
-					if (!interactive || event.button !== 0 || active.current) return
+					if (event.button !== 0 || active.current || draggingRef.current) return
+					// Drag existing stroke when not actively drawing, or when holding Alt while drawing.
+					if (canMove && (!interactive || event.altKey)) {
+						const hit = hitStrokeIndex(event)
+						if (hit >= 0) {
+							event.stopPropagation()
+							event.preventDefault()
+							event.currentTarget.setPointerCapture(event.pointerId)
+							draggingRef.current = {
+								id: event.pointerId,
+								index: hit,
+								startX: event.clientX,
+								startY: event.clientY,
+								orig: strokesRef.current[hit],
+								dx: 0,
+								dy: 0,
+							}
+							setIsDraggingStroke(true)
+							return
+						}
+						if (!interactive) {
+							onClickEmpty?.()
+							return
+						}
+					}
+					if (!interactive) return
 					event.stopPropagation()
 					event.preventDefault()
 					event.currentTarget.setPointerCapture(event.pointerId)
@@ -393,6 +472,20 @@ export function BoardReviewDrawing({
 					render()
 				}}
 				onPointerMove={(event) => {
+					const drag = draggingRef.current
+					if (drag && drag.id === event.pointerId) {
+						event.stopPropagation()
+						const rect = event.currentTarget.getBoundingClientRect()
+						drag.dx = (event.clientX - drag.startX) / Math.max(1, rect.width)
+						drag.dy = (event.clientY - drag.startY) / Math.max(1, rect.height)
+						render()
+						return
+					}
+					if (!interactive && canMove) {
+						const hit = hitStrokeIndex(event)
+						setHoverStrokeIdx((prev) => (prev === (hit >= 0 ? hit : null) ? prev : (hit >= 0 ? hit : null)))
+						return
+					}
 					if (erasingRef.current === event.pointerId) {
 						event.stopPropagation()
 						eraseAt(event)
@@ -421,6 +514,18 @@ export function BoardReviewDrawing({
 					render()
 				}}
 				onPointerUp={(event) => {
+					const drag = draggingRef.current
+					if (drag && drag.id === event.pointerId) {
+						event.stopPropagation()
+						draggingRef.current = null
+						setIsDraggingStroke(false)
+						if (Math.abs(drag.dx) > 0.0005 || Math.abs(drag.dy) > 0.0005) {
+							const moved = translateReviewStroke(drag.orig, drag.dx, drag.dy)
+							if (moved) onMoveStroke?.(drag.index, moved)
+						}
+						render()
+						return
+					}
 					if (erasingRef.current === event.pointerId) {
 						erasingRef.current = null
 						return
@@ -441,9 +546,14 @@ export function BoardReviewDrawing({
 					onDraw?.(finished)
 					render()
 				}}
+				onPointerLeave={() => {
+					if (!draggingRef.current) setHoverStrokeIdx(null)
+				}}
 				onLostPointerCapture={() => {
 					clearHoldTimer()
 					erasingRef.current = null
+					draggingRef.current = null
+					setIsDraggingStroke(false)
 					active.current = null
 					render()
 				}}

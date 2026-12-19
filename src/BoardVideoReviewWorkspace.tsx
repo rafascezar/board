@@ -7,7 +7,7 @@ import { sanitizeDownloadFileName, stripFileExtension } from './boardNaming'
 import { getSavedVideoTime, persistVideoTime, reviewingVideoAtom } from './boardMediaState'
 import { grabVideoStillToCanvas } from './boardPowerTools'
 import {
-	addNote, clearRange, deleteNote, formatShortTimecode, formatSmpte, frameAt, getReview, setRange, setRangePoint, toggleNoteDone, updateNoteText,
+	addNote, clearRange, deleteNote, formatShortTimecode, formatSmpte, frameAt, getReview, setRange, setRangePoint, toggleNoteDone, updateNoteStrokes, updateNoteText,
 	type ReviewNote, type ReviewStroke,
 } from './boardVideoReview'
 import { openMediaReview } from './BoardCompare'
@@ -464,9 +464,17 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 							onDraw={drawing ? stroke => setStrokes(values => values.length < 50 ? [...values, stroke] : values) : undefined}
 							onErase={drawing ? idx => setStrokes(values => values.filter((_, i) => i !== idx)) : undefined}
 							onUndo={drawing ? () => setStrokes(values => values.slice(0, -1)) : undefined}
+							onMoveStroke={!readOnly ? (idx, next) => setStrokes(values => values.map((s, i) => i === idx ? next : s)) : undefined}
+							onClickEmpty={togglePlay}
 						/>
 					)}
-					{currentNote?.strokes?.length ? <BoardReviewDrawing strokes={currentNote.strokes} /> : null}
+					{currentNote?.strokes?.length ? (
+						<BoardReviewDrawing
+							strokes={currentNote.strokes}
+							onMoveStroke={!readOnly ? (idx, next) => updateNoteStrokes(editor, shape, currentNote.id, (currentNote.strokes ?? []).map((s, i) => i === idx ? next : s)) : undefined}
+							onClickEmpty={togglePlay}
+						/>
+					) : null}
 					{drawing ? <span className="x4r-drawing"><ReviewIcon name="pen" size={13} />Drawing · note {drawingNumber}</span>
 						: currentNote?.strokes?.length ? <span className="x4r-drawing"><ReviewIcon name="pen" size={13} />Note {noteNumber(currentNote)} drawing</span> : null}
 					<span className="x4r-tc">{display === 'TC'

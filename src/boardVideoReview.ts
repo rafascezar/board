@@ -121,6 +121,16 @@ export function updateNoteText(editor: Editor, shape: TLVideoShape, noteId: stri
 	}, 'Edit note')
 }
 
+export function updateNoteStrokes(editor: Editor, shape: TLVideoShape, noteId: string, strokes: ReviewStroke[]) {
+	const review = getReview(shape)
+	const target = review.notes.find(n => n.id === noteId)
+	if (!target) return
+	writeReview(editor, shape.id, {
+		...review,
+		notes: review.notes.map(n => (n.id === noteId ? { ...n, strokes } : n)),
+	}, 'Move drawing')
+}
+
 /** Timecode as m:ss:ff (frames), the readout reviewers quote. */
 export function formatTimecode(seconds: number, fps: number) {
 	if (!Number.isFinite(seconds) || seconds < 0) seconds = 0
