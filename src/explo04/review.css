@@ -552,8 +552,14 @@
 }
 .x4r-compose > span { flex: 1; }
 .x4r-compose:hover:not(:disabled) { background: var(--x4-fill-2); }
-.x4r-compose.is-open { display: grid; gap: 8px; height: auto; padding: 10px; background: var(--x4-surface); box-shadow: inset 0 0 0 1px var(--x4-ink); cursor: default; }
-.x4r-compose textarea { min-height: 60px; padding: 2px; border: 0; outline: 0; resize: none; background: transparent; color: var(--x4-ink); font: inherit; }
+.x4r-compose.is-open {
+	display: grid; gap: 8px; height: auto; padding: 10px 12px;
+	background: var(--x4-surface-2); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 20%); cursor: default;
+	transition: box-shadow .14s ease;
+}
+.x4r-compose.is-open:focus-within { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 44%); }
+.x4r-compose textarea { min-height: 60px; padding: 2px; border: 0; outline: none; resize: none; background: transparent; color: var(--x4-ink); font: inherit; }
+.x4r-compose textarea:focus-visible, .x4r-note-edit textarea:focus-visible { outline: none; }
 .x4r-compose textarea::placeholder { color: var(--x4-ink-3); }
 .x4r-compose.is-open > div { display: flex; align-items: center; gap: 4px; }
 
