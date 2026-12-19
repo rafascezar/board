@@ -11,7 +11,7 @@ import {
 	type ReviewNote, type ReviewStroke,
 } from './boardVideoReview'
 import { openMediaReview } from './BoardCompare'
-import { useReviewFocus, ReviewIcon, ReviewKeys, ReviewRuler, ReviewSeg } from './BoardReviewChrome'
+import { useReviewFocus, useReviewStageTheme, ReviewDimToggle, ReviewIcon, ReviewKeys, ReviewRuler, ReviewSeg } from './BoardReviewChrome'
 import { useFrameAccurateVideo } from './useFrameAccurateVideo'
 
 /** Evenly spaced frames of a video, for timelines and scrub previews. */
@@ -140,6 +140,7 @@ const k = (...keys: string[]) => <>{keys.map((key, i) => <kbd key={i}>{key}</kbd
 /** Video review (Explo_04 sb-review): dark stage, transport, filmstrip timeline, notes, marks, drawing, In / Out loop. */
 function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape }) {
 	const reviewFocus = useReviewFocus(editor)
+	const stageTheme = useReviewStageTheme()
 	const video = useRef<HTMLVideoElement>(null)
 	const scrubCanvas = useRef<HTMLCanvasElement>(null)
 	const player = useRef<HTMLDivElement>(null)
@@ -379,7 +380,7 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 	const totalFrames = frameAt(duration, fps)
 
 	return <Dialog open onOpenChange={open => { if (!open) close() }}>
-		<DialogContent className="x4r x4r-review" aria-describedby={undefined} {...reviewFocus}
+		<DialogContent className="x4r x4r-review" data-theme={stageTheme.theme} aria-describedby={undefined} {...reviewFocus}
 			onEscapeKeyDown={event => {
 				if (editingId) { event.preventDefault(); setEditingId(null); return }
 				if (noteTime !== null || drawing) { event.preventDefault(); cancelNote() }
@@ -432,6 +433,8 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 				<button type="button" className="x4r-tb" disabled={exporting || !url || !duration}
 					title={hasRange ? 'Export the In – Out range as a GIF' : 'Export clip as a GIF (or set I / O to export a range)'}
 					onClick={() => void exportClip(spanIn, spanOut)}><ReviewIcon name="download" size={15} />{exporting ? 'Exporting…' : hasRange ? 'Export GIF' : 'Export GIF'}</button>
+				<span className="x4r-vsep" />
+				<ReviewDimToggle isDark={stageTheme.isDark} onToggle={stageTheme.toggle} />
 			</div>
 
 			<section className="x4r-review-main" aria-label="Video and timeline">

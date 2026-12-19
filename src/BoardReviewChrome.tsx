@@ -1,4 +1,4 @@
-import { useRef, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Editor } from 'tldraw'
 
 // A transition between review stages must leave focus in the new dialog.
@@ -60,6 +60,8 @@ const PATHS = {
 	frame: <path d="M22 6H2M22 18H2M6 2v20M18 2v20" />,
 	copy: <><rect x="8" y="8" width="14" height="14" rx="2" /><path d="M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2" /></>,
 	pile: <><rect x="7" y="8" width="13" height="12" rx="1.5" /><path d="M4 16V6a2 2 0 0 1 2-2h10" /></>,
+	moon: <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />,
+	sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" /></>,
 } as const
 
 export type ReviewIconName = keyof typeof PATHS
@@ -70,6 +72,50 @@ export function ReviewIcon({ name, size = 16, className }: { name: ReviewIconNam
 		stroke="currentColor" strokeWidth={filled ? 1.2 : 1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
 		{PATHS[name]}
 	</svg>
+}
+
+const DIM_STORAGE_KEY = 'board.review.dimOverride'
+
+/** Follows the board's Light/Dark theme by default, with a per-session Dim Stage override toggle. */
+export function useReviewStageTheme() {
+	const [boardDark, setBoardDark] = useState(() => document.documentElement.classList.contains('is-dark-board'))
+	const [override, setOverride] = useState<'dark' | 'light' | null>(() => {
+		try {
+			const saved = sessionStorage.getItem(DIM_STORAGE_KEY)
+			return saved === 'dark' || saved === 'light' ? saved : null
+		} catch { return null }
+	})
+	useEffect(() => {
+		const el = document.documentElement
+		const sync = () => setBoardDark(el.classList.contains('is-dark-board'))
+		sync()
+		const observer = new MutationObserver(sync)
+		observer.observe(el, { attributes: true, attributeFilter: ['class'] })
+		return () => observer.disconnect()
+	}, [])
+	const isDark = override ? override === 'dark' : boardDark
+	const toggle = () => {
+		const next: 'dark' | 'light' = isDark ? 'light' : 'dark'
+		const nextOverride = (next === 'dark') === boardDark ? null : next
+		setOverride(nextOverride)
+		try {
+			if (nextOverride) sessionStorage.setItem(DIM_STORAGE_KEY, nextOverride)
+			else sessionStorage.removeItem(DIM_STORAGE_KEY)
+		} catch { /* ignore */ }
+	}
+	return { theme: isDark ? 'dark' as const : 'light' as const, isDark, toggle }
+}
+
+export function ReviewDimToggle({ isDark, onToggle }: { isDark: boolean; onToggle: () => void }) {
+	return <button
+		type="button"
+		className="x4r-ib"
+		aria-label={isDark ? 'Switch to light stage' : 'Dim stage to darkroom'}
+		title={isDark ? 'Light stage' : 'Dim stage'}
+		onClick={onToggle}
+	>
+		<ReviewIcon name={isDark ? 'sun' : 'moon'} size={16} />
+	</button>
 }
 
 /** Keyboard legend capsule, bottom centre (Explo `.cap.keybar .keys`). */

@@ -705,3 +705,82 @@
 	bottom: calc(100% + 10px);
 	z-index: 20;
 }
+
+/* ======================================================================
+   Light stage theme ([data-theme='light']) — follows Board light mode,
+   with instant Dim Stage (☾) toggle back to darkroom.
+   ====================================================================== */
+.ui-dialog-content.x4r[data-theme='light'] {
+	--x4-canvas: #f4f4f2;
+	--x4-surface: #ffffff;
+	--x4-surface-2: #f4f4f5;
+	--x4-surface-3: #e8e8ea;
+	--x4-ink: #111112;
+	--x4-ink-2: #3f3f46;
+	--x4-ink-3: #71717a;
+	--x4-ink-4: #a1a1aa;
+	--x4-line: rgb(0 0 0 / 8%);
+	--x4-line-2: rgb(0 0 0 / 13%);
+	--x4-fill: rgb(0 0 0 / 5%);
+	--x4-fill-2: rgb(0 0 0 / 9%);
+	--x4-on-ink: #ffffff;
+	--x4-float: 0 0 0 1px rgb(0 0 0 / 7%), 0 12px 32px -12px rgb(0 0 0 / 16%);
+}
+.x4r[data-theme='light'] .x4r-ib.is-play,
+.x4r[data-theme='light'] .x4r-ib.is-play:hover { background: #111112; color: #ffffff; }
+.x4r[data-theme='light'] .x4r-btn.is-primary:hover:not(:disabled) { background: #27272a; }
+.x4r[data-theme='light'] .x4r-seg > button[aria-pressed='true'] { background: #ffffff; color: #111112; box-shadow: 0 0 0 1px rgb(0 0 0 / 8%), 0 1px 2px rgb(0 0 0 / 8%); }
+.x4r[data-theme='light'] .x4r-ruler-minor {
+	background-image: repeating-linear-gradient(90deg, rgb(0 0 0 / 16%) 0 1px, transparent 1px calc(var(--x4r-minor) * 1cqw));
+}
+.x4r[data-theme='light'] .x4r-ruler-major {
+	background-image: repeating-linear-gradient(90deg, rgb(0 0 0 / 45%) 0 1px, transparent 1px calc(var(--x4r-major) * 1cqw));
+}
+.x4r[data-theme='light'] .x4r-strip { background: #e4e4e7; }
+.x4r[data-theme='light'] .x4r-strip img { filter: brightness(.96); }
+.x4r[data-theme='light'] .x4r-head { background: #111112; box-shadow: 0 0 0 1px rgb(255 255 255 / 70%); }
+.x4r[data-theme='light'] .x4r-head-label { background: #111112; color: #ffffff; box-shadow: 0 4px 12px rgb(0 0 0 / 18%); }
+.x4r[data-theme='light'] .x4r-head-label::after { background: #111112; }
+.x4r[data-theme='light'] .x4r-ghost-head { background: rgb(0 0 0 / 35%); }
+.x4r[data-theme='light'] .x4r-ghost-label { background: #ffffff; color: #111112; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 12%), 0 4px 12px rgb(0 0 0 / 12%); }
+.x4r[data-theme='light'] .x4r-range { background: rgb(0 0 0 / 8%); box-shadow: inset 0 0 0 2px #111112; }
+.x4r[data-theme='light'] .x4r-range-h { background: #111112; }
+.x4r[data-theme='light'] .x4r-range-move.is-top:hover::after,
+.x4r[data-theme='light'] .x4r-range-move.is-top:active::after { background: #111112; }
+.x4r[data-theme='light'] .x4r-mkr { background: rgb(0 0 0 / 14%); }
+.x4r[data-theme='light'] .x4r-mk::before { background: rgb(0 0 0 / 26%); }
+.x4r[data-theme='light'] .x4r-mk:hover { box-shadow: inset 0 0 0 1px rgb(0 0 0 / 28%); }
+.x4r[data-theme='light'] .x4r-mk[data-on='true'] { background: #111112; color: #ffffff; }
+.x4r[data-theme='light'] .x4r-mk[data-done='true'] { background: rgb(16 185 129 / 14%); color: #047857; box-shadow: inset 0 0 0 1px rgb(16 185 129 / 36%); }
+.x4r[data-theme='light'] .x4r-mk[data-done='true'][data-on='true'] { background: #059669; color: #ffffff; }
+.x4r[data-theme='light'] .x4r-mk-tip { background: #111112; color: #ffffff; }
+.x4r[data-theme='light'] .x4r-note:hover { background: rgb(0 0 0 / 2.5%); }
+.x4r[data-theme='light'] .x4r-note[data-on='true'] { background: rgb(0 0 0 / 4%); box-shadow: inset 2px 0 0 #111112; }
+.x4r[data-theme='light'] .x4r-note[data-on='true'] .x4r-note-no { background: #111112; color: #ffffff; }
+.x4r[data-theme='light'] .x4r-note[data-done='true'] { background: rgb(16 185 129 / 6%); }
+.x4r[data-theme='light'] .x4r-note[data-done='true']:hover { background: rgb(16 185 129 / 10%); }
+.x4r[data-theme='light'] .x4r-note[data-done='true'][data-on='true'] { background: rgb(16 185 129 / 12%); box-shadow: inset 2px 0 0 #059669; }
+.x4r[data-theme='light'] .x4r-note[data-done='true'] .x4r-note-no { background: rgb(16 185 129 / 16%); color: #047857; box-shadow: inset 0 0 0 1px rgb(16 185 129 / 32%); }
+.x4r[data-theme='light'] .x4r-note[data-done='true'][data-on='true'] .x4r-note-no { background: #059669; color: #ffffff; }
+.x4r[data-theme='light'] .x4r-note[data-done='true'] p { color: var(--x4-ink-3); text-decoration-color: rgb(0 0 0 / 28%); }
+.x4r[data-theme='light'] .x4r-done-badge { background: rgb(16 185 129 / 14%); color: #047857; }
+.x4r[data-theme='light'] .x4r-note-th { background-color: #e4e4e7; }
+.x4r[data-theme='light'] .x4r-chip.is-resolve:hover:not(:disabled) { background: rgb(16 185 129 / 12%); color: #047857; box-shadow: inset 0 0 0 1px rgb(16 185 129 / 36%); }
+.x4r[data-theme='light'] .x4r-compose.is-open { background: #ffffff; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 14%); }
+.x4r[data-theme='light'] .x4r-compose.is-open:focus-within { box-shadow: inset 0 0 0 1px rgb(0 0 0 / 38%); }
+.x4r[data-theme='light'] .x4r-vol-slider { accent-color: #111112; }
+.x4r[data-theme='light'] .x4r-vlab b,
+.x4r[data-theme='light'] .x4r-tn b { background: #111112; color: #ffffff; }
+.x4r[data-theme='light'] .x4r-menu { background: #ffffff; color: #111112; box-shadow: 0 0 0 1px rgb(0 0 0 / 8%), 0 16px 40px rgb(0 0 0 / 16%); }
+.x4r[data-theme='light'] .x4r-nav { background: rgb(0 0 0 / 6%); color: #111112; }
+.x4r[data-theme='light'] .x4r-nav:hover:not(:disabled) { background: rgb(0 0 0 / 12%); }
+.x4r[data-theme='light'] .x4r-rate button { color: #111112; }
+.x4r[data-theme='light'] .x4r-thumb { background: #e4e4e7; }
+.x4r[data-theme='light'] .x4r-thumb[aria-current='true'] { box-shadow: 0 0 0 2px #f4f4f2, 0 0 0 3.5px #111112; }
+.x4r[data-theme='light'] .x4r-flag.is-pick { background: #111112; color: #ffffff; box-shadow: 0 0 0 1.5px #f4f4f2; }
+.x4r[data-theme='light'] .x4r-cull-prog { background: rgb(0 0 0 / 10%); }
+.x4r[data-theme='light'] .x4r-cull-prog i { background: #111112; }
+.x4r[data-theme='light'] .x4r-cull-prog i.is-reject { background: rgb(0 0 0 / 28%); }
+.x4r[data-theme='light'] .x4r-pips i { background: rgb(0 0 0 / 14%); }
+.x4r[data-theme='light'] .x4r-pips i.is-done { background: #111112; }
+.x4r[data-theme='light'] .x4r-pips i.is-cur { background: rgb(0 0 0 / 50%); }

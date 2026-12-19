@@ -9,7 +9,7 @@ import { reviewingVideoAtom } from './boardMediaState'
 import { grabVideoStillToCanvas } from './boardPowerTools'
 import { formatShortTimecode, formatSmpte, frameAt, getReview } from './boardVideoReview'
 import { useFilmstrip, useMeasuredFps } from './BoardVideoReviewWorkspace'
-import { useReviewFocus, ReviewIcon, ReviewKeys, ReviewRuler as Ruler, ReviewSeg, ReviewSwitch, type ReviewIconName } from './BoardReviewChrome'
+import { useReviewFocus, useReviewStageTheme, ReviewDimToggle, ReviewIcon, ReviewKeys, ReviewRuler as Ruler, ReviewSeg, ReviewSwitch, type ReviewIconName } from './BoardReviewChrome'
 import { useFrameAccurateVideo } from './useFrameAccurateVideo'
 
 /**
@@ -122,15 +122,16 @@ const isField = (target: EventTarget | null) => target instanceof HTMLElement &&
 
 export function BoardCompare({ editor, review, onClose }: { editor: Editor; review: MediaReview; onClose: () => void }) {
 	const reviewFocus = useReviewFocus(editor)
+	const stageTheme = useReviewStageTheme()
 	const { items } = review
 	const takes = review.kind === 'compare' && items.length >= 2 && items.every(item => item.type === 'video')
 	const kind = review.kind === 'cull' ? 'cull' : takes ? 'takes' : 'compare'
 	return <Dialog open onOpenChange={open => { if (!open) onClose() }}>
-		<DialogContent className={`x4r x4r-${kind}`} data-review={kind} aria-describedby={undefined}
+		<DialogContent className={`x4r x4r-${kind}`} data-review={kind} data-theme={stageTheme.theme} aria-describedby={undefined}
 			{...reviewFocus}>
-			{kind === 'cull' ? <Cull editor={editor} items={items} onClose={onClose} />
-				: kind === 'takes' ? <Takes editor={editor} items={items as TLVideoShape[]} onClose={onClose} />
-					: <Compare editor={editor} items={items} onClose={onClose} />}
+			{kind === 'cull' ? <Cull editor={editor} items={items} onClose={onClose} stageTheme={stageTheme} />
+				: kind === 'takes' ? <Takes editor={editor} items={items as TLVideoShape[]} onClose={onClose} stageTheme={stageTheme} />
+					: <Compare editor={editor} items={items} onClose={onClose} stageTheme={stageTheme} />}
 		</DialogContent>
 	</Dialog>
 }
@@ -185,7 +186,9 @@ function Thumb({ editor, item, mark, current, onSelect, index, stars = true }: {
 
 /* ---------------------------------------------------------------- Cull */
 
-function Cull({ editor, items, onClose }: { editor: Editor; items: CompareItem[]; onClose: () => void }) {
+type StageTheme = { theme: 'dark' | 'light'; isDark: boolean; toggle: () => void }
+
+function Cull({ editor, items, onClose, stageTheme }: { editor: Editor; items: CompareItem[]; onClose: () => void; stageTheme: StageTheme }) {
 	const [index, setIndex] = useState(0)
 	const [layout, setLayout] = useState<CullLayout>('One at a time')
 	const [auto, setAuto] = useState(() => { try { return localStorage.getItem(AUTO_ADVANCE_KEY) !== 'false' } catch { return true } })
@@ -290,6 +293,7 @@ function Cull({ editor, items, onClose }: { editor: Editor; items: CompareItem[]
 				setAuto(next)
 				try { localStorage.setItem(AUTO_ADVANCE_KEY, String(next)) } catch { /* private mode */ }
 			}} />
+			<ReviewDimToggle isDark={stageTheme.isDark} onToggle={stageTheme.toggle} />
 			<button type="button" className="x4r-btn is-sm is-primary" onClick={onClose}>Done</button>
 		</div>
 
@@ -362,7 +366,7 @@ function zoomAt(view: View, factor: number, cx: number, cy: number): View {
 	return { s, x: cx - (cx - view.x) * ratio, y: cy - (cy - view.y) * ratio }
 }
 
-function Compare({ editor, items, onClose }: { editor: Editor; items: CompareItem[]; onClose: () => void }) {
+function Compare({ editor, items, onClose, stageTheme }: { editor: Editor; items: CompareItem[]; onClose: () => void; stageTheme: StageTheme }) {
 	const [winner, setWinner] = useState(0)
 	const [challenger, setChallenger] = useState(1)
 	const [round, setRound] = useState(1)
@@ -460,6 +464,8 @@ function Compare({ editor, items, onClose }: { editor: Editor; items: CompareIte
 			<button type="button" className="x4r-ib" aria-label="Greyscale (G)" title="Greyscale (G)" aria-pressed={grey} onClick={() => setGrey(value => !value)}><ReviewIcon name="contrast" size={17} /></button>
 			<span className="x4r-vsep" />
 			<button type="button" className="x4r-zoomv" title="Fit (F)" aria-label="Zoom to fit" onClick={() => setViews([FIT, FIT])}>{zoom === 1 && sideView(1).s === 1 ? 'Fit' : `${Math.round(zoom * 100)}%`}</button>
+			<span className="x4r-vsep" />
+			<ReviewDimToggle isDark={stageTheme.isDark} onToggle={stageTheme.toggle} />
 		</div>
 
 		<div className="x4r-compare-body">
@@ -532,7 +538,7 @@ const takeModes: { value: TakeLayout; icon: ReviewIconName }[] = [
 const speeds = [0.25, 0.5, 1, 2] as const
 const speedLabel = (rate: number) => rate === 0.25 ? '¼×' : rate === 0.5 ? '½×' : `${rate}×`
 
-function Takes({ editor, items, onClose }: { editor: Editor; items: TLVideoShape[]; onClose: () => void }) {
+function Takes({ editor, items, onClose, stageTheme }: { editor: Editor; items: TLVideoShape[]; onClose: () => void; stageTheme: StageTheme }) {
 	const [pair, setPair] = useState<[TLVideoShape, TLVideoShape]>([items[0], items[1]])
 	const [a, b] = pair
 	const aUrl = useMediaSource(editor, a)
@@ -710,6 +716,8 @@ function Takes({ editor, items, onClose }: { editor: Editor; items: TLVideoShape
 		<div className="x4r-cap x4r-hdr-r">
 			<button type="button" className="x4r-tb" disabled={editor.getIsReadonly()} onClick={() => keep('A')}><ReviewIcon name="pick" size={15} />Keep A</button>
 			<button type="button" className="x4r-tb" disabled={editor.getIsReadonly()} onClick={() => keep('B')}><ReviewIcon name="pick" size={15} />Keep B</button>
+			<span className="x4r-vsep" />
+			<ReviewDimToggle isDark={stageTheme.isDark} onToggle={stageTheme.toggle} />
 		</div>
 
 		<div className="x4r-takes-body">
