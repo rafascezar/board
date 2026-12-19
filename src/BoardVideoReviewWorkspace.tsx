@@ -388,9 +388,9 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 			</div>
 			<div className="x4r-cap x4r-hdr-r">
 				<button type="button" className="x4r-tb" disabled={readOnly || !duration} onClick={() => void grabStill()} title="Add this frame to the board"><ReviewIcon name="camera" size={15} />Grab still</button>
-				<button type="button" className="x4r-tb" disabled={exporting || !url || review.in === null || review.out === null || review.out <= review.in}
-					title={review.in !== null && review.out !== null ? 'Export the In – Out range as a GIF' : 'Set an In and Out point (I / O) to export'}
-					onClick={() => void exportClip(review.in, review.out)}><ReviewIcon name="download" size={15} />{exporting ? 'Exporting…' : 'Export range'}</button>
+				<button type="button" className="x4r-tb" disabled={exporting || !url || !duration}
+					title={hasRange ? 'Export the In – Out range as a GIF' : 'Export clip as a GIF (or set I / O to export a range)'}
+					onClick={() => void exportClip(spanIn, spanOut)}><ReviewIcon name="download" size={15} />{exporting ? 'Exporting…' : hasRange ? 'Export GIF' : 'Export GIF'}</button>
 			</div>
 
 			<section className="x4r-review-main" aria-label="Video and timeline">
@@ -552,7 +552,13 @@ function VideoReview({ editor, shape }: { editor: Editor; shape: TLVideoShape })
 								{on && editingId !== note.id && <div className="x4r-note-acts">
 									{!readOnly && <button type="button" className="x4r-chip" onClick={() => { setEditingId(note.id); setEditDraft(note.text) }}>Edit</button>}
 									{!readOnly && <button type="button" className="x4r-chip" onClick={() => void grabStill(note.t)}><ReviewIcon name="camera" size={13} />Still</button>}
-									{note.out !== undefined && <button type="button" className="x4r-chip" disabled={exporting} onClick={() => void exportClip(note.t, note.out!)}><ReviewIcon name="film" size={13} />GIF</button>}
+									{duration > 0 && <button type="button" className="x4r-chip" disabled={exporting}
+										title={note.out !== undefined ? 'Export note range as GIF' : 'Export 2s GIF around this note'}
+										onClick={() => {
+											const from = note.out !== undefined ? note.t : Math.max(0, note.t - 0.5)
+											const to = note.out !== undefined ? note.out : Math.min(duration, from + 2)
+											void exportClip(from, to)
+										}}><ReviewIcon name="film" size={13} />GIF</button>}
 									{!readOnly && <button type="button" className="x4r-chip" onClick={() => toggleNoteDone(editor, shape, note.id)}><ReviewIcon name="check" size={13} />{note.done ? 'Reopen' : 'Resolve'}</button>}
 									{!readOnly && <button type="button" className="x4r-ib is-24" aria-label="Delete note" title="Delete note" onClick={() => deleteNote(editor, shape, note.id)}><ReviewIcon name="trash" size={13} /></button>}
 								</div>}

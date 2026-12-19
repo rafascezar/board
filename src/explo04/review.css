@@ -589,7 +589,9 @@
 .x4r-stepper button:hover { background: var(--x4-fill-2); color: var(--x4-ink); }
 .x4r-stepper span { min-width: 44px; color: var(--x4-ink); font: 400 11.5px var(--x4-mono); text-align: center; }
 .x4r-offset .x4r-status { margin-left: auto; color: var(--x4-ink-2); }
+.x4r-menu { z-index: 1200; background: #1e1e21; color: #f3f3f1; box-shadow: 0 0 0 1px rgb(255 255 255 / 12%), 0 16px 40px rgb(0 0 0 / 70%); }
 .x4r-menu [data-current='true'] { font-weight: 550; }
+.x4r [data-radix-popper-content-wrapper] { z-index: 1200 !important; }
 
 @media (max-width: 1180px) {
 	.x4r-keybar { display: none; }

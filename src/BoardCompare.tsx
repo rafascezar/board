@@ -682,17 +682,31 @@ function Takes({ editor, items, onClose }: { editor: Editor; items: TLVideoShape
 
 		<div className="x4r-takes-body">
 			<div className="x4r-vlabs" data-layout={layout} data-solo={solo ?? undefined}>
-				<div className="x4r-vlab"><b>A</b>Take 1<span className="x4r-mono">{getShapeSearchLabel(editor, a)}</span></div>
+				<div className="x4r-vlab"><b>A</b>Take 1<span className="x4r-mono">{getShapeSearchLabel(editor, a)}</span>
+					{videos.length >= 2 && <Dropdown.Root modal={false}>
+						<Dropdown.Trigger className="x4r-tb is-26">Change<ReviewIcon name="chevron-down" size={12} className="x4r-chev" /></Dropdown.Trigger>
+						<Dropdown.Content className="board-control-menu is-dark-menu x4r-menu" align="start" sideOffset={6} collisionPadding={10}>
+							{videos.map(video => <Dropdown.Item key={video.id} data-current={video.id === a.id}
+								onSelect={() => {
+									if (video.id === a.id) return
+									setPair(video.id === b.id ? [b, a] : [video, b])
+									setOffset(0); setDurA(0)
+								}}>{getShapeSearchLabel(editor, video)}</Dropdown.Item>)}
+						</Dropdown.Content>
+					</Dropdown.Root>}
+				</div>
 				<div className="x4r-vlab"><b>B</b>Take 2<span className="x4r-mono">{getShapeSearchLabel(editor, b)}</span>
-					<Dropdown.Root modal={false}>
-						<Dropdown.Trigger className="x4r-tb is-26" disabled={videos.length < 3}>Change<ReviewIcon name="chevron-down" size={12} className="x4r-chev" /></Dropdown.Trigger>
-						<Dropdown.Portal>
-							<Dropdown.Content className="board-control-menu is-dark-menu x4r-menu" align="start" sideOffset={6} collisionPadding={10}>
-								{videos.filter(video => video.id !== a.id).map(video => <Dropdown.Item key={video.id} data-current={video.id === b.id}
-									onSelect={() => { setPair([a, video]); setOffset(0); setDurB(0) }}>{getShapeSearchLabel(editor, video)}</Dropdown.Item>)}
-							</Dropdown.Content>
-						</Dropdown.Portal>
-					</Dropdown.Root>
+					{videos.length >= 2 && <Dropdown.Root modal={false}>
+						<Dropdown.Trigger className="x4r-tb is-26">Change<ReviewIcon name="chevron-down" size={12} className="x4r-chev" /></Dropdown.Trigger>
+						<Dropdown.Content className="board-control-menu is-dark-menu x4r-menu" align="start" sideOffset={6} collisionPadding={10}>
+							{videos.map(video => <Dropdown.Item key={video.id} data-current={video.id === b.id}
+								onSelect={() => {
+									if (video.id === b.id) return
+									setPair(video.id === a.id ? [b, a] : [a, video])
+									setOffset(0); setDurB(0)
+								}}>{getShapeSearchLabel(editor, video)}</Dropdown.Item>)}
+						</Dropdown.Content>
+					</Dropdown.Root>}
 				</div>
 			</div>
 			<div className="x4r-vids" data-layout={layout} data-solo={solo ?? undefined}>
